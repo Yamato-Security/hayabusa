@@ -137,7 +137,7 @@ fn calc_elapsed_seconds(uptime: &str, last_timestamp: &str) -> String {
 fn format_uptime(seconds: i64) -> String {
     let years = seconds / 31_536_000;
     let months = (seconds % 31_536_000) / 2_592_000;
-    let days = (seconds % 2_592_000) / 86_400;
+    let days = (seconds % 31_536_000 % 2_592_000) / 86_400;
     let hours = (seconds % 86_400) / 3_600;
     let minutes = (seconds % 3_600) / 60;
     let seconds = seconds % 60;
@@ -242,10 +242,23 @@ mod tests {
             StoredStatic,
         },
         timeline::{
-            computer_metrics::{computer_metrics_dsp_msg, countup_event_by_computer},
+            computer_metrics::{
+                computer_metrics_dsp_msg, countup_event_by_computer, format_uptime,
+            },
             timelines::Timeline,
         },
     };
+
+    #[test]
+    fn test_format_uptime() {
+        // A year is 365 days and a month is 30 days.
+        assert_eq!(format_uptime(59), "0Y 0M 0d 0h 0m 59s");
+        assert_eq!(format_uptime(2_775_845), "0Y 1M 2d 3h 4m 5s");
+        // Days are what is left after whole years and months: 365 days is exactly one year.
+        assert_eq!(format_uptime(365 * 86_400), "1Y 0M 0d 0h 0m 0s");
+        assert_eq!(format_uptime(400 * 86_400), "1Y 1M 5d 0h 0m 0s");
+        assert_eq!(format_uptime(730 * 86_400 + 3_661), "2Y 0M 0d 1h 1m 1s");
+    }
 
     #[test]
     pub fn test_computer_metrics_dsp_msg() {
