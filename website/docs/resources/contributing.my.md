@@ -7,6 +7,13 @@ Pull request များ၊ rule ဖန်တီးခြင်းနှင့�
 
 အနည်းဆုံးအားဖြင့်၊ ကျွန်ုပ်တို့၏ tool ကို သင်နှစ်သက်ပါက ကျေးဇူးပြု၍ GitHub တွင် ကျွန်ုပ်တို့အား star တစ်လုံးပေးပြီး သင့်ပံ့ပိုးမှုကို ပြသပါ။
 
+## ပံ့ပိုးသူ လိုင်စင် သဘောတူညီချက်
+
+Pull request တစ်ခုကို merge မလုပ်မီ ၎င်း၏ ပံ့ပိုးသူများသည် [Hayabusa ပံ့ပိုးသူ လိုင်စင် သဘောတူညီချက်](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md) (CLA) ကို လက်မှတ်ထိုးရပါမည်။
+သင့်လက်ရာ၏ ပိုင်ဆိုင်မှုသည် သင့်ထံတွင်သာ ရှိနေပါသည်။
+CLA သည် Zachary Mathis နှင့် Shirofune Security Co., Ltd. တို့အား အခပေး closed-source ထုတ်ဝေမှုများ အပါအဝင် သင်၏ ပံ့ပိုးမှုများကို အသုံးပြုခွင့်နှင့် လိုင်စင်အသစ်ဖြင့် ပြန်လည်ခွင့်ပြုခွင့် ပေးပါသည်။ လက်ခံထားသော ပံ့ပိုးမှုများသည် အခမဲ့ open-source community ထုတ်ဝေမှုတွင်လည်း ဆက်လက်ရရှိနိုင်ပါမည်။
+လက်မှတ်ထိုးပုံကို [CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md) တွင် ရှင်းပြထားပါသည်။ Bug အစီရင်ခံခြင်းနှင့် feature တောင်းဆိုခြင်းအတွက် လက်မှတ်မလိုအပ်ပါ။
+
 ## Bug တင်ပြခြင်း
 
 သင်တွေ့ရှိသော မည်သည့် bug ကိုမဆို ကျေးဇူးပြု၍ [ဤနေရာတွင်](https://github.com/Yamato-Security/hayabusa/issues/new?assignees=&labels=bug&template=bug_report.md&title=%5Bbug%5D) တင်ပြပါ။

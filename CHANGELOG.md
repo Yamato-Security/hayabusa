@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+**Other:**
+
+- Contributions now need a signed [Contributor License Agreement](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md). It lets Zachary Mathis and Shirofune Security Co., Ltd. use and relicense covered contributions, including in paid, closed-source editions, while contributors keep ownership and accepted contributions stay available in the open-source community edition. A `cla/required` check on each pull request looks the authors up in a maintainer-verified signer list. See [CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md) for how to sign. (@YamatoSecurity)
+
 ## 4.5.0 [2026/11/27] - Thanksgiving Release
 
 **Enhancements:**

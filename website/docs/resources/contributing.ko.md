@@ -7,6 +7,13 @@
 
 최소한 저희 도구가 마음에 드신다면 GitHub에서 별을 눌러 지지를 보여주세요!
 
+## 기여자 라이선스 계약
+
+풀 리퀘스트를 병합하기 전에 기여자는 [Hayabusa 기여자 라이선스 계약](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md)(CLA)에 서명해야 합니다.
+작업물의 소유권은 기여자에게 있습니다.
+CLA에 따라 Zachary Mathis와 Shirofune Security Co., Ltd.는 유료 클로즈드 소스 에디션을 포함하여 기여물을 사용하고 재라이선스할 수 있으며, 승인된 기여물은 무료 오픈 소스 커뮤니티 에디션에서도 계속 제공됩니다.
+서명 방법은 [CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md)를 참조하세요. 버그 보고와 기능 요청에는 서명이 필요하지 않습니다.
+
 ## 버그 제출
 
 발견하신 버그는 [여기](https://github.com/Yamato-Security/hayabusa/issues/new?assignees=&labels=bug&template=bug_report.md&title=%5Bbug%5D)에 제출해 주세요.

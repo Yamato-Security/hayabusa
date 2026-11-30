@@ -7,6 +7,13 @@ Pull requests, rule creation and sample evtx logs are the best but feature reque
 
 At the least, if you like our tool then please give us a star on GitHub and show your support!
 
+## Contributor License Agreement
+
+Before we can merge a pull request, its contributors must sign the [Hayabusa Contributor License Agreement](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md) (CLA).
+You keep ownership of your work.
+The CLA lets Zachary Mathis and Shirofune Security Co., Ltd. use and relicense your contributions, including in paid, closed-source editions, and your accepted contributions remain available in the free, open-source community edition.
+[CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md) explains how to sign. Bug reports and feature requests do not need a signature.
+
 ## Bug Submission
 
 Please submit any bugs you find [here.](https://github.com/Yamato-Security/hayabusa/issues/new?assignees=&labels=bug&template=bug_report.md&title=%5Bbug%5D)

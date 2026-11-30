@@ -7,6 +7,13 @@ Pull requests, criação de regras e logs evtx de exemplo são os melhores, mas 
 
 No mínimo, se você gostou da nossa ferramenta, dê uma estrela para nós no GitHub e demonstre seu apoio!
 
+## Contrato de Licença de Contribuidor
+
+Antes de podermos fazer o merge de um pull request, seus contribuidores precisam assinar o [Contrato de Licença de Contribuidor do Hayabusa](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md) (CLA).
+Você mantém a titularidade do seu trabalho.
+O CLA permite que Zachary Mathis e Shirofune Security Co., Ltd. usem e relicenciem suas contribuições, inclusive em edições pagas e de código fechado, e suas contribuições aceitas continuam disponíveis na edição comunitária gratuita e de código aberto.
+O [CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md) explica como assinar. Relatos de bugs e solicitações de recursos não precisam de assinatura.
+
 ## Envio de Bugs
 
 Por favor, envie quaisquer bugs que você encontrar [aqui.](https://github.com/Yamato-Security/hayabusa/issues/new?assignees=&labels=bug&template=bug_report.md&title=%5Bbug%5D)
