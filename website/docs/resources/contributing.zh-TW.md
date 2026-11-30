@@ -7,6 +7,13 @@ Pull request、規則建立與範例 evtx 日誌是最好的貢獻方式，但�
 
 至少，如果您喜歡我們的工具，請在 GitHub 上給我們一顆星，展現您的支持！
 
+## 貢獻者授權協議
+
+在合併 Pull request 之前，貢獻者必須簽署 [Hayabusa 貢獻者授權協議](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md)（CLA）。
+您保有作品的所有權。
+CLA 允許 Zachary Mathis 與 Shirofune Security Co., Ltd. 使用並重新授權您的貢獻，包括用於付費的閉源版本；被接受的貢獻也會繼續在免費的開源社群版中提供。
+簽署方式請參閱 [CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md)。回報錯誤與提出功能請求不需要簽署。
+
 ## 錯誤回報
 
 請在[此處](https://github.com/Yamato-Security/hayabusa/issues/new?assignees=&labels=bug&template=bug_report.md&title=%5Bbug%5D)回報您發現的任何錯誤。

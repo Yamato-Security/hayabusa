@@ -7,6 +7,13 @@
 
 少なくとも、私たちのツールを気に入っていただけたなら、GitHubで星を付けて、あなたのサポートを表明してください。
 
+## コントリビューターライセンス契約
+
+プルリクエストをマージする前に、コントリビューターに[Hayabusa コントリビューターライセンス契約](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md)（CLA）への署名をお願いしています。
+作品の著作権はコントリビューターに残ります。
+CLAにより、Zachary MathisとShirofune Security Co., Ltd.は、有償のクローズドソース版を含め、コントリビューションを利用・再ライセンスできます。受け入れられたコントリビューションは、無料のオープンソースのコミュニティ版でも引き続き公開されます。
+署名方法は[CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md)をご覧ください。バグ報告や機能リクエストには署名は不要です。
+
 ## バグの報告
 
 見つけたバグを[こちら](https://github.com/Yamato-Security/hayabusa/issues/new?assignees=&labels=bug&template=bug_report.md&title=%5Bbug%5D)でご連絡ください。

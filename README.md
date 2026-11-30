@@ -85,6 +85,11 @@ The previous single-page README is preserved unchanged:
 ## 🤝 Contributing & License
 
 Contributions and bug reports are very welcome — see [Contributing & Support](https://yamato-security.github.io/hayabusa/resources/contributing/).
+Pull requests need a signed [Contributor License Agreement](CLA.md) (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+It lets Zachary Mathis and Shirofune Security Co., Ltd. use covered contributions in paid, proprietary,
+closed-source editions while contributors keep ownership. **Accepted contributions will also remain available
+in the free, open-source community edition.**
+
 Hayabusa is released under the [GNU AGPLv3](LICENSE.txt) license; detection rules are released under the
 [Detection Rule License (DRL) 1.1](https://github.com/SigmaHQ/sigma/blob/master/LICENSE.Detection.Rules.md).
 

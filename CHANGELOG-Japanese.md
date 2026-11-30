@@ -1,5 +1,11 @@
 # 変更点
 
+## 未リリース
+
+**その他:**
+
+- コントリビューションには[コントリビューターライセンス契約（CLA）](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md)への署名が必要になった。CLAにより、Zachary MathisとShirofune Security Co., Ltd.は、有償のクローズドソース版を含め、対象となるコントリビューションを利用・再ライセンスできる。コントリビューターは著作権を保持し、受け入れられたコントリビューションはオープンソースのコミュニティ版でも引き続き公開される。各プルリクエストでは `cla/required` チェックが、メンテナーが確認した署名者リストで作成者を照合する。署名方法は[CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md)を参照。(@YamatoSecurity)
+
 ## 4.5.0 [2026/11/27] - Thanksgiving Release
 
 **改善:**

@@ -7,6 +7,13 @@ Pull Requests, das Erstellen von Regeln und Beispiel-evtx-Logs sind am besten, a
 
 Wenn Ihnen unser Tool gefällt, geben Sie uns zumindest einen Stern auf GitHub und zeigen Sie Ihre Unterstützung!
 
+## Contributor License Agreement
+
+Bevor wir einen Pull Request zusammenführen können, müssen die Mitwirkenden das [Hayabusa Contributor License Agreement](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md) (CLA) unterzeichnen.
+Sie bleiben Eigentümer Ihrer Arbeit.
+Das CLA erlaubt Zachary Mathis und Shirofune Security Co., Ltd., Ihre Beiträge zu nutzen und neu zu lizenzieren, auch in kostenpflichtigen Closed-Source-Editionen. Ihre angenommenen Beiträge bleiben in der kostenlosen Open-Source-Community-Edition verfügbar.
+Wie Sie unterzeichnen, steht in [CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md). Fehlermeldungen und Funktionswünsche erfordern keine Unterschrift.
+
 ## Fehler melden
 
 Bitte melden Sie alle Fehler, die Sie finden, [hier.](https://github.com/Yamato-Security/hayabusa/issues/new?assignees=&labels=bug&template=bug_report.md&title=%5Bbug%5D)

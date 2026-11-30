@@ -7,6 +7,13 @@ Pull request, pembuatan rule, dan contoh log evtx adalah yang terbaik, tetapi pe
 
 Paling tidak, jika Anda menyukai alat kami, mohon berikan kami bintang di GitHub dan tunjukkan dukungan Anda!
 
+## Perjanjian Lisensi Kontributor
+
+Sebelum kami dapat menggabungkan pull request, para kontributornya harus menandatangani [Perjanjian Lisensi Kontributor Hayabusa](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md) (CLA).
+Anda tetap memiliki hasil karya Anda.
+CLA mengizinkan Zachary Mathis dan Shirofune Security Co., Ltd. menggunakan dan melisensikan ulang kontribusi Anda, termasuk dalam edisi berbayar dan sumber tertutup, dan kontribusi Anda yang diterima tetap tersedia dalam edisi komunitas yang gratis dan sumber terbuka.
+Cara menandatangani dijelaskan di [CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md). Laporan bug dan permintaan fitur tidak memerlukan tanda tangan.
+
 ## Pengiriman Bug
 
 Mohon kirimkan bug apa pun yang Anda temukan [di sini.](https://github.com/Yamato-Security/hayabusa/issues/new?assignees=&labels=bug&template=bug_report.md&title=%5Bbug%5D)
