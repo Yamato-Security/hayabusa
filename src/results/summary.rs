@@ -1,4 +1,4 @@
-use std::cmp::{self, min};
+use std::cmp;
 use std::io::Write;
 use std::str::FromStr;
 
@@ -8,7 +8,7 @@ use comfy_table::*;
 use compact_str::CompactString;
 use hashbrown::{HashMap, HashSet};
 use itertools::Itertools;
-use krapslog::{build_sparkline, build_time_markers};
+use krapslog::build_sparkline;
 use nested::Nested;
 use num_format::{Locale, ToFormattedString};
 use strum::IntoEnumIterator;
@@ -621,48 +621,64 @@ fn _get_table_color(
     }
     color
 }
-/// Returns true when `krapslog::build_time_markers` (0.6.1) would panic for these arguments.
-/// Mirrors its private `marker_offsets` and label placement: a top-row label is drawn starting at
-/// `offset - label_len + 1` (a `usize` underflow near the left edge) and a bottom-row label at
-/// `offset..offset + label_len` (out of range near the right edge).
-fn time_markers_would_panic(marker_count: usize, width: usize, label_len: usize) -> bool {
-    if marker_count < 2 {
-        return false;
-    }
-    if width < 2 {
-        return true;
-    }
-    // Same float accumulation as krapslog's `marker_offsets`; `i * skip` rounds differently for
-    // some widths.
-    let mut offsets = vec![0];
-    let skip = (width - 2) as f64 / (marker_count - 1) as f64;
-    let mut current = skip;
-    for _ in 0..marker_count - 2 {
-        offsets.push(current.ceil() as usize % width);
-        current += skip;
-    }
-    offsets.push(width - 1);
 
-    let mut footer_count = marker_count / 2;
-    if !footer_count.is_multiple_of(2) {
-        footer_count += 1;
+/// Draw the upper and lower axis labels and their stems using krapslog's layout. Each
+/// label must fit at its own column before it can be written. A chart that does
+/// not fit is omitted as a whole; a label starting at column zero is valid.
+fn timeline_markers<Tz: TimeZone>(
+    timestamps: &[i64],
+    width: usize,
+    time_format: &TimeFormatOptions,
+    display_tz: &Tz,
+) -> Option<(Vec<String>, Vec<String>)> {
+    let count = timestamps.len().saturating_sub(2).min(18);
+    if count < 3 || width < 2 {
+        return None;
     }
-    // `offset - label_len + 1` is evaluated left to right, so with overflow checks on it panics
-    // at `offset == label_len - 1` as well.
-    let top_underflows = footer_count < marker_count && offsets[footer_count] < label_len;
-    let bottom_overflows = footer_count > 0 && offsets[footer_count - 1] + label_len > width;
-    top_underflows || bottom_overflows
-}
-
-/// Length of the labels krapslog draws (`DateTime::to_string()` without " UTC"): 19 for years
-/// 0-9999, longer outside that range, so the extremes bound every label.
-fn marker_label_len(marker_timestamps: &[i64]) -> usize {
-    let len = |ts: i64| {
-        DateTime::from_timestamp(ts, 0).map_or(0, |d| d.to_string().replace(" UTC", "").len())
-    };
-    let min = marker_timestamps.iter().copied().min().unwrap_or(0);
-    let max = marker_timestamps.iter().copied().max().unwrap_or(0);
-    len(min).max(len(max))
+    let intervals = count - 1;
+    let bottom_count = (count / 2).next_multiple_of(2);
+    // Bottom labels use the start of a sample and top labels use the preceding
+    // event. Only these (at most 18) timestamps need display-timezone conversion.
+    let samples: Vec<_> = (0..count)
+        .map(|i| {
+            let boundary =
+                (i as u128 * timestamps.len() as u128).div_ceil(intervals as u128) as usize;
+            timestamps[boundary - usize::from(i >= bottom_count)]
+        })
+        .collect();
+    let labels = get_histogram_marker_timestamps(time_format, &samples, display_tz);
+    let mut top = vec![" ".repeat(width); count - bottom_count + 1];
+    let mut bottom = vec![" ".repeat(width); bottom_count + 1];
+    // Use the same accumulated spacing as krapslog so marker stems stay in the
+    // same columns even when floating-point rounding affects an interior column.
+    let step = (width - 2) as f64 / intervals as f64;
+    let mut offset: f64 = 0.0;
+    for (i, &ts) in labels.iter().enumerate() {
+        let col = if i == intervals {
+            width - 1
+        } else {
+            offset.ceil() as usize
+        };
+        offset += step;
+        let label = DateTime::from_timestamp(ts, 0)?.naive_utc().to_string();
+        let (rows, label_row, stems, start) = if i < bottom_count {
+            let row = bottom_count - i;
+            (&mut bottom, row, 0..row, col)
+        } else {
+            let row = intervals - i;
+            let start = (col + 1).checked_sub(label.len())?;
+            let height = top.len();
+            (&mut top, row, row + 1..height, start)
+        };
+        if label.len() > width - start {
+            return None;
+        }
+        rows[label_row].replace_range(start..start + label.len(), &label);
+        for row in &mut rows[stems] {
+            row.replace_range(col..col + 1, "|");
+        }
+    }
+    Some((top, bottom))
 }
 
 /// Prints the detection frequency timeline (a sparkline histogram of detection timestamps with
@@ -691,7 +707,7 @@ fn _print_timeline_hist<Tz: TimeZone>(
     if timestamps.len() < 5 {
         writeln!(
             wtr,
-            "Detection Frequency Timeline could not be displayed as there needs to be more than 5 events.",
+            "Detection Frequency Timeline requires at least 5 events.",
         )
         .ok();
         buf_wtr.print(&wtr).ok();
@@ -708,37 +724,22 @@ fn _print_timeline_hist<Tz: TimeZone>(
     // On a very narrow terminal there is not enough room to draw the histogram. Skip it rather
     // than underflow the `usize` width math below — an underflow would make `" ".repeat(...)`
     // attempt an enormous allocation and pass a huge width to the sparkline/marker builders.
-    let inner_width = length.saturating_sub(side_margin_size * 2);
+    let inner_width = length.saturating_sub(side_margin_size.saturating_mul(2));
     if length < title.len() || inner_width == 0 {
         buf_wtr.print(&wtr).ok();
         return;
     }
-    let timestamp_marker_max = if timestamps.len() < 2 {
-        0
-    } else {
-        timestamps.len() - 2
-    };
-    let marker_num = min(timestamp_marker_max, 18);
-
-    // The title-length guard above isn't enough: krapslog panics if a marker label would run off
-    // either edge, which depends on how `marker_num` markers are spread across `inner_width`.
-    let marker_timestamps = get_histogram_marker_timestamps(time_format, timestamps, display_tz);
-    if time_markers_would_panic(
-        marker_num,
-        inner_width,
-        marker_label_len(&marker_timestamps),
-    ) {
-        buf_wtr.print(&wtr).ok();
+    let Some((header, footer)) = timeline_markers(timestamps, inner_width, time_format, display_tz)
+    else {
         return;
-    }
+    };
 
     let header_row_space = (length - title.len()) / 2;
     writeln!(wtr, "{}{}", " ".repeat(header_row_space), title).ok();
     println!();
 
-    let (header_raw, footer_raw) = build_time_markers(&marker_timestamps, marker_num, inner_width);
     let sparkline = build_sparkline(timestamps, inner_width, 5_usize);
-    for header_str in header_raw.lines() {
+    for header_str in header {
         writeln!(
             wtr,
             "{}{}",
@@ -756,7 +757,7 @@ fn _print_timeline_hist<Tz: TimeZone>(
         )
         .ok();
     }
-    for footer_str in footer_raw.lines() {
+    for footer_str in footer {
         writeln!(
             wtr,
             "{}{}",
@@ -1247,12 +1248,12 @@ fn extract_author_name(author: &str) -> Nested<String> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, FixedOffset, Utc};
+    use chrono::{DateTime, FixedOffset, TimeZone, Utc};
     use hashbrown::HashSet;
 
     use super::{
-        _print_timeline_hist, calc_statistic_info, marker_label_len, time_markers_would_panic,
-        timeline_timezone_label, truncate_chars,
+        _print_timeline_hist, calc_statistic_info, timeline_markers, timeline_timezone_label,
+        truncate_chars,
     };
     use crate::detections::configs::{
         Action, Config, DfirTimelineOption, OutputOption, StoredStatic, TimeFormatOptions,
@@ -1344,34 +1345,62 @@ mod tests {
     }
 
     #[test]
-    fn print_timeline_hist_does_not_panic_on_a_narrow_terminal() {
-        let time_format = TimeFormatOptions {
+    fn narrow_histogram_skips_both_overflow_edges_but_draws_exact_fits() {
+        let format = TimeFormatOptions {
             utc: true,
             ..Default::default()
         };
-        // 19 timestamps (marker_num = 17) at 40 columns: the leftmost top-row label underflows.
-        let timestamps: Vec<i64> = (0..19).map(|i| i * 100).collect();
-        _print_timeline_hist(&timestamps, 40, 3, &time_format, &Utc);
-        // 8 timestamps (marker_num = 6) at 40 columns: the rightmost bottom-row label overflows.
-        let timestamps: Vec<i64> = (0..8).map(|i| i * 100).collect();
-        _print_timeline_hist(&timestamps, 40, 3, &time_format, &Utc);
+        for (events, columns) in [(19, 40), (8, 40), (20, 44)] {
+            let ts: Vec<_> = (0..events).map(|i| i * 100).collect();
+            assert!(timeline_markers(&ts, columns - 6, &format, &Utc).is_none());
+            _print_timeline_hist(&ts, columns, 3, &format, &Utc);
+        }
+        let ts = [0, 60, 120, 180, 240, 300];
+        // At 34 terminal columns, the first top label is flush with column zero.
+        let (top, _) = timeline_markers(&ts, 28, &format, &Utc).unwrap();
+        assert!(top.iter().any(|row| row.starts_with("1970-01-01 00:03:00")));
+        assert!(timeline_markers(&ts, 27, &format, &Utc).is_none());
     }
 
     #[test]
-    fn time_marker_guard_matches_krapslog() {
-        for marker_count in 3..=18 {
-            let ts: Vec<i64> = (0..marker_count as i64 + 2)
-                .map(|i| 1_563_500_000 + i * 3600)
+    fn mixed_year_labels_fit_at_their_own_positions() {
+        let format = TimeFormatOptions {
+            utc: true,
+            ..Default::default()
+        };
+        let extended_year = Utc
+            .with_ymd_and_hms(10000, 1, 1, 0, 0, 0)
+            .unwrap()
+            .timestamp();
+        let ts = [0, 60, 120, 180, 240, extended_year];
+        let (top, bottom) = timeline_markers(&ts, 30, &format, &Utc).unwrap();
+        assert!(top[0].ends_with("+10000-01-01 00:00:00"));
+        assert_eq!(
+            krapslog::build_time_markers(&ts, 4, 30),
+            (top.join("\n") + "\n", bottom.join("\n") + "\n")
+        );
+        // Moving the long label to a constrained position changes whether it fits.
+        let ts = [0, 60, 120, extended_year, extended_year, extended_year];
+        assert!(timeline_markers(&ts, 29, &format, &Utc).is_none());
+    }
+
+    #[test]
+    fn wide_histogram_markers_match_krapslog() {
+        let format = TimeFormatOptions {
+            utc: true,
+            ..Default::default()
+        };
+        for events in (5..=20).chain([67, 101]) {
+            let ts: Vec<_> = (0..events)
+                .map(|i| 1_563_500_000 + i as i64 * 3600)
                 .collect();
-            for width in 22..=120 {
-                let panicked = std::panic::catch_unwind(|| {
-                    krapslog::build_time_markers(&ts, marker_count, width)
-                })
-                .is_err();
-                assert!(
-                    !panicked
-                        || time_markers_would_panic(marker_count, width, marker_label_len(&ts)),
-                    "marker_count={marker_count} width={width}"
+            for width in 60..=120 {
+                let (top, bottom) = timeline_markers(&ts, width, &format, &Utc).unwrap();
+                let actual = (top.join("\n") + "\n", bottom.join("\n") + "\n");
+                assert_eq!(
+                    actual,
+                    krapslog::build_time_markers(&ts, (events - 2).min(18), width),
+                    "{events} timestamps, {width} columns"
                 );
             }
         }
