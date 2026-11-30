@@ -603,7 +603,7 @@ pub fn create_recordinfos(
 fn _collect_recordinfo<'a>(
     keys: &mut Vec<&'a str>,
     parent_key: &'a str,
-    arr_index: i8,
+    arr_index: i64,
     org_value: &'a Value,
     cur_value: &'a Value,
     output: &mut HashSet<(String, String)>,
@@ -615,7 +615,7 @@ fn _collect_recordinfo<'a>(
                 _collect_recordinfo(
                     keys,
                     parent_key,
-                    i as i8,
+                    i as i64,
                     org_value,
                     sub_value,
                     output,
@@ -1410,6 +1410,19 @@ mod tests {
                 panic!("Failed to parse json record.");
             }
         }
+    }
+
+    #[test]
+    /// #1970: every element of a long array keeps its own 1-based index. With an `i8`
+    /// index, the 128th element was output as `Data[-128]`, the 129th to 256th as plain `Data`,
+    /// and the 257th onward as `Data[1]`, `Data[2]`, ... again.
+    fn test_create_recordinfos_array_index_over_127() {
+        let data: Vec<String> = (1..=300).map(|i| format!("v{i}")).collect();
+        let record = json!({"Event": {"EventData": {"Data": data}}});
+        let ret = utils::create_recordinfos(&record, &FieldDataMapKey::default(), &None);
+        let mut expected: Vec<String> = (1..=300).map(|i| format!("Data[{i}]: v{i}")).collect();
+        expected.sort();
+        assert_eq!(ret, expected);
     }
 
     #[test]
