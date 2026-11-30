@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+**Bug Fixes:**
+
+- Fixed a crash with `-T, --visualize-timeline` in narrow terminals. Hayabusa now skips the chart when its timestamp labels do not fit and continues printing the results summary. (#1916) (@SAY-5)
+
 **Other:**
 
 - Contributions now need a signed [Contributor License Agreement](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md). It lets Zachary Mathis and Shirofune Security Co., Ltd. use and relicense covered contributions, including in paid, closed-source editions, while contributors keep ownership and accepted contributions stay available in the open-source community edition. A `cla/required` check on each pull request looks the authors up in a maintainer-verified signer list. See [CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md) for how to sign. (@YamatoSecurity)
