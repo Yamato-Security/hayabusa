@@ -12,8 +12,10 @@ Usage:
   hayabusa.exe config-critical-systems <INPUT> [OPTIONS]
 
 Input:
-  -d, --directory <DIR>  Birden fazla .evtx dosyasının bulunduğu dizin
-  -f, --file <FILE>      Tek bir .evtx dosyasının dosya yolu
+  -d, --directory <DIR>  Birden fazla .evtx dosyasının bulunduğu dizin (or images with --vhdx/--e01)
+  -f, --file <FILE>      Tek bir .evtx dosyasının dosya yolu (or an image with --vhdx/--e01)
+      --vhdx             Scan VHDX images read-only; -d searches up to three subdirectory levels
+      --e01              Scan E01/Ex01 images read-only without extraction; -d searches three subdirectory levels
 
 Display Settings:
   -K, --no-color  Renkli çıktıyı devre dışı bırak

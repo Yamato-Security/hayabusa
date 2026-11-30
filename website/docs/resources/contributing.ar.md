@@ -7,6 +7,13 @@
 
 على الأقل، إذا أعجبتك أداتنا فمن فضلك امنحنا نجمة على GitHub وأظهر دعمك!
 
+## اتفاقية ترخيص المساهمين
+
+قبل أن نتمكن من دمج طلب سحب (Pull request)، يجب على المساهمين فيه توقيع [اتفاقية ترخيص المساهمين في Hayabusa](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md) (CLA).
+تظل ملكية عملك لك.
+تتيح اتفاقية CLA لكل من Zachary Mathis وShirofune Security Co., Ltd. استخدام مساهماتك وإعادة ترخيصها، بما في ذلك في الإصدارات المدفوعة مغلقة المصدر، وتظل مساهماتك المقبولة متاحة في إصدار المجتمع المجاني مفتوح المصدر.
+يشرح ملف [CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md) طريقة التوقيع. لا تتطلب تقارير الأخطاء وطلبات الميزات توقيعًا.
+
 ## الإبلاغ عن الأخطاء
 
 يُرجى الإبلاغ عن أي أخطاء تجدها [هنا.](https://github.com/Yamato-Security/hayabusa/issues/new?assignees=&labels=bug&template=bug_report.md&title=%5Bbug%5D)

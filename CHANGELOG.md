@@ -1,10 +1,71 @@
 # Changes
 
-## x.x.x [xxxx/xx/xx]
+## Unreleased
+
+**Other:**
+
+- Contributions now need a signed [Contributor License Agreement](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md). It lets Zachary Mathis and Shirofune Security Co., Ltd. use and relicense covered contributions, including in paid, closed-source editions, while contributors keep ownership and accepted contributions stay available in the open-source community edition. A `cla/required` check on each pull request looks the authors up in a maintainer-verified signer list. See [CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md) for how to sign. (@YamatoSecurity)
+
+## 4.5.0 [2026/11/27] - Thanksgiving Release
 
 **Enhancements:**
 
-- Added `-Z, --timezone <OFFSET>` to `dfir-timeline`, `search`, `eid-metrics`, `logon-summary`, `log-metrics`, and `extract-base64` to render output timestamps with a fixed UTC offset. It accepts only signed `+HH:MM` or `-HH:MM` values (for example, `--timezone "+09:00"` or `-Z "-01:00"`), rejects malformed or out-of-range values with example syntax, and conflicts with `--utc` and `--iso-8601`. The selected offset is applied consistently to timeline fields, metrics, searches, Base64 extraction, summary dates, and detection-frequency visualization labels and markers, while internal timestamps used for filtering, sorting, and histogram bins remain in UTC. (#1935) (@Shirofune-Security)
+- Hayabusa shows an orange turkey at startup on U.S. Thanksgiving (the fourth Thursday in November), using the local date. (#1965) (@YamatoSecurity)
+- When `update-rules` has to clone the rules (no `rules` folder yet, or a new `-r` folder), it now clones only the latest commit. The rules folder's `.git` is about 8 MB instead of about 37 MB of history, and later updates work as before. (@YamatoSecurity)
+
+**Bug Fixes:**
+
+- Fixed scans silently skipping valid EVTX records when an earlier record in a chunk had the same record ID as the last record. The updated `hayabusa-evtx` 0.10.0 reader uses the last record’s offset within the chunk to determine where to stop. This affects ordinary scans as well as scans with `-x`. [hayabusa-evtx #99](https://github.com/Yamato-Security/hayabusa-evtx/issues/99), [fix #102](https://github.com/Yamato-Security/hayabusa-evtx/pull/102). (@YamatoSecurity)
+- `update-rules`, `list-profiles`, `list-contributors`, `set-default-profile` and `sort-csv` no longer print `Cannot open file` errors for the rules config files when there is no `rules` folder yet. These commands don't use those files, so they no longer load them. (@YamatoSecurity)
+- Commands that need the rules and the rules config files (`dfir-timeline`, `logon-summary`, `eid-metrics`, `search`, `pivot-keywords-list`, `level-tuning`, `expand-list` and the other metrics commands) now stop with one error that says to run `update-rules` when the `rules` folder is missing or empty, for example after compiling from source without running `update-rules`. Before, they printed a `Cannot open file` error for each config file and then either crashed (`eid-metrics`) or produced results computed without the config files (for example `logon-summary` reported no logons). All required config files must exist in the selected folder, the `-c` folder or the default `rules/config`; a folder that is missing or lacks any of them is an error that lists the missing files. The check runs before any config file is loaded, so no per-file errors are printed. (#1963) (@YamatoSecurity)
+
+**Other:**
+
+- Updated Rust dependencies, including the EVTX, VHDX and E01 readers. Updated `indicatif` to the revision that fixes multiline progress bars during long scans. [indicatif #861](https://github.com/console-rs/indicatif/pull/861). (@YamatoSecurity)
+- Release packages are smaller. The bundled `rules` folder now comes with a shallow git clone (about 5 MB instead of about 38 MB of history), so each platform package shrinks by about 30 MB. The all-platforms package takes the complete rules tree and its Git metadata from one build, avoiding duplicate Git packs and untracked rules from mixed revisions. `update-rules` works as before. (@YamatoSecurity)
+
+## 4.4.0 [2026/11/10] - CODE BLUE Release
+
+**New Features:**
+
+- Added `--e01` to all event-log scanning commands for native, read-only EWF1/EWF2 input on Linux, macOS and Windows. Read EVTX/JSON streams directly from NTFS volumes without extraction, handle split first segments and mixed `--vhdx --e01` directories, protect source segments from output replacement, and report incomplete acquisitions and read failures while keeping readable results. Rust 1.99 or newer is required by the EWF reader. (#1955) (@YamatoSecurity)
+
+- Added `--vhdx` to all event-log scanning commands. Scan one image with `-f` or discover images through three subdirectory levels with `-d`; logs are read recursively across all NTFS volumes using the portable NTFS image API shared with Juntei. Native scanning works on Linux, macOS, and Windows without mounting drivers, administrator privileges, or temporary log extraction. Evidence paths retain the image and internal filename. Partial scans retain readable outputs, including HTML reports and pivot files, mark reports incomplete, and exit nonzero. (@YamatoSecurity)
+
+**Bug Fixes:**
+
+- Fixed `pivot-keywords-list` finding no keywords with the current rules. The rules' `eventkey_alias.txt` no longer has aliases that only repeat an `EventData` field name, and pivot fields were resolved only through aliases. They are now resolved like rule fields, so values that are only in `UserData`, such as `SubjectUserName` in log-cleared events, are also collected. Empty values are no longer listed as a blank keyword. (#1957) (@YamatoSecurity)
+
+**Other:**
+
+- Refreshed 28 direct and transitive Rust dependency packages to their latest versions compatible with Rust 1.99, including the direct dependencies `encoding_rs` 0.8.44, `openssl` 0.10.82, `pulldown-cmark` 0.13.6, `ureq` 3.5.1 and `uuid` 1.29.2. `indicatif` stays pinned to 0.18.4 until console-rs/indicatif#859 is fixed. (@YamatoSecurity)
+
+## 4.3.1 [2026/10/29] - Vulnpocalypse Release
+
+**Bug Fixes:**
+
+- Fixed CSV and JSON/JSONL timelines repeating fields in `ExtraFieldInfo` when the same values were already shown in `Details` but their intermediate whitespace representations differed. CSV normalizes ASCII whitespace in rule-based `Details`, generated details can retain `\r`, `\n`, and `\t`, and the JSON writer trims some leading/trailing whitespace later; the exact-value deduplication therefore treated visually identical values as different. Values ending in a comma were also compared inconsistently. The comparison now applies the same whitespace and trailing-comma canonicalization to both sides without changing the displayed values. (#1950) (@YamatoSecurity)
+
+**Other:**
+
+- Refreshed four direct and transitive Rust dependency packages to their latest versions compatible with Rust 1.97.1: `globset` 0.4.21, `libz-sys` 1.1.31, `rustix` 1.1.6, and `unicode-width` 0.2.3. (@YamatoSecurity)
+
+## 4.3.0 [2026/10/28] - Vulnpocalypse Release
+
+**Enhancements:**
+
+- Added `-Z, --timezone <OFFSET>` to `dfir-timeline`, `search`, `eid-metrics`, `logon-summary`, `log-metrics`, and `extract-base64` to render output timestamps with a fixed UTC offset. It accepts only signed `+HH:MM` or `-HH:MM` values (for example, `--timezone "+09:00"` or `-Z "-01:00"`), rejects malformed or out-of-range values with example syntax, and conflicts with `--utc` and `--iso-8601`. The selected offset is applied consistently to timeline fields, metrics, searches, Base64 extraction, summary dates, and detection-frequency visualization labels and markers, while internal timestamps used for filtering, sorting, and histogram bins remain in UTC. (#1935) (@YamatoSecurity)
+- Unaliased rule fields are now resolved from both `EventData` and `UserData`, including nested structures such as WMI Event ID 5859's `Operation_EssStarted`. Explicit aliases and direct fields keep priority, while recursive lookup rejects ambiguous duplicate field names instead of depending on JSON object order. This lets synchronized upstream Sigma rules retain their original field names without rule-specific rewrites. (#1941) (@YamatoSecurity)
+
+**Bug Fixes:**
+
+- Fixed automatically generated `Details` interpreting percent-delimited event values such as `%systemroot%` and URL-encoded `Program%20Files%20` as `%FieldAlias%` placeholders. This produced `n/a` in `Details` while leaving the intact value in `ExtraFieldInfo`. Placeholder expansion now applies only to rule and default-details templates; details already generated from record fields remain literal. (#1948) (@YamatoSecurity)
+- Fixed leading spaces being trimmed from event field values, so a rule value starting with a space did not match: `CommandLine|contains: ' /s '` missed `" /s C:\...\AllTheThingsx86.dll"` ("Regsvr32.EXE Calling of DllRegisterServer Export Function Implicitly" in `hayabusa-sample-evtx`). Trailing whitespace and the leading `\r`, `\n`, `\t` left by the XML rendering are still removed. (#1942) (@MatteoPapa)
+- Fixed Sigma `windash` matching only the first command-line option prefix with `contains` and being ignored with `startswith` and `endswith`. Eligible option-prefix dashes in the rule are now represented by compact regex character classes and matched against the original event value, while internal and boundary-dependent literal dashes remain unchanged. The regex fallback also honors `cased`. Added regression coverage for the reported Procdump and Taskkill command lines, Unicode dash variants and case folding, literal and internal dashes, multiple options, case-sensitive matching, and regex fallback. (#1938, #1939) (@YamatoSecurity)
+
+**Other:**
+
+- Refreshed 28 direct and transitive Rust dependency packages to their latest versions compatible with Rust 1.97.1, including direct updates to `pulldown-cmark` 0.13.5, `tokio` 1.54.1, `ureq` 3.5.0, `uuid` 1.29.0, and `wildmatch` 2.7.0. (@YamatoSecurity)
 
 ## 4.2.0 [2026/10/12] - Autumn Release
 
@@ -16,7 +77,7 @@
 **Bug Fixes:**
 
 - Fixed multiline Sigma `condition` expressions from YAML block scalars failing to load because the condition parser only accepted literal spaces between tokens. Condition whitespace is now normalized to single spaces once during rule compilation, before both the selection and the aggregation (`| count() ...`) parts are parsed, so equivalent multiline and single-line conditions parse identically. The normalization only runs while rules are loaded and does not affect per-event matching performance. (#1934) (@YamatoSecurity)
-- Fixed Sigma backslash and wildcard escapes being decoded differently by the fast-match and regex paths instead of being paired from left to right. This caused bundled Security EID 5145 rules such as "Suspicious PsExec Execution" to miss the real PsExec `ShareName` (two leading backslashes, a literal `*`, then `\IPC$`) and could produce false positives on values with extra backslashes or no literal asterisk. Both matching paths now share Sigma-compliant escape parsing, including for `startswith`, `endswith`, and `contains`; escaped-wildcard, UNC-path, and public PsExec EVTX regression cases are covered. (#1933) (@Shirofune-Security)
+- Fixed Sigma backslash and wildcard escapes being decoded differently by the fast-match and regex paths instead of being paired from left to right. This caused bundled Security EID 5145 rules such as "Suspicious PsExec Execution" to miss the real PsExec `ShareName` (two leading backslashes, a literal `*`, then `\IPC$`) and could produce false positives on values with extra backslashes or no literal asterisk. Both matching paths now share Sigma-compliant escape parsing, including for `startswith`, `endswith`, and `contains`; escaped-wildcard, UNC-path, and public PsExec EVTX regression cases are covered. (#1933) (@YamatoSecurity)
 - Fixed the `Elapsed time` shown at the end of a scan (and the `--debug` per-phase times) not carrying milliseconds into seconds. The timer adds up each phase's milliseconds, and the formatter printed the sum as-is, so a scan that took 114.393 seconds could be displayed as `00:01:53.1393`. The seconds and milliseconds are now combined before formatting, so the same scan shows `00:01:54.393`. (#1930) (@YamatoSecurity)
 - Fixed an unsorted `dfir-timeline` (the default, without `-s`) writing its aggregation (`count() by ...`) detections in a different order on every run, so two scans of the same logs could not be compared with a hash or diff. These detections are emitted after the last record, and their per-group results were read out of a `HashMap` whose iteration order is reseeded per process. The group keys are now visited in sorted order, and temporal correlation rules built on these results inherit the fixed order. Only the ordering changes: the detections and their contents are the same. The order only varied when a `count() by X` rule matched two or more distinct values of X, which is why small scans did not show it. (#1929) (@YamatoSecurity)
 

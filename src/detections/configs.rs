@@ -139,6 +139,8 @@ pub struct StoredStatic {
     pub extract_base64_flag: bool,
     pub search_option: Option<SearchOption>,
     pub output_option: Option<OutputOption>,
+    /// Native read-only image inputs shared by the scan snapshot.
+    pub vhdx_files: crate::vhdx::Catalog,
     pub pivot_keyword_list_flag: bool,
     /// Pivot keyword accumulator for the `pivot-keywords-list` command: categories/fields are
     /// loaded up front and the keyword values are filled in from the per-record parallel tasks.
@@ -271,6 +273,20 @@ impl StoredStatic {
             Some(Action::LogMetrics(opt)) => &opt.detect_common_options.config,
             _ => &binding,
         };
+        // The `rules/config` folder shipped next to the executable (or, failing that, under the
+        // current directory): the default for `-c`, and the fallback `resolve_config_file` uses
+        // for any file missing from a custom `-c` folder.
+        let bundled_config_path =
+            check_setting_path(&CURRENT_EXE_PATH.to_path_buf(), "rules/config", true).unwrap();
+        // If the rules-config option was not specified (the path is still the default
+        // ./rules/config, or empty), resolve it relative to the executable's directory so that
+        // running Hayabusa from a different current directory does not cause errors.
+        let config_path =
+            &if config_path == Path::new("./rules/config") || config_path.as_os_str().is_empty() {
+                bundled_config_path.clone()
+            } else {
+                config_path.to_path_buf()
+            };
         let verbose_flag = match action {
             Some(Action::DfirTimeline(opt)) => opt.output_options.detect_common_options.verbose,
             Some(Action::LogonSummary(opt)) => opt.detect_common_options.verbose,
@@ -426,13 +442,23 @@ impl StoredStatic {
             _ => false,
         };
 
-        let generic_abbreviations = create_output_filter_config(
-            resolve_config_file(config_path, "generic_abbreviations.txt")
-                .to_str()
-                .unwrap(),
-            false,
-            disable_abbreviation,
-        );
+        // Check the complete effective set before loading any file. Merely finding a directory
+        // is insufficient: an empty/partial bundle would still emit per-file errors here before
+        // App::exec could print its single actionable error. Custom directories may be partial
+        // because resolve_config_file supplies the remaining files from the bundle.
+        let load_rules_config = action.is_some_and(Action::uses_rules_config)
+            && utils::check_rule_config(config_path).is_ok();
+        let generic_abbreviations = if load_rules_config {
+            create_output_filter_config(
+                resolve_config_file(config_path, "generic_abbreviations.txt")
+                    .to_str()
+                    .unwrap(),
+                false,
+                disable_abbreviation,
+            )
+        } else {
+            Default::default()
+        };
         let multiline_flag = match action {
             Some(Action::DfirTimeline(opt)) => opt.multiline,
             Some(Action::Search(opt)) => opt.multiline,
@@ -449,7 +475,7 @@ impl StoredStatic {
             Some(Action::DfirTimeline(opt)) => opt.output_options.proven_rules,
             _ => false,
         };
-        let target_ruleids = if proven_rule_flag {
+        let target_ruleids = if proven_rule_flag && load_rules_config {
             load_target_ids(
                 resolve_config_file(config_path, "proven_rules.txt")
                     .to_str()
@@ -524,7 +550,7 @@ impl StoredStatic {
             Some(Action::DfirTimeline(opt)) => opt.output_options.no_field,
             _ => false,
         };
-        let field_data_map = if no_field_data_mapping_flag {
+        let field_data_map = if no_field_data_mapping_flag || !load_rules_config {
             None
         } else {
             create_field_data_map(Path::new(
@@ -611,13 +637,17 @@ impl StoredStatic {
         let mut ret = StoredStatic {
             config: config.to_owned(),
             config_path: config_path.to_path_buf(),
-            channel_abbr_config: create_output_filter_config(
-                resolve_config_file(config_path, "channel_abbreviations.txt")
-                    .to_str()
-                    .unwrap(),
-                true,
-                disable_abbreviation,
-            ),
+            channel_abbr_config: if load_rules_config {
+                create_output_filter_config(
+                    resolve_config_file(config_path, "channel_abbreviations.txt")
+                        .to_str()
+                        .unwrap(),
+                    true,
+                    disable_abbreviation,
+                )
+            } else {
+                Default::default()
+            },
             generic_abbr_matcher: AhoCorasickBuilder::new()
                 .ascii_case_insensitive(true)
                 .match_kind(MatchKind::LeftmostLongest)
@@ -627,24 +657,36 @@ impl StoredStatic {
                 .values()
                 .map(|x| x.to_owned())
                 .collect_vec(),
-            provider_abbr_config: create_output_filter_config(
-                resolve_config_file(config_path, "provider_abbreviations.txt")
-                    .to_str()
-                    .unwrap(),
-                false,
-                disable_abbreviation,
-            ),
-            default_details: Self::get_default_details(
-                resolve_config_file(config_path, "default_details.txt")
-                    .to_str()
-                    .unwrap(),
-                disable_abbreviation,
-            ),
-            eventkey_alias: load_eventkey_alias(
-                resolve_config_file(config_path, "eventkey_alias.txt")
-                    .to_str()
-                    .unwrap(),
-            ),
+            provider_abbr_config: if load_rules_config {
+                create_output_filter_config(
+                    resolve_config_file(config_path, "provider_abbreviations.txt")
+                        .to_str()
+                        .unwrap(),
+                    false,
+                    disable_abbreviation,
+                )
+            } else {
+                Default::default()
+            },
+            default_details: if load_rules_config {
+                Self::get_default_details(
+                    resolve_config_file(config_path, "default_details.txt")
+                        .to_str()
+                        .unwrap(),
+                    disable_abbreviation,
+                )
+            } else {
+                Default::default()
+            },
+            eventkey_alias: if load_rules_config {
+                load_eventkey_alias(
+                    resolve_config_file(config_path, "eventkey_alias.txt")
+                        .to_str()
+                        .unwrap(),
+                )
+            } else {
+                Default::default()
+            },
             geo_ip_search,
             geo_ip_db_yaml,
             geo_ip_filter,
@@ -657,6 +699,7 @@ impl StoredStatic {
             extract_base64_flag: action_id == 13,
             search_option: extract_search_options(&config),
             output_option: extract_output_options(&config),
+            vhdx_files: crate::vhdx::Catalog::default(),
             pivot_keyword_list_flag: action_id == 4,
             pivot_keyword: Arc::new(RwLock::new(PivotKeywordMap::new())),
             error_log_stack: Arc::new(Mutex::new(Nested::<String>::new())),
@@ -667,16 +710,24 @@ impl StoredStatic {
             html_report_flag: htmlreport::check_html_flag(&config),
             profiles: None,
             thread_number: check_thread_number(&config),
-            event_timeline_config: load_eventcode_info(
-                resolve_config_file(config_path, "channel_eid_info.txt")
-                    .to_str()
-                    .unwrap(),
-            ),
-            target_eventids: load_target_ids(
-                resolve_config_file(config_path, "target_event_IDs.txt")
-                    .to_str()
-                    .unwrap(),
-            ),
+            event_timeline_config: if load_rules_config {
+                load_eventcode_info(
+                    resolve_config_file(config_path, "channel_eid_info.txt")
+                        .to_str()
+                        .unwrap(),
+                )
+            } else {
+                Default::default()
+            },
+            target_eventids: if load_rules_config {
+                load_target_ids(
+                    resolve_config_file(config_path, "target_event_IDs.txt")
+                        .to_str()
+                        .unwrap(),
+                )
+            } else {
+                Default::default()
+            },
             target_ruleids,
             json_input_flag,
             output_path: output_path.cloned(),
@@ -808,7 +859,7 @@ fn check_thread_number(config: &Config) -> Option<usize> {
 /// Release name shown in the CLI help banner (e.g. "CODE BLUE Release").
 /// This is the only value to update when naming a new release; the version
 /// number is pulled automatically from Cargo.toml (`CARGO_PKG_VERSION`).
-pub const RELEASE_NAME: &str = "Autumn Release";
+pub const RELEASE_NAME: &str = "Thanksgiving Release";
 
 /// Builds a clap `help_template` banner. The first line is
 /// `Hayabusa v<version> - <RELEASE_NAME>` (version from Cargo.toml) and `body`
@@ -986,6 +1037,30 @@ pub enum Action {
 }
 
 impl Action {
+    /// Commands that load detection rules from the rules folder (or `encoded_rules.yml`).
+    pub fn uses_rules(&self) -> bool {
+        matches!(
+            self,
+            Action::DfirTimeline(_)
+                | Action::PivotKeywordsList(_)
+                | Action::LevelTuning(_)
+                | Action::ExpandList(_)
+        )
+    }
+
+    /// Commands that read the rules config files (`eventkey_alias.txt` and the other files under
+    /// `rules/config`). The remaining commands work before the first `update-rules`.
+    pub fn uses_rules_config(&self) -> bool {
+        !matches!(
+            self,
+            Action::UpdateRules(_)
+                | Action::SetDefaultProfile(_)
+                | Action::ListContributors(_)
+                | Action::ListProfiles(_)
+                | Action::SortCsv(_)
+        )
+    }
+
     /// Returns a stable numeric id for the given subcommand (100 when no subcommand was given).
     /// The action_id comparisons in create_static_data refer to these values.
     pub fn to_usize(action: Option<&Action>) -> usize {
@@ -1747,13 +1822,21 @@ pub struct CommonOptions {
 #[derive(Args, Clone, Debug, Default)]
 #[clap(group(ArgGroup::new("input_filtering").args(["directory", "filepath", "live_analysis"]).required(true)))]
 pub struct InputOption {
-    /// Directory of multiple .evtx files
+    /// Directory of event logs (or images with --vhdx/--e01)
     #[arg(help_heading = Some("Input"), short = 'd', long, value_name = "DIR", conflicts_with_all = ["filepath", "live_analysis"], display_order = 300)]
     pub directory: Option<Vec<PathBuf>>,
 
-    /// File path to one .evtx file
+    /// File path to one event log (or an image with --vhdx/--e01)
     #[arg(help_heading = Some("Input"), short = 'f', long = "file", value_name = "FILE", conflicts_with_all = ["directory", "live_analysis"], display_order = 320)]
     pub filepath: Option<PathBuf>,
+
+    /// Scan VHDX images read-only; -d searches up to three subdirectory levels
+    #[arg(help_heading = Some("Input"), long, conflicts_with = "live_analysis", display_order = 330)]
+    pub vhdx: bool,
+
+    /// Scan E01/Ex01 images read-only without extraction; -d searches three subdirectory levels
+    #[arg(help_heading = Some("Input"), long, conflicts_with = "live_analysis", display_order = 331)]
+    pub e01: bool,
 
     /// Analyze the local C:\Windows\System32\winevt\Logs folder
     #[arg(help_heading = Some("Input"), short = 'l', long = "live-analysis", conflicts_with_all = ["filepath", "directory", "json_input"], display_order = 380)]
@@ -1766,6 +1849,20 @@ pub struct InputOption {
     /// Scan recent events based on an offset (ex: 1y, 3M, 30d, 24h, 30m)
     #[arg(help_heading = Some("Filtering"), long = "time-offset", value_name = "OFFSET", conflicts_with = "start_timeline", display_order = 460)]
     pub time_offset: Option<String>,
+}
+
+impl InputOption {
+    pub fn image_input(&self) -> bool {
+        self.vhdx || self.e01
+    }
+
+    pub fn image_label(&self) -> &'static str {
+        match (self.vhdx, self.e01) {
+            (true, true) => "VHDX/E01",
+            (false, true) => "E01/Ex01",
+            _ => "VHDX",
+        }
+    }
 }
 
 /// Output format for `dfir-timeline`, selectable with `-t, --output-type` (case-insensitive,
@@ -1967,13 +2064,21 @@ pub struct ExpandListOption {
 #[derive(Args, Clone, Debug, Default)]
 #[clap(group(ArgGroup::new("input_filtering").args(["directory", "filepath"]).required(true)))]
 pub struct ConfigCriticalSystemsOption {
-    /// Directory of multiple .evtx files
+    /// Directory of event logs (or images with --vhdx/--e01)
     #[arg(help_heading = Some("Input"), short = 'd', long, value_name = "DIR", conflicts_with_all = ["filepath"], display_order = 300)]
     pub directory: Option<Vec<PathBuf>>,
 
-    /// File path to one .evtx file
+    /// File path to one event log (or an image with --vhdx/--e01)
     #[arg(help_heading = Some("Input"), short = 'f', long = "file", value_name = "FILE", conflicts_with_all = ["directory"], display_order = 320)]
     pub filepath: Option<PathBuf>,
+
+    /// Scan VHDX images read-only; -d searches up to three subdirectory levels
+    #[arg(help_heading = Some("Input"), long, display_order = 330)]
+    pub vhdx: bool,
+
+    /// Scan E01/Ex01 images read-only without extraction; -d searches three subdirectory levels
+    #[arg(help_heading = Some("Input"), long, display_order = 331)]
+    pub e01: bool,
 
     #[clap(flatten)]
     pub common_options: CommonOptions,
@@ -2641,6 +2746,8 @@ fn extract_output_options(config: &Config) -> Option<OutputOption> {
             input_args: InputOption {
                 directory: option.directory.clone(),
                 filepath: option.filepath.clone(),
+                vhdx: option.vhdx,
+                e01: option.e01,
                 live_analysis: false,
                 recover_records: false,
                 time_offset: None,
@@ -2816,6 +2923,82 @@ mod tests {
     use clap::{Parser, error::ErrorKind};
     use compact_str::CompactString;
     use hashbrown::{HashMap, HashSet};
+
+    #[test]
+    fn all_event_scanning_commands_accept_vhdx_inputs() {
+        for command in [
+            "dfir-timeline",
+            "eid-metrics",
+            "log-metrics",
+            "logon-summary",
+            "computer-metrics",
+            "extract-base64",
+            "pivot-keywords-list",
+            "search",
+            "config-critical-systems",
+        ] {
+            for source in [["-d", "images"], ["-f", "host.vhdx"]] {
+                let mut args = vec!["hayabusa", command, source[0], source[1], "--vhdx"];
+                if command == "search" {
+                    args.extend(["-r", ".*"]);
+                }
+                let config = configs::Config::try_parse_from(args)
+                    .unwrap_or_else(|e| panic!("{command}: {e}"));
+                assert!(
+                    configs::extract_output_options(&config)
+                        .unwrap()
+                        .input_args
+                        .vhdx,
+                    "{command}"
+                );
+            }
+        }
+        assert!(configs::Config::try_parse_from(["hayabusa", "dfir-timeline", "--vhdx"]).is_err());
+        assert!(
+            configs::Config::try_parse_from(["hayabusa", "dfir-timeline", "-l", "--vhdx"]).is_err()
+        );
+        assert!(configs::Config::try_parse_from(["hayabusa", "update-rules", "--vhdx"]).is_err());
+    }
+
+    #[test]
+    fn all_event_scanning_commands_accept_e01_and_mixed_inputs() {
+        for command in [
+            "dfir-timeline",
+            "eid-metrics",
+            "log-metrics",
+            "logon-summary",
+            "computer-metrics",
+            "extract-base64",
+            "pivot-keywords-list",
+            "search",
+            "config-critical-systems",
+        ] {
+            for source in [["-d", "images"], ["-f", "host.E01"]] {
+                for mixed in [false, true] {
+                    let mut args = vec!["hayabusa", command, source[0], source[1], "--e01"];
+                    if mixed {
+                        args.push("--vhdx");
+                    }
+                    if command == "search" {
+                        args.extend(["-r", ".*"]);
+                    }
+                    let config = configs::Config::try_parse_from(args)
+                        .unwrap_or_else(|e| panic!("{command}: {e}"));
+                    let options = configs::extract_output_options(&config).unwrap();
+                    assert!(options.input_args.e01);
+                    assert!(options.input_args.image_input());
+                    assert_eq!(options.input_args.vhdx, mixed);
+                }
+            }
+        }
+        for args in [
+            vec!["hayabusa", "dfir-timeline", "--e01"],
+            vec!["hayabusa", "dfir-timeline", "-l", "--e01"],
+            vec!["hayabusa", "update-rules", "--e01"],
+        ] {
+            assert!(configs::Config::try_parse_from(args).is_err());
+        }
+    }
 
     #[test]
     fn target_event_time_filter() {

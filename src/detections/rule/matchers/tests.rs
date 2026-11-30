@@ -3382,6 +3382,314 @@ fn test_contains_windash() {
 }
 
 #[test]
+fn test_contains_windash_expands_each_option_prefix() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection1:
+                'CommandLine|contains|windash': ' /accepteula'
+            condition: selection1
+        "#;
+
+    // The option to match is preceded by another slash-style option.
+    let record_with_cmd_prefix = r#"
+        {
+          "Event": {
+            "System": {
+              "EventID": 1,
+              "Channel": "Microsoft-Windows-Sysmon/Operational"
+            },
+            "EventData": {
+              "CommandLine": "cmd.exe /c procdump.exe -accepteula -ma lsass.exe"
+            }
+          }
+        }"#;
+
+    // Reordering the options must not bypass the match either.
+    let record_with_reordered_options = r#"
+        {
+          "Event": {
+            "System": {
+              "EventID": 1,
+              "Channel": "Microsoft-Windows-Sysmon/Operational"
+            },
+            "EventData": {
+              "CommandLine": "pd.exe -ma -accepteula lsass.exe"
+            }
+          }
+        }"#;
+
+    check_select(rule_str, record_with_cmd_prefix, true);
+    check_select(rule_str, record_with_reordered_options, true);
+}
+
+#[test]
+fn test_exact_windash_uses_unicode_case_folding() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection1:
+                'CommandLine|windash': 'tool -Ö'
+            condition: selection1
+        "#;
+
+    let record_json_str = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "tool -ö"}
+          }
+        }"#;
+
+    check_select(rule_str, record_json_str, true);
+}
+
+#[test]
+fn test_contains_windash_preserves_trailing_literal_dash() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection1:
+                'CommandLine|contains|windash': ' -'
+            condition: selection1
+        "#;
+
+    let hyphen_record = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "tool -f"}
+          }
+        }"#;
+    let slash_record = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "tool /f"}
+          }
+        }"#;
+
+    check_select(rule_str, hyphen_record, true);
+    check_select(rule_str, slash_record, false);
+}
+
+#[test]
+fn test_startswith_windash_preserves_trailing_literal_dash() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection1:
+                'CommandLine|startswith|windash': 'tool -'
+            condition: selection1
+        "#;
+
+    let record_json_str = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "tool -f"}
+          }
+        }"#;
+
+    check_select(rule_str, record_json_str, true);
+}
+
+#[test]
+fn test_windash_regex_fallback_preserves_trailing_literal_dash() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection1:
+                'CommandLine|contains|windash': ' -?'
+            condition: selection1
+        "#;
+
+    let hyphen_record = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "tool -f"}
+          }
+        }"#;
+    let slash_record = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "tool /f"}
+          }
+        }"#;
+
+    check_select(rule_str, hyphen_record, true);
+    check_select(rule_str, slash_record, false);
+}
+
+#[test]
+fn test_windash_uses_compact_regex_for_many_options() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection1:
+                'CommandLine|contains|windash': '-a -b -c -d -e -f'
+            condition: selection1
+        "#;
+
+    let record_json_str = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "tool /a –b —c ―d -e /f"}
+          }
+        }"#;
+
+    check_select(rule_str, record_json_str, true);
+}
+
+#[test]
+fn test_contains_windash_cased_honors_case() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection1:
+                'CommandLine|contains|windash|cased': ' -Foo'
+            condition: selection1
+        "#;
+
+    let matching_record = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "tool /Foo"}
+          }
+        }"#;
+    let case_mismatch_record = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "tool /foo"}
+          }
+        }"#;
+
+    check_select(rule_str, matching_record, true);
+    check_select(rule_str, case_mismatch_record, false);
+}
+
+#[test]
+fn test_startswith_windash() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection1:
+                'CommandLine|startswith|windash': '-a'
+            condition: selection1
+        "#;
+
+    let slash_record = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "/a command"}
+          }
+        }"#;
+    let unicode_dash_record = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "—a command"}
+          }
+        }"#;
+
+    check_select(rule_str, slash_record, true);
+    check_select(rule_str, unicode_dash_record, true);
+}
+
+#[test]
+fn test_endswith_windash() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection1:
+                'CommandLine|endswith|windash': ' /f'
+            condition: selection1
+        "#;
+
+    let slash_record = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "taskkill /im MsMpEng.exe /f"}
+          }
+        }"#;
+    let hyphen_record = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "taskkill /im MsMpEng.exe -f"}
+          }
+        }"#;
+    let unicode_dash_record = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "taskkill /im MsMpEng.exe ―f"}
+          }
+        }"#;
+
+    check_select(rule_str, slash_record, true);
+    check_select(rule_str, hyphen_record, true);
+    check_select(rule_str, unicode_dash_record, true);
+}
+
+#[test]
+fn test_windash_preserves_internal_dashes() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection1:
+                'CommandLine|contains|windash': ' -param-name'
+            condition: selection1
+        "#;
+
+    let matching_record = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "tool /param-name"}
+          }
+        }"#;
+    let nonmatching_record = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "tool /param/name"}
+          }
+        }"#;
+
+    check_select(rule_str, matching_record, true);
+    check_select(rule_str, nonmatching_record, false);
+}
+
+#[test]
+fn test_endswith_windash_regex_fallback() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection1:
+                'CommandLine|endswith|windash': ' -f?'
+            condition: selection1
+        "#;
+
+    let record_json_str = r#"
+        {
+          "Event": {
+            "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+            "EventData": {"CommandLine": "taskkill /fx"}
+          }
+        }"#;
+
+    check_select(rule_str, record_json_str, true);
+}
+
+#[test]
 fn test_contains_all_windash() {
     let rule_str = r#"
         enabled: true
@@ -3959,4 +4267,28 @@ fn test_lte_not() {
           }
         }"#;
     check_select(rule_str, record_json_str, false);
+}
+
+#[test]
+fn test_value_keeps_leading_spaces() {
+    let check = |key: &str, value: &str, command_line: &str| {
+        let rule_str = format!(
+            "enabled: true\ndetection:\n    selection1:\n        '{key}': '{value}'\n    condition: selection1\n"
+        );
+        let record_json_str = serde_json::json!({
+            "Event": {
+                "System": {"EventID": 1, "Channel": "Microsoft-Windows-Sysmon/Operational"},
+                "EventData": {"CommandLine": command_line}
+            }
+        });
+        check_select(&rule_str, &record_json_str.to_string(), true);
+    };
+    // A leading space can be part of the value.
+    check("CommandLine|contains", " /s ", " /s C:\\x.dll");
+    check("CommandLine|startswith", " /s", " /s C:\\x.dll");
+    // Trailing whitespace and the XML formatting characters are still removed.
+    check("CommandLine", "NtLmSsp", "NtLmSsp ");
+    check("CommandLine|endswith", ".exe", "C:\\x.exe ");
+    check("CommandLine", "%%1539", "%%1539\r\n\t\t\t\t");
+    check("CommandLine", "%%1539", "\r\n\t\t\t\t%%1539");
 }

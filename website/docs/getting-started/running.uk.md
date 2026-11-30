@@ -86,3 +86,30 @@ chmod +x ./hayabusa
 ![Mac Error 3 EN](../assets/screenshots/MacOS-RunError-3-EN.png)
 
 Тепер ви повинні мати змогу запустити hayabusa.
+
+## Вхідні образи VHDX
+
+
+Усі команди аналізу журналів подій підтримують `--vhdx` разом із `-f <IMAGE.vhdx>` або `-d <DIR>`. Пошук образів охоплює заданий каталог і три рівні підкаталогів. Усередині образів перевіряються всі доступні для читання томи NTFS без цього обмеження глибини.
+
+```bash
+./hayabusa dfir-timeline --vhdx -f host.vhdx -w -U -p verbose -o timeline.csv
+./hayabusa dfir-timeline --vhdx -d images/ -w -U -p verbose -o timeline.csv
+```
+
+
+Нативний аналіз працює в **Linux, macOS і Windows** через переносний NTFS API, спільний із Juntei. Файли читаються безпосередньо як потоки лише для читання з довільним позиціонуванням. FUSE, драйвер монтування, права адміністратора й тимчасове розпакування не потрібні. Вихідні образи не змінюються. Шляхи доказів мають формат `host.vhdx!/path/log.evtx`. BitLocker та образи із зовнішнім батьківським образом не підтримуються.
+
+[English: VHDX input details and limitations](https://yamato-security.github.io/hayabusa/getting-started/running/#vhdx-inputs).
+
+## E01/Ex01 { #e01-inputs }
+
+`--e01` безпосередньо сканує фізичні образи EWF1 (`.E01`) і EWF2 (`.Ex01`) у Linux, macOS та Windows без FUSE, прав адміністратора чи тимчасового розпакування. Укажіть перший сегмент, а інші збережіть із початковими назвами в тому самому каталозі. `-d` шукає до трьох рівнів підкаталогів; `--vhdx --e01` підтримує змішані каталоги. Підтримуються диски з розділами NTFS та окремі томи NTFS. Пошкодження повідомляються, читабельні результати зберігаються, код виходу ненульовий. Це не повна перевірка цілісності носія. Логічні `.L01`/`.Lx01`, EWF із паролем і BitLocker не підтримуються.
+
+```bash
+./hayabusa dfir-timeline --e01 -f disk.E01 -w -U -p verbose -o timeline.csv
+./hayabusa log-metrics --e01 -d images/ -U -o logs.csv
+./hayabusa dfir-timeline --vhdx --e01 -d images/ -w -U -o timeline.csv
+```
+
+[English: E01/Ex01 details](https://yamato-security.github.io/hayabusa/getting-started/running/#e01-inputs).

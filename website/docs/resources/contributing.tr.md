@@ -7,6 +7,13 @@ Pull request'ler, kural oluşturma ve örnek evtx logları en iyisidir; ancak ö
 
 En azından, aracımızı beğendiyseniz lütfen bize GitHub'da bir yıldız verin ve desteğinizi gösterin!
 
+## Katkıda Bulunan Lisans Sözleşmesi
+
+Bir pull request'i birleştirebilmemiz için katkıda bulunanların [Hayabusa Katkıda Bulunan Lisans Sözleşmesi](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md)'ni (CLA) imzalaması gerekir.
+Çalışmanızın sahibi siz olmaya devam edersiniz.
+CLA, Zachary Mathis ve Shirofune Security Co., Ltd.'nin katkılarınızı ücretli, kapalı kaynaklı sürümler dahil olmak üzere kullanmasına ve yeniden lisanslamasına izin verir; kabul edilen katkılarınız ücretsiz, açık kaynaklı topluluk sürümünde de kullanılabilir olmaya devam eder.
+Nasıl imzalanacağı [CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md) dosyasında açıklanmıştır. Hata bildirimleri ve özellik istekleri için imza gerekmez.
+
 ## Hata Bildirimi
 
 Bulduğunuz hataları lütfen [buradan](https://github.com/Yamato-Security/hayabusa/issues/new?assignees=&labels=bug&template=bug_report.md&title=%5Bbug%5D) gönderin.

@@ -12,8 +12,10 @@ Usage:
   hayabusa.exe config-critical-systems <INPUT> [OPTIONS]
 
 Input:
-  -d, --directory <DIR>  Verzeichnis mit mehreren .evtx-Dateien
-  -f, --file <FILE>      Dateipfad zu einer .evtx-Datei
+  -d, --directory <DIR>  Verzeichnis mit mehreren .evtx-Dateien (or images with --vhdx/--e01)
+  -f, --file <FILE>      Dateipfad zu einer .evtx-Datei (or an image with --vhdx/--e01)
+      --vhdx             Scan VHDX images read-only; -d searches up to three subdirectory levels
+      --e01              Scan E01/Ex01 images read-only without extraction; -d searches three subdirectory levels
 
 Display Settings:
   -K, --no-color  Farbausgabe deaktivieren

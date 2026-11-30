@@ -7,6 +7,13 @@ Las pull requests, la creación de reglas y los registros evtx de muestra son lo
 
 Como mínimo, si te gusta nuestra herramienta, ¡por favor danos una estrella en GitHub y muestra tu apoyo!
 
+## Acuerdo de licencia de contribuidor
+
+Antes de poder fusionar una pull request, sus contribuidores deben firmar el [Acuerdo de licencia de contribuidor de Hayabusa](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md) (CLA).
+Usted conserva la propiedad de su trabajo.
+El CLA permite a Zachary Mathis y a Shirofune Security Co., Ltd. usar y volver a licenciar sus contribuciones, incluso en ediciones de pago y de código cerrado, y sus contribuciones aceptadas siguen disponibles en la edición comunitaria gratuita y de código abierto.
+[CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md) explica cómo firmar. Los informes de errores y las solicitudes de funciones no requieren firma.
+
 ## Envío de errores
 
 Por favor, envía cualquier error que encuentres [aquí.](https://github.com/Yamato-Security/hayabusa/issues/new?assignees=&labels=bug&template=bug_report.md&title=%5Bbug%5D)

@@ -20,6 +20,7 @@ use nested::Nested;
 use regex::Regex;
 use rust_embed::Embed;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::env;
 use std::fs::{File, create_dir};
 use std::io::{self, BufWriter, Write};
@@ -130,6 +131,56 @@ pub fn create_output_filter_config(
 pub fn create_message(
     event_record: &Value,
     output: CompactString,
+    detect_info: DetectInfo,
+    profile_converter: &HashMap<&str, Profile>,
+    (is_agg, is_json_timeline): (bool, bool),
+    field_configs: (
+        &EventKeyAliasConfig,
+        &FieldDataMapKey,
+        &Option<FieldDataMap>,
+    ),
+) -> DetectInfo {
+    create_message_internal(
+        event_record,
+        output,
+        detect_info,
+        profile_converter,
+        (is_agg, is_json_timeline),
+        field_configs,
+        true,
+    )
+}
+
+/// Builds output when `output` already contains literal `key: value` pairs generated from the
+/// event record. Unlike [`create_message`], percent-delimited text inside those values is not
+/// interpreted as a `%FieldAlias%` template. This preserves values such as `%systemroot%` and
+/// URL-encoded `Program%20Files%20` paths.
+pub fn create_message_from_record_fields(
+    event_record: &Value,
+    output: CompactString,
+    detect_info: DetectInfo,
+    profile_converter: &HashMap<&str, Profile>,
+    (is_agg, is_json_timeline): (bool, bool),
+    field_configs: (
+        &EventKeyAliasConfig,
+        &FieldDataMapKey,
+        &Option<FieldDataMap>,
+    ),
+) -> DetectInfo {
+    create_message_internal(
+        event_record,
+        output,
+        detect_info,
+        profile_converter,
+        (is_agg, is_json_timeline),
+        field_configs,
+        false,
+    )
+}
+
+fn create_message_internal(
+    event_record: &Value,
+    output: CompactString,
     mut detect_info: DetectInfo,
     profile_converter: &HashMap<&str, Profile>,
     (is_agg, is_json_timeline): (bool, bool),
@@ -138,20 +189,28 @@ pub fn create_message(
         &FieldDataMapKey,
         &Option<FieldDataMap>,
     ),
+    expand_details_placeholders: bool,
 ) -> DetectInfo {
     let mut record_details_info_map = HashMap::new();
     let mut special_char_removed_details = vec![];
     if !is_agg {
         // At this stage, obtain the details text with its %alias% placeholders replaced by record
         // values, along with the individual key/value pairs that make up the details.
-        let (removed_sp_parsed_detail, mut details_in_record) = parse_message(
-            event_record,
-            &output,
-            eventkey_alias,
-            is_json_timeline,
-            field_data_map_key,
-            field_data_map,
-        );
+        let (removed_sp_parsed_detail, mut details_in_record) = if expand_details_placeholders {
+            parse_message(
+                event_record,
+                &output,
+                eventkey_alias,
+                is_json_timeline,
+                field_data_map_key,
+                field_data_map,
+            )
+        } else {
+            (
+                output.clone(),
+                output.split(" ¦ ").map(CompactString::from).collect(),
+            )
+        };
         details_in_record.drain(..).for_each(|detail| {
             special_char_removed_details.push(remove_sp_char(detail));
         });
@@ -242,13 +301,10 @@ pub fn create_message(
                 let profile_all_field_info_prof = record_details_info_map.get("#AllFieldInfo");
                 // Collect the values already shown in Details so that ExtraFieldInfo only reports
                 // the record fields whose values are not part of Details.
-                let details_splits: HashSet<&str> = {
+                let details_splits: HashSet<Cow<'_, str>> = {
                     let details = special_char_removed_details.iter().map(|detail| {
                         let value = detail.split_once(": ").unwrap_or_default().1;
-                        // Strip any trailing comma from the values put into the matching hash set;
-                        // otherwise the ExtraFieldInfo match result would differ depending on
-                        // whether or not a value carries a trailing comma.
-                        value.strip_suffix(',').unwrap_or(value)
+                        extra_field_comparison_key(value)
                     });
                     HashSet::from_iter(details)
                 };
@@ -266,7 +322,8 @@ pub fn create_message(
                     .iter()
                     .filter(|field_info| {
                         let value = field_info.split_once(": ").unwrap_or_default().1;
-                        !details_splits.contains(value)
+                        let comparison_value = extra_field_comparison_key(value);
+                        !details_splits.contains(comparison_value.as_ref())
                     })
                     .map(|y| y.to_owned())
                     .sorted_unstable()
@@ -313,8 +370,34 @@ pub fn create_message(
     detect_info
 }
 
+/// Returns the canonical form used only to decide whether a record value is already represented
+/// in Details. CSV flattens ASCII whitespace before output, while JSON trims some leading/trailing
+/// whitespace later in its writer, so comparing the intermediate strings directly can repeat the
+/// same displayed value in ExtraFieldInfo. A trailing comma is ignored on both sides because rule
+/// detail templates may add one as punctuation. The common single-line case stays allocation-free.
+fn extra_field_comparison_key(value: &str) -> Cow<'_, str> {
+    let bytes = value.as_bytes();
+    let needs_whitespace_normalization =
+        bytes.first().is_some_and(|byte| byte.is_ascii_whitespace())
+            || bytes.last().is_some_and(|byte| byte.is_ascii_whitespace())
+            || bytes
+                .iter()
+                .any(|byte| byte.is_ascii_whitespace() && *byte != b' ')
+            || bytes.windows(2).any(|pair| pair == b"  ");
+
+    if needs_whitespace_normalization {
+        let mut normalized = value.split_ascii_whitespace().join(" ");
+        if normalized.ends_with(',') {
+            normalized.pop();
+        }
+        Cow::Owned(normalized)
+    } else {
+        Cow::Borrowed(value.strip_suffix(',').unwrap_or(value))
+    }
+}
+
 /// Treats each %...% section in `output` as an alias and replaces it with the corresponding value
-/// looked up in the event record (via eventkey_alias.txt, falling back to Event.EventData.<name>).
+/// looked up in the event record through the shared event-field resolver.
 /// Returns the replaced message together with the "key: value" pairs that make up the details.
 /// For the JSON timeline the message itself is returned with its placeholders intact, because the
 /// results output functions perform the replacement in that case.
@@ -336,22 +419,6 @@ pub fn parse_message(
             .unwrap()
             .strip_prefix('%')
             .unwrap();
-        let event_key_path = if let Some(_array_str) = eventkey_alias.get_event_key(target_str) {
-            _array_str.to_string()
-        } else {
-            // No alias definition exists, so fall back to looking the field up directly under
-            // Event.EventData.
-            format!("Event.EventData.{target_str}")
-        };
-
-        let mut tmp_event_record: &Value = event_record;
-        let mut field = "";
-        for path_segment in event_key_path.split('.') {
-            if let Some(record) = tmp_event_record.get(path_segment) {
-                tmp_event_record = record;
-                field = path_segment;
-            }
-        }
         // An alias like %Data[2]% selects a single element of the EventData "Data" array; the
         // bracketed index is 1-based. A value below 1 skips the element selection, and since the
         // bracketed name itself does not resolve to a record field, such an alias yields "n/a".
@@ -362,15 +429,30 @@ pub fn parse_message(
                 .map_or(-1, |index_match| index_match.as_str().parse().unwrap_or(-1)),
             None => -1,
         };
-        if suffix >= 1 {
-            tmp_event_record = tmp_event_record
-                .get("Data")
-                .unwrap_or(tmp_event_record)
-                .get((suffix - 1) as usize)
-                .unwrap_or(tmp_event_record);
-            field = target_str;
-        }
-        let hash_value = get_serde_number_to_string(tmp_event_record, false);
+        let (tmp_event_record, field) = if suffix >= 1 {
+            // Preserve explicit aliases for indexed placeholders. For example, an alias named
+            // `Samples[2]` can point at an array outside EventData.Data. Unaliased indexed
+            // placeholders retain the historical behavior of indexing EventData.Data.
+            let array = if eventkey_alias.get_event_key(target_str).is_some() {
+                utils::get_event_value(target_str, event_record, eventkey_alias)
+            } else {
+                utils::get_event_value("Data", event_record, eventkey_alias)
+            };
+            (
+                array.and_then(|data| data.get((suffix - 1) as usize)),
+                target_str,
+            )
+        } else {
+            (
+                utils::get_event_value(target_str, event_record, eventkey_alias),
+                eventkey_alias
+                    .get_event_key(target_str)
+                    .and_then(|event_key| event_key.rsplit('.').next())
+                    .unwrap_or(target_str),
+            )
+        };
+        let hash_value =
+            tmp_event_record.and_then(|value| get_serde_number_to_string(value, false));
         if hash_value.is_some() {
             if let Some(hash_value) = hash_value {
                 let field_data = if field_data_map.is_none() || field.is_empty() {
@@ -512,14 +594,19 @@ impl AlertMessage {
 
 #[cfg(test)]
 mod tests {
-    use crate::detections::configs::{CURRENT_EXE_PATH, StoredStatic, load_eventkey_alias};
+    use crate::detections::configs::{
+        CURRENT_EXE_PATH, EventKeyAliasConfig, StoredStatic, load_eventkey_alias,
+    };
     use crate::detections::field_data_map::FieldDataMapKey;
-    use crate::detections::message::{AlertMessage, parse_message};
+    use crate::detections::message::{
+        AlertMessage, DetectInfo, create_message_from_record_fields, parse_message,
+    };
     use crate::detections::utils;
+    use crate::options::profile::Profile;
 
     use compact_str::CompactString;
     use hashbrown::HashMap;
-    use serde_json::Value;
+    use serde_json::{Value, json};
 
     use super::create_output_filter_config;
 
@@ -533,6 +620,169 @@ mod tests {
     fn test_warn_message() {
         let input = "TESTWarn!";
         AlertMessage::warn(input).expect("[WARN] TESTWarn!");
+    }
+
+    #[test]
+    fn test_record_generated_details_preserve_percent_delimited_values() {
+        let event_record = json!({
+            "Event": {
+                "EventData": {
+                    "Path": "file:///C:/Program%20Files%20/App.msix",
+                    "TaskContentNew": "<Task>%systemroot%\\system32\\task.exe</Task>"
+                }
+            }
+        });
+        let field_data_map_key = FieldDataMapKey::default();
+        let output =
+            utils::create_recordinfos(&event_record, &field_data_map_key, &None).join(" ¦ ");
+        let detect_info = DetectInfo {
+            output_fields: vec![
+                ("Details".into(), Profile::Details("-".into())),
+                ("ExtraFieldInfo".into(), Profile::ExtraFieldInfo("-".into())),
+            ],
+            ..Default::default()
+        };
+
+        let result = create_message_from_record_fields(
+            &event_record,
+            output.into(),
+            detect_info,
+            &HashMap::new(),
+            (false, true),
+            (&EventKeyAliasConfig::new(), &field_data_map_key, &None),
+        );
+        let details = result.details_convert_map.get("#Details").unwrap();
+
+        assert!(
+            details
+                .iter()
+                .any(|detail| detail == "Path: file:///C:/Program%20Files%20/App.msix")
+        );
+        assert!(details.iter().any(|detail| {
+            detail == "TaskContentNew: <Task>%systemroot%\\system32\\task.exe</Task>"
+        }));
+        assert!(details.iter().all(|detail| !detail.contains("n/a")));
+        assert!(
+            result
+                .details_convert_map
+                .get("#ExtraFieldInfo")
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn test_extra_field_info_deduplicates_csv_normalized_whitespace() {
+        let event_record = json!({
+            "Event": {
+                "EventData": {
+                    "CommandLine": "powershell.exe\t-enc AAAA",
+                    "ScriptBlockText": "\tfirst line\r\nsecond line\r\n",
+                    "CommaValue": "ends with a comma,",
+                    "Unused": "keep me"
+                }
+            }
+        });
+        let output = CompactString::new(
+            "Cmdline: %CommandLine% ¦ Script: %ScriptBlockText% ¦ Comma: %CommaValue%",
+        );
+        let detect_info = || DetectInfo {
+            output_fields: vec![
+                ("Details".into(), Profile::Details("-".into())),
+                ("ExtraFieldInfo".into(), Profile::ExtraFieldInfo("-".into())),
+            ],
+            ..Default::default()
+        };
+        let field_configs = || (EventKeyAliasConfig::new(), FieldDataMapKey::default(), None);
+
+        // CSV flattens tabs/newlines in Details. ExtraFieldInfo must compare AllFieldInfo using
+        // the same normalization, otherwise it repeats CommandLine and ScriptBlockText.
+        let (eventkey_alias, csv_map_key, csv_data_map) = field_configs();
+        let csv_result = super::create_message(
+            &event_record,
+            output.clone(),
+            detect_info(),
+            &HashMap::new(),
+            (false, false),
+            (&eventkey_alias, &csv_map_key, &csv_data_map),
+        );
+        assert!(csv_result.output_fields.contains(&(
+            "Details".into(),
+            Profile::Details(
+                "Cmdline: powershell.exe -enc AAAA ¦ Script: first line second line ¦ Comma: ends with a comma,"
+                    .into()
+            ),
+        )));
+        assert!(csv_result.output_fields.contains(&(
+            "ExtraFieldInfo".into(),
+            Profile::ExtraFieldInfo("Unused: keep me".into()),
+        )));
+
+        // JSON/JSONL preserve interior control whitespace but trim leading/trailing whitespace in
+        // a later writer stage. The comparison must deduplicate the value without modifying it.
+        let (eventkey_alias, json_map_key, json_data_map) = field_configs();
+        let json_result = super::create_message(
+            &event_record,
+            output,
+            detect_info(),
+            &HashMap::new(),
+            (false, true),
+            (&eventkey_alias, &json_map_key, &json_data_map),
+        );
+        assert_eq!(
+            json_result.details_convert_map.get("#Details").unwrap(),
+            &vec![
+                CompactString::from("Cmdline: powershell.exe\t-enc AAAA"),
+                CompactString::from("Script: \tfirst line\r\nsecond line\r\n"),
+                CompactString::from("Comma: ends with a comma,"),
+            ]
+        );
+        assert_eq!(
+            json_result
+                .details_convert_map
+                .get("#ExtraFieldInfo")
+                .unwrap(),
+            &vec![CompactString::from("Unused: keep me")]
+        );
+    }
+
+    #[test]
+    fn test_generated_details_deduplicate_multiline_extra_field_info() {
+        let event_record = json!({
+            "Event": {
+                "EventData": {
+                    "TaskContentNew": "first line\r\n\tsecond line"
+                }
+            }
+        });
+        let field_data_map_key = FieldDataMapKey::default();
+        let output =
+            utils::create_recordinfos(&event_record, &field_data_map_key, &None).join(" ¦ ");
+        let detect_info = DetectInfo {
+            output_fields: vec![
+                ("Details".into(), Profile::Details("-".into())),
+                ("ExtraFieldInfo".into(), Profile::ExtraFieldInfo("-".into())),
+            ],
+            ..Default::default()
+        };
+
+        let result = create_message_from_record_fields(
+            &event_record,
+            output.into(),
+            detect_info,
+            &HashMap::new(),
+            (false, false),
+            (&EventKeyAliasConfig::new(), &field_data_map_key, &None),
+        );
+        assert!(result.output_fields.contains(&(
+            "Details".into(),
+            Profile::Details("TaskContentNew: first line\r\n\tsecond line".into()),
+        )));
+        assert!(
+            result
+                .output_fields
+                .contains(&("ExtraFieldInfo".into(), Profile::ExtraFieldInfo("-".into()),))
+        );
     }
 
     #[test]
@@ -614,6 +864,34 @@ mod tests {
             )
             .0,
             expected,
+        );
+    }
+
+    #[test]
+    /// Verifies that output placeholders use the same nested UserData fallback as detection rules.
+    fn test_parse_message_auto_search_nested_user_data() {
+        let event_record = serde_json::json!({
+            "Event": {
+                "EventData": {},
+                "UserData": {
+                    "Operation_EssStarted": {
+                        "Query": "select * from MSFT_SCMEventLogEvent"
+                    }
+                }
+            }
+        });
+
+        assert_eq!(
+            parse_message(
+                &event_record,
+                &CompactString::new("Query: %Query%"),
+                &EventKeyAliasConfig::new(),
+                false,
+                &FieldDataMapKey::default(),
+                &None,
+            )
+            .0,
+            "Query: select * from MSFT_SCMEventLogEvent",
         );
     }
 
@@ -793,6 +1071,44 @@ mod tests {
             )
             .0,
             expected,
+        );
+    }
+
+    #[test]
+    /// An explicit alias on an indexed placeholder takes priority over the generic Data array.
+    fn test_parse_message_indexed_placeholder_preserves_explicit_alias() {
+        let event_record = serde_json::json!({
+            "Event": {
+                "EventData": {
+                    "Data": ["wrong1", "wrong2"]
+                },
+                "UserData": {
+                    "Wrapper": {
+                        "Samples": ["sample1", "sample2"]
+                    }
+                }
+            }
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let alias_path = dir.path().join("indexed-alias.csv");
+        std::fs::write(
+            &alias_path,
+            "Alias,Path\nSamples[2],Event.UserData.Wrapper.Samples\n",
+        )
+        .unwrap();
+        let eventkey_alias = load_eventkey_alias(alias_path.to_str().unwrap());
+
+        assert_eq!(
+            parse_message(
+                &event_record,
+                &CompactString::new("sample:%Samples[2]%"),
+                &eventkey_alias,
+                false,
+                &FieldDataMapKey::default(),
+                &None,
+            )
+            .0,
+            "sample:sample2",
         );
     }
     #[test]

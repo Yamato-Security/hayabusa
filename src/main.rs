@@ -5,7 +5,7 @@ extern crate serde;
 extern crate serde_derive;
 
 use bytesize::ByteSize;
-use chrono::{DateTime, Datelike, Local, NaiveDateTime, Utc};
+use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, Utc, Weekday};
 use clap::Command;
 use colored::Colorize;
 use compact_str::CompactString;
@@ -24,8 +24,7 @@ use hayabusa::detections::message::{AlertMessage, DetectInfo, get_event_time};
 use hayabusa::detections::rule::{RuleNode, get_detection_keys};
 use hayabusa::detections::utils;
 use hayabusa::detections::utils::{
-    check_setting_path, get_file_size, get_writable_color, output_and_data_stack_for_html,
-    output_profile_name,
+    check_setting_path, get_writable_color, output_and_data_stack_for_html, output_profile_name,
 };
 use hayabusa::filter::{create_channel_filter, filter_evtx_files};
 use hayabusa::level::LEVEL;
@@ -85,6 +84,22 @@ use yaml_rust2::YamlLoader;
 #[folder = "art/"]
 struct Arts;
 
+fn seasonal_art(date: NaiveDate) -> Option<(&'static str, Color)> {
+    match (date.month(), date.day()) {
+        (1, 1) => Some(("happynewyear.txt", Color::Rgb(255, 0, 0))),
+        (2, 22) => Some(("ninja.txt", Color::Rgb(0, 171, 240))),
+        (5, 9) => Some(("goku.txt", Color::Rgb(243, 156, 22))),
+        (8, 8) => Some(("takoyaki.txt", Color::Rgb(181, 101, 29))),
+        (10, 31) => Some(("halloween.txt", Color::Rgb(255, 87, 51))),
+        // U.S. Thanksgiving is the fourth Thursday in November.
+        (11, 22..=28) if date.weekday() == Weekday::Thu => {
+            Some(("thanksgiving.txt", Color::Rgb(255, 165, 0)))
+        }
+        (12, 24 | 25) => Some(("christmas.txt", Color::Rgb(0, 255, 0))),
+        _ => None,
+    }
+}
+
 #[derive(Embed)]
 #[folder = "./"]
 #[include = "contributors.txt"]
@@ -105,8 +120,8 @@ fn main() {
     let mut app = App::new(stored_static.thread_number);
     app.exec(&mut config_reader.app, &mut stored_static);
     app.runtime.shutdown_background();
-    if app.failed.get() {
-        // The run was rejected or aborted before producing output; do not report success.
+    if app.failed.get() || app.incomplete_input.get() {
+        // Aborted scans and completed scans with unreadable input both exit non-zero.
         std::process::exit(1);
     }
 }
@@ -163,6 +178,9 @@ pub struct App {
     /// `process::exit` because the unit tests drive `exec` into several of these paths and would
     /// otherwise take the test process down with them.
     failed: Cell<bool>,
+    /// Recoverable input errors: finish outputs for readable logs, but exit non-zero.
+    /// Keep this separate from `failed`, which stops output finalization after fatal errors.
+    incomplete_input: Cell<bool>,
     rule_keys: Nested<String>,
     /// Records how long each processing phase takes; printed per-phase only with `--debug`,
     /// with the accumulated total shown as "Elapsed time" in the results summary.
@@ -344,6 +362,7 @@ fn apply_channel_filters(
             &rule_files,
             stored_static.quiet_errors_flag,
             &stored_static.error_log_stack,
+            &stored_static.vhdx_files,
         );
         evtx_files.retain(|evtx_file| channel_filter.scannable_rule_exists(evtx_file));
     }
@@ -369,6 +388,7 @@ fn apply_channel_filters(
             &rule_files,
             stored_static.quiet_errors_flag,
             &stored_static.error_log_stack,
+            &stored_static.vhdx_files,
         );
         evtx_files.retain(|evtx_file| channel_filter.scannable_rule_exists(evtx_file));
     }
@@ -381,6 +401,7 @@ fn apply_channel_filters(
             &opt.exclude_channel,
             &opt.exclude_filename,
             &stored_static.error_log_stack,
+            &stored_static.vhdx_files,
         );
     }
     evtx_files
@@ -418,6 +439,7 @@ impl App {
         App {
             runtime: utils::create_tokio_runtime(thread_number),
             failed: Cell::new(false),
+            incomplete_input: Cell::new(false),
             rule_keys: Nested::<String>::new(),
             checkpoint: CheckPointProcessTimer::create_checkpoint_timer(),
         }
@@ -426,6 +448,7 @@ impl App {
     /// Dispatch and run the subcommand selected on the command line, then print the closing
     /// summary output (elapsed time, error log, HTML report, etc.).
     fn exec(&mut self, app: &mut Command, stored_static: &mut StoredStatic) {
+        self.incomplete_input.set(false);
         // sort-csv is pure CSV post-processing: it needs none of the rule/profile/evtx machinery
         // the other subcommands set up below, so handle it up front and return.
         if let Some(Action::SortCsv(opt)) = stored_static.config.action.clone() {
@@ -447,10 +470,7 @@ impl App {
         if stored_static.config.action.is_some()
             && !self.check_is_valid_args_num(stored_static.config.action.as_ref())
         {
-            if !stored_static.common_options.quiet {
-                self.output_logo(stored_static);
-                write_color_buffer(&BufferWriter::stdout(ColorChoice::Always), None, "", true).ok();
-            }
+            self.output_logo(stored_static, analysis_start_time.date_naive());
             app.find_subcommand(subcommand_name)
                 .unwrap()
                 .clone()
@@ -462,12 +482,23 @@ impl App {
 
         // Show usage when no arguments are provided.
         if stored_static.config.action.is_none() {
-            if !stored_static.common_options.quiet {
-                self.output_logo(stored_static);
-                write_color_buffer(&BufferWriter::stdout(ColorChoice::Always), None, "", true).ok();
-            }
+            self.output_logo(stored_static, analysis_start_time.date_naive());
             app.print_help().ok();
             println!();
+            return;
+        }
+
+        if let Some(options) = &stored_static.output_option
+            && options.input_args.image_input()
+            && let Err(e) = hayabusa::vhdx::discover(&options.input_args).and_then(|images| {
+                hayabusa::vhdx::protect_outputs(
+                    &images,
+                    &hayabusa::vhdx::output_paths(stored_static),
+                )
+            })
+        {
+            AlertMessage::alert(&e.to_string()).ok();
+            self.failed.set(true);
             return;
         }
 
@@ -497,15 +528,7 @@ impl App {
                 return;
             }
         }
-        if !stored_static.common_options.quiet {
-            self.output_logo(stored_static);
-            write_color_buffer(&BufferWriter::stdout(ColorChoice::Always), None, "", true).ok();
-            self.output_eggs(&format!(
-                "{:02}/{:02}",
-                analysis_start_time.month(),
-                analysis_start_time.day()
-            ));
-        }
+        self.output_logo(stored_static, analysis_start_time.date_naive());
         let _guard = if !self.is_matched_architecture_and_binary() {
             Wow64RedirectionGuard::new()
         } else {
@@ -520,12 +543,26 @@ impl App {
             return;
         }
 
-        // If the rules-config option was not specified (the path is still the default
-        // ./rules/config), resolve it relative to the executable's directory so that running
-        // Hayabusa from a different current directory does not cause errors.
-        if stored_static.config_path == Path::new("./rules/config") {
-            stored_static.config_path =
-                check_setting_path(&CURRENT_EXE_PATH.to_path_buf(), "rules/config", true).unwrap();
+        // Stop here, with one message that says to run `update-rules`, when the command needs
+        // the rules config files or the rules and they are missing. A source build has no rules
+        // until the first `update-rules` (the `rules` submodule is empty or absent), and without
+        // this check the commands crash or print results computed without their config files.
+        // `StoredStatic::create_static_data` resolved the default config path already.
+        let (uses_rules, uses_rules_config) = {
+            let action = stored_static.config.action.as_ref().unwrap();
+            (action.uses_rules(), action.uses_rules_config())
+        };
+        if uses_rules_config && let Err(e) = utils::check_rule_config(&stored_static.config_path) {
+            AlertMessage::alert(&e).ok();
+            self.failed.set(true);
+            return;
+        }
+        if uses_rules
+            && let Err(e) = utils::check_rules_dir(&Self::resolve_rules_path(stored_static))
+        {
+            AlertMessage::alert(&e).ok();
+            self.failed.set(true);
+            return;
         }
 
         let time_filter = TargetEventTime::new(stored_static);
@@ -586,23 +623,19 @@ impl App {
             Self::prompt_critical_systems_config(stored_static);
         }
 
-        write_color_buffer(
-            &BufferWriter::stdout(ColorChoice::Always),
-            get_writable_color(
-                Some(Color::Rgb(0, 255, 0)),
-                stored_static.common_options.no_color,
-            ),
-            "Start time: ",
-            false,
-        )
-        .ok();
-        write_color_buffer(
-            &BufferWriter::stdout(ColorChoice::Always),
-            None,
-            &format!("{}\n", analysis_start_time.format("%Y/%m/%d %H:%M")),
-            false,
-        )
-        .ok();
+        let startup_writer = BufferWriter::stdout(if stored_static.common_options.no_color {
+            ColorChoice::Never
+        } else {
+            ColorChoice::Always
+        });
+        let start_time = analysis_start_time.format("%Y/%m/%d %H:%M").to_string();
+        for (label, value) in [
+            ("Version: ", env!("CARGO_PKG_VERSION")),
+            ("Start time: ", start_time.as_str()),
+        ] {
+            write_color_buffer(&startup_writer, Some(Color::Rgb(0, 255, 0)), label, false).ok();
+            write_color_buffer(&startup_writer, None, value, true).ok();
+        }
         self.checkpoint.set_checkpoint(analysis_start_time);
         let target_extensions = if let Some(output_option) = stored_static.output_option.as_ref() {
             configs::get_target_extensions(
@@ -653,29 +686,6 @@ impl App {
         let action = stored_static.config.action.clone().unwrap();
         match &action {
             Action::DfirTimeline(_) => {
-                // If the rules option was not specified (the path is still the default ./rules),
-                // resolve it relative to the executable's directory so that running Hayabusa from
-                // a different current directory does not cause errors.
-                if stored_static.output_option.as_ref().unwrap().rules == Path::new("./rules") {
-                    if Path::new("./encoded_rules.yml").exists() {
-                        stored_static.output_option.as_mut().unwrap().rules = check_setting_path(
-                            &CURRENT_EXE_PATH.to_path_buf(),
-                            "encoded_rules.yml",
-                            true,
-                        )
-                        .unwrap();
-                    } else {
-                        stored_static.output_option.as_mut().unwrap().rules =
-                            check_setting_path(&CURRENT_EXE_PATH.to_path_buf(), "rules", true)
-                                .unwrap();
-                    }
-                }
-                // Check the rule config folder and files, and terminate if there are errors.
-                if let Err(e) = utils::check_rule_config(&stored_static.config_path) {
-                    AlertMessage::alert(&e).ok();
-                    self.failed.set(true);
-                    return;
-                }
                 if stored_static.profiles.is_none() {
                     return;
                 }
@@ -728,6 +738,14 @@ impl App {
                     stored_static,
                     &mut html_reporter,
                 );
+                if self.failed.get()
+                    && stored_static
+                        .output_option
+                        .as_ref()
+                        .is_some_and(|o| o.input_args.image_input())
+                {
+                    return;
+                }
 
                 output_profile_name(
                     &stored_static.output_option,
@@ -771,6 +789,14 @@ impl App {
                     stored_static,
                     &mut html_reporter,
                 );
+                if self.failed.get()
+                    && stored_static
+                        .output_option
+                        .as_ref()
+                        .is_some_and(|o| o.input_args.image_input())
+                {
+                    return;
+                }
                 for target_path in target_output_path.iter() {
                     let mut msg = "";
                     if target_path.ends_with("-successful.csv") {
@@ -815,6 +841,14 @@ impl App {
                     stored_static,
                     &mut html_reporter,
                 );
+                if self.failed.get()
+                    && stored_static
+                        .output_option
+                        .as_ref()
+                        .is_some_and(|o| o.input_args.image_input())
+                {
+                    return;
+                }
                 output_saved_file(
                     &stored_static.output_path,
                     "Saved results",
@@ -832,15 +866,6 @@ impl App {
                         .unwrap(),
                     &stored_static.pivot_keyword,
                 );
-                if Path::new("./encoded_rules.yml").exists() {
-                    stored_static.output_option.as_mut().unwrap().rules = check_setting_path(
-                        &CURRENT_EXE_PATH.to_path_buf(),
-                        "encoded_rules.yml",
-                        true,
-                    )
-                    .unwrap();
-                }
-
                 // When outputting a file with the pivot feature, if a file with the same name already exists, output an error and terminate.
                 let mut error_flag = false;
                 if let Some(csv_path) = &stored_static.output_path {
@@ -870,6 +895,14 @@ impl App {
                     stored_static,
                     &mut html_reporter,
                 );
+                if self.failed.get()
+                    && stored_static
+                        .output_option
+                        .as_ref()
+                        .is_some_and(|o| o.input_args.image_input())
+                {
+                    return;
+                }
 
                 Self::run_pivot_keywords_output(stored_static);
             }
@@ -900,6 +933,14 @@ impl App {
                     stored_static,
                     &mut html_reporter,
                 );
+                if self.failed.get()
+                    && stored_static
+                        .output_option
+                        .as_ref()
+                        .is_some_and(|o| o.input_args.image_input())
+                {
+                    return;
+                }
                 let _ = self.output_open_close_message("closing_messages.txt", stored_static);
                 return;
             }
@@ -1063,6 +1104,39 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                     .ok();
                 }
             });
+        }
+    }
+
+    /// The rules folder (or `encoded_rules.yml`) a command reads, resolved the way the command
+    /// itself resolves it. `dfir-timeline` and `pivot-keywords-list` take `-r`, which defaults to
+    /// `./rules` and is looked up next to the executable so that running Hayabusa from another
+    /// current directory works; `expand-list` takes `-r` as given; `level-tuning` uses `./rules`.
+    fn resolve_rules_path(stored_static: &mut StoredStatic) -> PathBuf {
+        match stored_static.config.action.as_ref().unwrap() {
+            Action::DfirTimeline(_) | Action::PivotKeywordsList(_) => {
+                let output_option = stored_static.output_option.as_mut().unwrap();
+                if output_option.rules == Path::new("./rules") {
+                    output_option.rules = if Path::new("./encoded_rules.yml").exists() {
+                        check_setting_path(
+                            &CURRENT_EXE_PATH.to_path_buf(),
+                            "encoded_rules.yml",
+                            true,
+                        )
+                        .unwrap()
+                    } else {
+                        check_setting_path(&CURRENT_EXE_PATH.to_path_buf(), "rules", true).unwrap()
+                    };
+                }
+                output_option.rules.clone()
+            }
+            Action::ExpandList(opt) => {
+                if Path::new("./encoded_rules.yml").exists() {
+                    PathBuf::from("./encoded_rules.yml")
+                } else {
+                    opt.rules.clone()
+                }
+            }
+            _ => PathBuf::from("./rules"),
         }
     }
 
@@ -1515,6 +1589,14 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         stored_static: &mut StoredStatic,
         html_reporter: &mut HtmlReporter,
     ) {
+        if stored_static
+            .output_option
+            .as_ref()
+            .is_some_and(|o| o.input_args.image_input())
+        {
+            self.analysis_vhdx(target_extensions, time_filter, stored_static, html_reporter);
+            return;
+        }
         if stored_static.output_option.is_none() {
         } else if let Some(output_option) = stored_static.output_option.as_ref()
             && output_option.input_args.live_analysis
@@ -1603,6 +1685,74 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 );
             }
         }
+    }
+
+    fn analysis_vhdx(
+        &mut self,
+        extensions: &HashSet<String>,
+        time_filter: &TargetEventTime,
+        stored_static: &mut StoredStatic,
+        html_reporter: &mut HtmlReporter,
+    ) {
+        use hayabusa::vhdx;
+        let input = &stored_static.output_option.as_ref().unwrap().input_args;
+        let label = input.image_label();
+        let images = match vhdx::discover(input).and_then(|images| {
+            vhdx::protect_outputs(&images, &vhdx::output_paths(stored_static))?;
+            Ok(images)
+        }) {
+            Ok(images) => images,
+            Err(e) => {
+                AlertMessage::alert(&e.to_string()).ok();
+                self.failed.set(true);
+                return;
+            }
+        };
+        let inputs = vhdx::Catalog::collect(&images, extensions);
+        for problem in inputs.problems.iter() {
+            AlertMessage::alert(problem).ok();
+            self.incomplete_input.set(true);
+        }
+        println!("{label} images opened read-only: {}", inputs.image_count);
+        let files = inputs.paths();
+        stored_static.vhdx_files = inputs;
+        if files.is_empty() {
+            AlertMessage::alert(&format!(
+                "No matching event logs were found inside the {label} images."
+            ))
+            .ok();
+            self.failed.set(true);
+        } else {
+            if self.incomplete_input.get() {
+                let warning = format!(
+                    "Incomplete {label} input: some image data could not be processed. Results contain only readable input."
+                );
+                AlertMessage::warn(&warning).ok();
+                if stored_static.html_report_flag {
+                    let mut lines = Nested::new();
+                    lines.push(format!("**{warning}**"));
+                    html_reporter.add_md_data(htmlreport::GENERAL_OVERVIEW_SECTION, lines);
+                }
+            }
+            self.analysis_files(files, time_filter, stored_static, html_reporter);
+        }
+        let late_problems = stored_static.vhdx_files.late_problems();
+        for problem in &late_problems {
+            AlertMessage::alert(problem).ok();
+        }
+        if !late_problems.is_empty() {
+            self.incomplete_input.set(true);
+            if stored_static.html_report_flag {
+                let mut lines = Nested::new();
+                // Image filenames and reader diagnostics are untrusted text;
+                // do not render them as report Markdown or embedded HTML.
+                lines.push(format!(
+                    "**Incomplete {label} input:** Some image data could not be read. See the console warnings for details."
+                ));
+                html_reporter.add_md_data(htmlreport::GENERAL_OVERVIEW_SECTION, lines);
+            }
+        }
+        stored_static.vhdx_files = vhdx::Catalog::default();
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -2102,12 +2252,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         .ok();
         let mut total_file_size = ByteSize::b(0);
         for file_path in &evtx_files {
-            let file_size = get_file_size(
-                file_path,
-                stored_static.verbose_flag,
-                stored_static.quiet_errors_flag,
-                &stored_static.error_log_stack,
-            );
+            let file_size = hayabusa::vhdx::file_size(file_path, stored_static);
             total_file_size += ByteSize::b(file_size);
         }
         write_color_buffer(
@@ -2241,6 +2386,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                     &rule_files,
                     stored_static.quiet_errors_flag,
                     &stored_static.error_log_stack,
+                    &stored_static.vhdx_files,
                 );
                 if !stored_static.scan_all_evtx_files {
                     evtx_files.retain(|evtx_file| channel_filter.scannable_rule_exists(evtx_file));
@@ -2340,12 +2486,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         }
         for evtx_file in evtx_files {
             if is_show_progress {
-                let size = get_file_size(
-                    &evtx_file,
-                    stored_static.verbose_flag,
-                    stored_static.quiet_errors_flag,
-                    &stored_static.error_log_stack,
-                );
+                let size = hayabusa::vhdx::file_size(&evtx_file, stored_static);
                 let file_size = ByteSize::b(size);
                 let pb_msg = format!(
                     "{:?} ({})",
@@ -2357,28 +2498,28 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 }
             }
 
-            let (detection_tmp, cnt_tmp, tl_tmp, recover_cnt_tmp, mut detect_infos) =
-                if evtx_file.extension().unwrap() == "json"
-                    || evtx_file.extension().unwrap() == "jsonl"
-                {
-                    self.analysis_json_file(
-                        (evtx_file, time_filter, target_event_ids, stored_static),
-                        &stored_static_arc,
-                        detection,
-                        timeline.to_owned(),
-                        &mut output_writer,
-                        &mut result_state,
-                    )
-                } else {
-                    self.analysis_file(
-                        (evtx_file, time_filter, target_event_ids, stored_static),
-                        &stored_static_arc,
-                        detection,
-                        timeline.to_owned(),
-                        &mut output_writer,
-                        &mut result_state,
-                    )
-                };
+            let (detection_tmp, cnt_tmp, tl_tmp, recover_cnt_tmp, mut detect_infos) = if evtx_file
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("json") || e.eq_ignore_ascii_case("jsonl"))
+            {
+                self.analysis_json_file(
+                    (evtx_file, time_filter, target_event_ids, stored_static),
+                    &stored_static_arc,
+                    detection,
+                    timeline.to_owned(),
+                    &mut output_writer,
+                    &mut result_state,
+                )
+            } else {
+                self.analysis_file(
+                    (evtx_file, time_filter, target_event_ids, stored_static),
+                    &stored_static_arc,
+                    detection,
+                    timeline.to_owned(),
+                    &mut output_writer,
+                    &mut result_state,
+                )
+            };
             detection = detection_tmp;
             timeline = tl_tmp;
             result_state.record_cnt += cnt_tmp as u128;
@@ -2826,10 +2967,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 None
             }
         };
-        if !time_filter.is_target(&timestamp) {
-            return true;
-        }
-        false
+        !time_filter.is_target(&timestamp)
     }
 
     /// Analyze one JSON-format event log file (JSONL, JSON array, or Splunk exports): normalize
@@ -2860,7 +2998,9 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         let recover_records_cnt = 0;
         let mut is_splunk_api_json;
         let filename = filepath.to_str().unwrap_or_default();
-        let filepath = if filename.starts_with("./") {
+        let filepath = if stored_static.vhdx_files.size(Path::new(filename)).is_some() {
+            filename.to_string()
+        } else if filename.starts_with("./") {
             check_setting_path(&CURRENT_EXE_PATH.to_path_buf(), filename, true)
                 .unwrap()
                 .to_str()
@@ -2869,14 +3009,22 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         } else {
             filename.to_string()
         };
-        let jsonl_value_iter = utils::read_jsonl_to_value(&filepath);
+        let jsonl_value_iter = stored_static
+            .vhdx_files
+            .open(Path::new(&filepath))
+            .map_err(|e| e.to_string())
+            .and_then(utils::read_jsonl_reader_to_value);
         let mut detect_infos: Vec<DetectInfo> = vec![];
         let mut records = match jsonl_value_iter {
             // For JSONL format
             Ok(values) => values,
             // For non-JSONL format (JSON Array or jq format)
             Err(_) => {
-                let json_value_iter = utils::read_json_to_value(&filepath);
+                let json_value_iter = stored_static
+                    .vhdx_files
+                    .open(Path::new(&filepath))
+                    .map_err(|e| e.to_string())
+                    .and_then(utils::read_json_reader_to_value);
                 match json_value_iter {
                     Ok(values) => values,
                     Err(e) => {
@@ -3251,10 +3399,10 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
     /// (after logging the error) if the file cannot be opened.
     fn evtx_to_jsons(
         &self,
-        evtx_filepath: &PathBuf,
+        evtx_filepath: &Path,
         stored_static: &StoredStatic,
-    ) -> Option<EvtxParser<File>> {
-        match EvtxParser::from_path(evtx_filepath) {
+    ) -> Option<EvtxParser<hayabusa::vhdx::InputReader>> {
+        match hayabusa::vhdx::parser(evtx_filepath, &stored_static.vhdx_files) {
             Ok(evtx_parser) => {
                 // Change the default parser settings.
                 let mut parse_config = ParserSettings::default()
@@ -3287,48 +3435,26 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         }
     }
 
-    /// Output the Hayabusa ASCII art logo.
-    fn output_logo(&self, stored_static: &StoredStatic) {
-        let logo = Arts::get("logo.txt").unwrap();
-        let content = std::str::from_utf8(logo.data.as_ref()).unwrap_or_default();
-        let output_color = if stored_static.common_options.no_color {
-            None
+    /// Show the startup logo and any artwork for the local date.
+    fn output_logo(&self, stored_static: &StoredStatic, date: NaiveDate) {
+        if stored_static.common_options.quiet {
+            return;
+        }
+        let choice = if stored_static.common_options.no_color {
+            ColorChoice::Never
         } else {
-            Some(Color::Rgb(0, 255, 0))
+            ColorChoice::Always
         };
-        write_color_buffer(
-            &BufferWriter::stdout(ColorChoice::Always),
-            output_color,
-            content,
-            true,
-        )
-        .ok();
-    }
-
-    /// Output seasonal easter egg ASCII art when the run date matches a special day.
-    fn output_eggs(&self, exec_datestr: &str) {
-        let mut eggs: HashMap<&str, (&str, Color)> = HashMap::new();
-        eggs.insert("01/01", ("happynewyear.txt", Color::Rgb(255, 0, 0))); // Red
-        eggs.insert("02/22", ("ninja.txt", Color::Rgb(0, 171, 240))); // Cerulean
-        eggs.insert("05/09", ("goku.txt", Color::Rgb(243, 156, 22))); // Middle Washed Orange
-        eggs.insert("08/08", ("takoyaki.txt", Color::Rgb(181, 101, 29))); // Light Brown
-        eggs.insert("10/31", ("halloween.txt", Color::Rgb(255, 87, 51))); // Pumpkin Orange
-        eggs.insert("12/24", ("christmas.txt", Color::Rgb(0, 255, 0))); // Green
-        eggs.insert("12/25", ("christmas.txt", Color::Rgb(0, 255, 0))); // Green
-
-        match eggs.get(exec_datestr) {
-            None => {}
-            Some((path, color)) => {
-                let art = Arts::get(path).unwrap();
-                let content = std::str::from_utf8(art.data.as_ref()).unwrap_or_default();
-                write_color_buffer(
-                    &BufferWriter::stdout(ColorChoice::Always),
-                    Some(color.to_owned()),
-                    content,
-                    true,
-                )
-                .ok();
-            }
+        let writer = BufferWriter::stdout(choice);
+        let print_art = |path: &str, color| {
+            let art = Arts::get(path).unwrap();
+            let content = std::str::from_utf8(art.data.as_ref()).unwrap_or_default();
+            write_color_buffer(&writer, Some(color), content, true).ok();
+        };
+        print_art("logo.txt", Color::Rgb(0, 255, 0));
+        write_color_buffer(&writer, None, "", true).ok();
+        if let Some((path, color)) = seasonal_art(date) {
+            print_art(path, color);
         }
     }
 
@@ -3457,6 +3583,35 @@ mod tests {
         results::{self, ResultOutputState},
         timeline::timelines::Timeline,
     };
+
+    #[test]
+    fn thanksgiving_art_only_on_the_fourth_thursday_of_november() {
+        use super::{Arts, Color, NaiveDate, seasonal_art};
+
+        // Years covering each possible date, including a November with five Thursdays.
+        for (year, thanksgiving) in [
+            (2018, 22),
+            (2023, 23),
+            (2022, 24),
+            (2021, 25),
+            (2026, 26),
+            (2025, 27),
+            (2024, 28),
+        ] {
+            for day in 1..=30 {
+                let date = NaiveDate::from_ymd_opt(year, 11, day).unwrap();
+                assert_eq!(
+                    seasonal_art(date),
+                    (day == thanksgiving).then_some(("thanksgiving.txt", Color::Rgb(255, 165, 0))),
+                    "{date}"
+                );
+            }
+        }
+        let art = Arts::get("thanksgiving.txt").unwrap();
+        let turkey = std::str::from_utf8(&art.data).unwrap();
+        assert!(turkey.contains("Gobble Gobble!"));
+        assert!(turkey.contains("Happy Thanksgiving!"));
+    }
 
     fn create_dummy_stored_static() -> StoredStatic {
         StoredStatic::create_static_data(Config {

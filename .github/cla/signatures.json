@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "agreements": [
+    {
+      "record_id": "cla-1.1-gtosetti-20261130",
+      "cla_version": "1.1",
+      "cla_sha256": "a23c12b77325b5ca9c467a45d49f4498a2403028819164d66d5118b8b4524406",
+      "github_user_ids": [
+        158747755
+      ],
+      "github_logins": {
+        "158747755": "GTosetti"
+      },
+      "verified_by_github_user_id": 43838376,
+      "verified_at": "2026-11-30T05:12:45Z",
+      "evidence_ref": "https://github.com/Yamato-Security/hayabusa/pull/1967#issuecomment-7269258110"
+    }
+  ]
+}

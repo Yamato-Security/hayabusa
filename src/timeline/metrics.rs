@@ -1,4 +1,4 @@
-use crate::detections::utils::{get_file_size, get_serde_number_to_string, parse_evtx_timestamp};
+use crate::detections::utils::{get_serde_number_to_string, parse_evtx_timestamp};
 use crate::detections::{
     configs::{EventKeyAliasConfig, StoredStatic},
     detection::EvtxRecordInfo,
@@ -80,8 +80,8 @@ pub struct EventMetrics {
     pub counted_rec: HashSet<(String, String)>,
 }
 /**
-* Outputs statistics for Windows Event Logs.
-*/
+ * Outputs statistics for Windows Event Logs.
+ */
 impl EventMetrics {
     /// Aggregation entry point for the eid-metrics command: updates the overall record count/time
     /// range and counts records per (EventID, Channel).
@@ -134,12 +134,7 @@ impl EventMetrics {
             .unwrap_or_default()
             .to_str()
             .unwrap_or_default();
-        let file_size = get_file_size(
-            path,
-            stored_static.verbose_flag,
-            stored_static.quiet_errors_flag,
-            &stored_static.error_log_stack,
-        );
+        let file_size = crate::vhdx::file_size(path, stored_static);
         let file_size = ByteSize::b(file_size).to_string();
         if let Some(existing_lm) = self.stats_logfile.iter_mut().find(|log_metrics| {
             log_metrics.filepath == self.filepath.as_str()
@@ -661,6 +656,8 @@ mod tests {
                     live_analysis: false,
                     recover_records: false,
                     time_offset: None,
+                    vhdx: false,
+                    e01: false,
                 },
                 common_options: CommonOptions {
                     no_color: false,

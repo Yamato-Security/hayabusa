@@ -7,6 +7,13 @@ Pull request การสร้างกฎ และตัวอย่าง ev
 
 อย่างน้อยที่สุด หากคุณชอบเครื่องมือของเรา โปรดให้ดาวแก่เราบน GitHub และแสดงการสนับสนุนของคุณ!
 
+## ข้อตกลงสัญญาอนุญาตสำหรับผู้มีส่วนร่วม
+
+ก่อนที่เราจะ merge pull request ได้ ผู้มีส่วนร่วมต้องลงนามใน[ข้อตกลงสัญญาอนุญาตสำหรับผู้มีส่วนร่วมของ Hayabusa](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md) (CLA)
+คุณยังคงเป็นเจ้าของผลงานของคุณ
+CLA อนุญาตให้ Zachary Mathis และ Shirofune Security Co., Ltd. ใช้และเปลี่ยนสัญญาอนุญาตของผลงานที่คุณมีส่วนร่วมได้ รวมถึงในรุ่นที่ต้องชำระเงินและเป็นซอร์สปิด และผลงานที่ได้รับการยอมรับจะยังคงมีให้ใช้ในรุ่นชุมชนที่ฟรีและเป็นโอเพนซอร์ส
+วิธีลงนามอธิบายไว้ใน [CONTRIBUTING.md](https://github.com/Yamato-Security/hayabusa/blob/main/CONTRIBUTING.md) การรายงานบั๊กและคำขอฟีเจอร์ไม่จำเป็นต้องลงนาม
+
 ## การส่งรายงานบั๊ก
 
 โปรดส่งบั๊กใด ๆ ที่คุณพบ [ที่นี่](https://github.com/Yamato-Security/hayabusa/issues/new?assignees=&labels=bug&template=bug_report.md&title=%5Bbug%5D)

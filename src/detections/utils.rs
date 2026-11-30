@@ -79,14 +79,20 @@ pub fn check_allowlist(target: &str, regexes: &[Regex]) -> bool {
     false
 }
 
-/// Converts a scalar JSON value (bool/number/string) to a trimmed string. Returns None for
-/// null, arrays and objects.
+/// Converts a scalar JSON value (bool/number/string) to a string. Returns None for null, arrays
+/// and objects. Trailing whitespace (e.g. `"NtLmSsp "`) and leading `\r`, `\n`, `\t` left by the
+/// XML rendering are removed; leading spaces are kept, as they can be part of the value
+/// (`" /s C:\x.dll"` must still contain `' /s '`).
 pub fn value_to_string(value: &Value) -> Option<String> {
     match value {
         Value::Null => Option::None,
         Value::Bool(b) => Option::Some(b.to_string()),
         Value::Number(n) => Option::Some(n.to_string()),
-        Value::String(s) => Option::Some(s.trim().to_string()),
+        Value::String(s) => Option::Some(
+            s.trim_end()
+                .trim_start_matches(['\r', '\n', '\t'])
+                .to_string(),
+        ),
         Value::Array(_) => Option::None,
         Value::Object(_) => Option::None,
     }
@@ -148,9 +154,18 @@ pub fn read_jsonl_to_value(path: &str) -> Result<Box<dyn Iterator<Item = Value>>
     if file.is_err() {
         return Err(format!("Cannot open file. [file:{path}]"));
     }
-    let reader = BufReader::new(file.unwrap());
+    read_jsonl_reader_to_value(file.unwrap())
+}
+
+/// Parse JSONL from an owned reader, including a native image file stream.
+pub fn read_jsonl_reader_to_value(
+    input: impl std::io::Read + 'static,
+) -> Result<Box<dyn Iterator<Item = Value>>, String> {
+    let reader = BufReader::new(input);
     let mut peekable_lines = reader.lines().peekable();
-    let first_line = peekable_lines.peek().unwrap();
+    let first_line = peekable_lines
+        .peek()
+        .ok_or_else(|| "The JSON input is empty.".to_string())?;
     let is_jsonl = match first_line {
         Ok(s) => serde_json::from_str::<Value>(s).is_ok(),
         Err(_) => false,
@@ -176,7 +191,21 @@ pub fn read_json_to_value(path: &str) -> Result<Box<dyn Iterator<Item = Value>>,
     if read_result.is_err() {
         return Err(format!("Cannot open file. [file:{path}]"));
     }
-    let contents = read_result.unwrap();
+    json_contents_to_value(read_result.unwrap())
+}
+
+/// Parse a JSON array or jq output from an owned file or native image reader.
+pub fn read_json_reader_to_value(
+    mut reader: impl std::io::Read,
+) -> Result<Box<dyn Iterator<Item = Value>>, String> {
+    let mut contents = String::new();
+    reader
+        .read_to_string(&mut contents)
+        .map_err(|e| e.to_string())?;
+    json_contents_to_value(contents)
+}
+
+fn json_contents_to_value(contents: String) -> Result<Box<dyn Iterator<Item = Value>>, String> {
     let json_values: Result<Vec<Value>, Error> = serde_json::from_str(&contents);
     let value_converter = |record: Value| json!({"Event":{"EventData": record}});
     match json_values {
@@ -297,10 +326,86 @@ pub fn get_serde_number_to_string(
     }
 }
 
+/// Recursively finds a field below an event data container. A second field with the same name is
+/// treated as ambiguous even if its value is identical, so callers never depend on object order.
+fn find_unique_nested_field<'a>(
+    value: &'a Value,
+    key: &str,
+    found: &mut Option<&'a Value>,
+) -> bool {
+    match value {
+        Value::Object(fields) => {
+            if let Some(candidate) = fields.get(key) {
+                if found.is_some() {
+                    return false;
+                }
+                *found = Some(candidate);
+            }
+
+            for (child_key, child_value) in fields {
+                // The value has already been recorded. Do not recurse into it looking for another
+                // field with the same name.
+                if child_key != key && !find_unique_nested_field(child_value, key, found) {
+                    return false;
+                }
+            }
+        }
+        Value::Array(values) => {
+            for child_value in values {
+                if !find_unique_nested_field(child_value, key, found) {
+                    return false;
+                }
+            }
+        }
+        _ => {}
+    }
+
+    true
+}
+
+/// Looks up an unaliased, non-path key in the event's data containers. Direct `EventData` lookup
+/// remains first for backward compatibility and performance, followed by direct `UserData` lookup.
+/// If neither exists, both containers are searched recursively. Ambiguous recursive matches return
+/// `None` rather than selecting an arbitrary value. A missing field in an existing `EventData`
+/// object returns `Some(Null)` to preserve the resolver's pre-fallback contract, which aggregation
+/// rules rely on when grouping and counting missing fields.
+fn get_unaliased_event_value<'a>(key: &str, event_value: &'a Value) -> Option<&'a Value> {
+    static MISSING_EVENT_VALUE: Value = Value::Null;
+
+    let event = event_value.get("Event")?;
+    let event_data = event.get("EventData");
+    let user_data = event.get("UserData");
+
+    if let Some(value) = event_data
+        .and_then(Value::as_object)
+        .and_then(|fields| fields.get(key))
+    {
+        return Some(value);
+    }
+    if let Some(value) = user_data
+        .and_then(Value::as_object)
+        .and_then(|fields| fields.get(key))
+    {
+        return Some(value);
+    }
+
+    let mut found = None;
+    for container in [event_data, user_data].into_iter().flatten() {
+        if !find_unique_nested_field(container, key, &mut found) {
+            return None;
+        }
+    }
+    found.or_else(|| {
+        event_data
+            .filter(|data| data.is_object())
+            .map(|_| &MISSING_EVENT_VALUE)
+    })
+}
+
 /// Looks up a value in the event record by key. The key is first resolved through
-/// eventkey_alias.txt (e.g. "Computer" -> "Event.System.Computer"); keys without an alias are
-/// treated as dot-separated JSON paths, and keys containing no dot are assumed to live under
-/// "Event.EventData".
+/// eventkey_alias.txt (e.g. "Computer" -> "Event.System.Computer"). Unaliased dot-separated keys
+/// are treated as exact JSON paths. Other unaliased keys are looked up in `EventData` and
+/// `UserData`, including nested structures when the field name is unambiguous.
 pub fn get_event_value<'a>(
     key: &str,
     event_value: &'a Value,
@@ -331,13 +436,10 @@ pub fn get_event_value<'a>(
         }
 
         Option::Some(ret)
+    } else if !contains_str(key, ".") {
+        get_unaliased_event_value(key, event_value)
     } else {
-        let event_key = if !contains_str(key, ".") {
-            "Event.EventData.".to_string() + key
-        } else {
-            key.to_string()
-        };
-        for key in event_key.split('.') {
+        for key in key.split('.') {
             if !ret.is_object() {
                 return Option::None;
             }
@@ -629,46 +731,127 @@ pub fn check_setting_path(base_path: &Path, path: &str, ignore_err: bool) -> Opt
     }
 }
 
-/// Function to verify the location of rule config files.
-pub fn check_rule_config(config_path: &PathBuf) -> Result<(), String> {
-    // Rule config files that must be present.
-    let files = vec![
-        "channel_abbreviations.txt",
-        "target_event_IDs.txt",
-        "default_details.txt",
-        "level_tuning.txt",
-        "channel_eid_info.txt",
-        "eventkey_alias.txt",
-    ];
-    let all_keys_present = files.iter().all(|key| ONE_CONFIG_MAP.contains_key(*key));
-    if all_keys_present {
+/// Appended to every "not found" message for the rules folder and the rules config files.
+pub const UPDATE_RULES_HINT: &str =
+    "Please run the update-rules command to download the required rules and config files.";
+
+/// Verifies that the rules folder exists and contains at least one rule file, or that the path
+/// is a file (`encoded_rules.yml` of the live-response package, or a single rule). A source
+/// checkout has an empty `rules` folder (the submodule is not checked out) or none at all until
+/// the first `update-rules`, and a command that loads rules would otherwise run with none.
+pub fn check_rules_dir(rules_path: &Path) -> Result<(), String> {
+    if rules_path.is_file() || contains_rule_file(rules_path, true) {
+        Ok(())
+    } else {
+        Err(format!(
+            "The rules folder {} does not exist or contains no rules. {UPDATE_RULES_HINT}",
+            rules_path.display()
+        ))
+    }
+}
+
+/// True when `dir` holds a `.yml`/`.yaml` file at any depth. Stops at the first one, so a
+/// populated rules folder is answered after a few entries. The top-level `config` folder holds
+/// the rules config files, not rules, and hidden entries such as `.git` are skipped.
+fn contains_rule_file(dir: &Path, top_level: bool) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with('.') || (top_level && name == "config") {
+            return false;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            contains_rule_file(&path, false)
+        } else {
+            matches!(
+                path.extension().and_then(|e| e.to_str()),
+                Some("yml" | "yaml")
+            )
+        }
+    })
+}
+
+/// Every config file Hayabusa reads from the rules config folder, except the two optional
+/// opening/closing message files. `data_mapping` is a folder. All of them must exist in the
+/// selected folder, whether it is the default `rules/config` or a folder given with `-c`.
+const REQUIRED_RULE_CONFIG_FILES: [&str; 16] = [
+    "channel_abbreviations.txt",
+    "channel_eid_info.txt",
+    "data_mapping",
+    "default_details.txt",
+    "eventkey_alias.txt",
+    "exclude_rules.txt",
+    "generic_abbreviations.txt",
+    "geoip_field_mapping.yaml",
+    "level_tuning.txt",
+    "noisy_rules.txt",
+    "pivot_keywords.txt",
+    "proven_rules.txt",
+    "provider_abbreviations.txt",
+    "target_event_IDs.txt",
+    "windash_characters.txt",
+    "windows_versions.csv",
+];
+
+/// Verifies that every required config file exists in `config_path`, or is supplied by the
+/// all-in-one bundle of the live-response package (`rules_config_files.txt`). The check is the
+/// same with and without `-c`: a folder given with `-c` is checked on its own and nothing is
+/// taken from the bundled `rules/config` to complete it. `StoredStatic` loads the config files
+/// only when this passes, so a problem gives one message instead of one error per file.
+pub fn check_rule_config(config_path: &Path) -> Result<(), String> {
+    let default = check_setting_path(&CURRENT_EXE_PATH.to_path_buf(), "rules/config", true)
+        .unwrap_or_default();
+    let custom = config_path != default;
+    check_rule_config_with(config_path, custom, |name| {
+        if name == "data_mapping" {
+            ONE_CONFIG_MAP
+                .keys()
+                .any(|key| key.starts_with("data_mapping/"))
+                || config_path.join(name).is_dir()
+        } else {
+            ONE_CONFIG_MAP.contains_key(name) || config_path.join(name).is_file()
+        }
+    })
+}
+
+/// An explicit availability probe lets tests exercise missing/partial folders without changing
+/// process-global working directories, executable paths or the lazy live-response bundle.
+/// `custom` selects the advice: a `-c` folder is the user's to fix, the default one is
+/// downloaded by `update-rules`.
+fn check_rule_config_with(
+    config_path: &Path,
+    custom: bool,
+    available: impl Fn(&str) -> bool,
+) -> Result<(), String> {
+    let missing: Vec<_> = REQUIRED_RULE_CONFIG_FILES
+        .iter()
+        .filter(|name| !available(name))
+        .copied()
+        .collect();
+    if missing.is_empty() {
         return Ok(());
     }
-
-    // Check whether the rules/config folder exists.
-    let exist_rule_config_folder = if config_path == &CURRENT_EXE_PATH.to_path_buf() {
-        check_setting_path(config_path, "rules/config", false).is_some()
+    let hint = if custom {
+        "Specify a complete rules config folder with -c, or omit -c to use rules/config."
     } else {
-        check_setting_path(config_path, "", false).is_some()
+        UPDATE_RULES_HINT
     };
-    if !exist_rule_config_folder {
-        return Err("The required rules and config files were not found. Please download them with the update-rules command.".to_string());
+    if !config_path.is_dir() {
+        Err(format!(
+            "The rules config folder {} was not found. {hint}",
+            config_path.display()
+        ))
+    } else {
+        Err(format!(
+            "The rules config folder {} is missing the required config files: {}. {hint}",
+            config_path.display(),
+            missing.join(", ")
+        ))
     }
-
-    let mut not_exist_file = vec![];
-    for file in &files {
-        if check_setting_path(config_path, file, false).is_none() {
-            not_exist_file.push(*file);
-        }
-    }
-
-    if !not_exist_file.is_empty() {
-        return Err(format!(
-            "Could not find the following config files: {}\nPlease specify a correct rules config directory.\n",
-            not_exist_file.join(", ")
-        ));
-    }
-    Ok(())
 }
 
 /// Formats a UTC timestamp for output. UTC/ISO 8601 modes stay in UTC, `--timezone` converts to
@@ -946,19 +1129,126 @@ mod tests {
     use hashbrown::{HashMap, HashSet};
     use nested::Nested;
     use regex::Regex;
-    use serde_json::Value;
+    use serde_json::{Value, json};
 
-    use super::{format_time, output_duration, output_profile_name};
+    use super::{
+        check_rule_config, check_rule_config_with, check_rules_dir, format_time, output_duration,
+        output_profile_name,
+    };
     use crate::detections::field_data_map::FieldDataMapKey;
     use crate::{
         detections::{
             configs::{
-                Action, Config, DfirTimelineOption, OutputOption, StoredStatic, TimeFormatOptions,
+                Action, Config, DfirTimelineOption, EventKeyAliasConfig, OutputOption,
+                StoredStatic, TimeFormatOptions,
             },
             utils::{self, check_setting_path, make_ascii_titlecase},
         },
         options::htmlreport::{GENERAL_OVERVIEW_SECTION, HtmlReporter, RESULTS_SUMMARY_SECTION},
     };
+
+    #[test]
+    fn get_event_value_prefers_direct_event_data() {
+        let event = json!({
+            "Event": {
+                "EventData": {"User": "event-data-user"},
+                "UserData": {"User": "user-data-user"}
+            }
+        });
+
+        assert_eq!(
+            utils::get_event_value("User", &event, &EventKeyAliasConfig::new()),
+            Some(&json!("event-data-user"))
+        );
+    }
+
+    #[test]
+    fn get_event_value_falls_back_to_direct_user_data() {
+        let event = json!({
+            "Event": {
+                "EventData": {},
+                "UserData": {"User": "user-data-user"}
+            }
+        });
+
+        assert_eq!(
+            utils::get_event_value("User", &event, &EventKeyAliasConfig::new()),
+            Some(&json!("user-data-user"))
+        );
+    }
+
+    #[test]
+    fn get_event_value_recurses_into_wmi_user_data() {
+        let event = json!({
+            "Event": {
+                "EventData": {},
+                "UserData": {
+                    "Operation_EssStarted": {
+                        "Query": "select * from MSFT_SCMEventLogEvent",
+                        "User": "S-1-5-32-544",
+                        "Provider": "SCM Event Provider",
+                        "PossibleCause": "Permanent"
+                    }
+                }
+            }
+        });
+        let aliases = EventKeyAliasConfig::new();
+
+        for (key, expected) in [
+            ("Query", "select * from MSFT_SCMEventLogEvent"),
+            ("User", "S-1-5-32-544"),
+            ("Provider", "SCM Event Provider"),
+            ("PossibleCause", "Permanent"),
+        ] {
+            assert_eq!(
+                utils::get_event_value(key, &event, &aliases),
+                Some(&json!(expected))
+            );
+        }
+    }
+
+    #[test]
+    fn get_event_value_rejects_ambiguous_recursive_fields() {
+        let event = json!({
+            "Event": {
+                "EventData": {"First": {"Query": "one"}},
+                "UserData": {"Second": {"Query": "two"}}
+            }
+        });
+
+        assert_eq!(
+            utils::get_event_value("Query", &event, &EventKeyAliasConfig::new()),
+            None
+        );
+    }
+
+    #[test]
+    fn get_event_value_preserves_null_for_missing_unaliased_event_data_field() {
+        let event = json!({
+            "Event": {
+                "EventData": {"Present": "value"}
+            }
+        });
+
+        assert_eq!(
+            utils::get_event_value("Missing", &event, &EventKeyAliasConfig::new()),
+            Some(&Value::Null)
+        );
+    }
+
+    #[test]
+    fn get_event_value_returns_none_for_missing_unaliased_user_data_only_field() {
+        let event = json!({
+            "Event": {
+                "UserData": {"Wrapper": {"Present": "value"}}
+            }
+        });
+
+        assert_eq!(
+            utils::get_event_value("Missing", &event, &EventKeyAliasConfig::new()),
+            None
+        );
+    }
 
     #[test]
     fn format_time_uses_the_requested_fixed_offset() {
@@ -1224,6 +1514,104 @@ mod tests {
             "I am Test"
         );
         assert_eq!(make_ascii_titlecase("β".to_string().as_mut()), "β");
+    }
+
+    #[test]
+    fn test_check_rules_dir_requires_a_non_empty_folder_or_encoded_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let rules = dir.path().join("rules");
+        let err = check_rules_dir(&rules).unwrap_err();
+        assert!(
+            err.contains("does not exist or contains no rules") && err.contains("update-rules"),
+            "{err}"
+        );
+        std::fs::create_dir(&rules).unwrap();
+        assert!(
+            check_rules_dir(&rules)
+                .unwrap_err()
+                .contains("update-rules")
+        );
+        // The rules config folder, hidden folders and non-rule files do not count as rules.
+        std::fs::create_dir_all(rules.join("config/data_mapping")).unwrap();
+        std::fs::write(rules.join("config/data_mapping/x.yaml"), "").unwrap();
+        std::fs::create_dir(rules.join(".git")).unwrap();
+        std::fs::write(rules.join(".git/rule.yml"), "").unwrap();
+        std::fs::create_dir(rules.join(".hidden")).unwrap();
+        std::fs::write(rules.join(".hidden/private.yml"), "title: hidden").unwrap();
+        std::fs::write(rules.join("CHANGELOG.md"), "").unwrap();
+        assert!(check_rules_dir(&rules).is_err());
+        std::fs::create_dir_all(rules.join("hayabusa/builtin")).unwrap();
+        std::fs::write(rules.join("hayabusa/builtin/test.yml"), "title: test").unwrap();
+        assert!(check_rules_dir(&rules).is_ok());
+        assert!(check_rules_dir(Path::new("rules")).is_ok());
+        assert!(check_rules_dir(&rules.join("hayabusa/builtin/test.yml")).is_ok());
+        let encoded = dir.path().join("encoded_rules.yml");
+        std::fs::write(&encoded, "").unwrap();
+        assert!(check_rules_dir(&encoded).is_ok());
+    }
+
+    #[test]
+    fn test_check_rule_config_reports_missing_folder_and_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config");
+        let local = |name: &str| {
+            if name == "data_mapping" {
+                config.join(name).is_dir()
+            } else {
+                config.join(name).is_file()
+            }
+        };
+        let err = check_rule_config_with(&config, false, local).unwrap_err();
+        assert!(
+            err.contains("was not found") && err.contains("update-rules"),
+            "{err}"
+        );
+        std::fs::create_dir(&config).unwrap();
+        for name in super::REQUIRED_RULE_CONFIG_FILES {
+            if name == "data_mapping" {
+                std::fs::create_dir(config.join(name)).unwrap();
+            } else if name != "eventkey_alias.txt" {
+                std::fs::write(config.join(name), "").unwrap();
+            }
+        }
+        let err = check_rule_config_with(&config, false, local).unwrap_err();
+        assert!(
+            err.contains("missing the required config files: eventkey_alias.txt.")
+                && err.contains("update-rules"),
+            "{err}"
+        );
+        std::fs::write(config.join("eventkey_alias.txt"), "").unwrap();
+        assert!(check_rule_config_with(&config, false, local).is_ok());
+        assert!(check_rule_config(Path::new("rules/config")).is_ok());
+        // A -c folder is checked on its own: a complete copy passes, a file it lacks is not
+        // taken from the bundled copies, and a folder that does not exist is an error.
+        assert!(check_rule_config(&config).is_ok());
+        std::fs::remove_file(config.join("eventkey_alias.txt")).unwrap();
+        std::fs::remove_dir(config.join("data_mapping")).unwrap();
+        let err = check_rule_config(&config).unwrap_err();
+        assert!(
+            err.contains("data_mapping, eventkey_alias.txt.") && err.contains("-c"),
+            "{err}"
+        );
+        let err = check_rule_config(&dir.path().join("typo")).unwrap_err();
+        assert!(err.contains("was not found") && err.contains("-c"), "{err}");
+    }
+
+    #[test]
+    fn test_rule_config_checks_abbreviation_files_and_embedded_disk_combinations() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = check_rule_config_with(dir.path(), false, |name| {
+            !matches!(
+                name,
+                "generic_abbreviations.txt" | "provider_abbreviations.txt"
+            )
+        })
+        .unwrap_err();
+        assert!(
+            err.contains("generic_abbreviations.txt") && err.contains("provider_abbreviations.txt")
+        );
+        // The live-response bundle supplies every file without an on-disk folder.
+        assert!(check_rule_config_with(&dir.path().join("absent"), false, |_| true).is_ok());
     }
 
     #[test]
