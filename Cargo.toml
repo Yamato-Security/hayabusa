@@ -1,6 +1,6 @@
 [package]
 name = "hayabusa"
-version = "4.5.0"
+version = "4.5.1"
 repository = "https://github.com/Yamato-Security/hayabusa"
 authors = ["Yamato Security @SecurityYamato"]
 edition = "2024"
@@ -35,7 +35,7 @@ csv = "1.4.*"
 dashmap = "*"
 dialoguer = "*"
 downcast-rs = "2.*"
-evtx = { version = "0.10.0", git = "https://github.com/Yamato-Security/hayabusa-evtx.git", features = ["fast-alloc"], rev = "0ed19c131dd0706262b94d20d5f7449fc17d3b3b" }
+evtx = { version = "0.10.1", git = "https://github.com/Yamato-Security/hayabusa-evtx.git", features = ["fast-alloc"], rev = "e51a90a0dcc70c787ef84a745406e27b08ede438" }
 # update-rules needs HTTPS. Vendor OpenSSL on targets where libgit2 uses it.
 git2 = { version = "0.21", features = ["https", "vendored-openssl"] }
 hashbrown = "0.17.2"

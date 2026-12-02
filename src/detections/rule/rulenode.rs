@@ -675,7 +675,7 @@ pub(crate) mod tests {
         detection:
             selection:
                 EventID: 4797
-                Event.System.Provider_attributes.Guid: 54849625-5478-4994-A5BA-3E3B0328C30D
+                Event.System.Provider_attributes.Guid: '{54849625-5478-4994-A5BA-3E3B0328C30D}'
         details: 'command=%CommandLine%'
         "#;
 
@@ -685,7 +685,7 @@ pub(crate) mod tests {
               "System": {
                 "Channel": "Security",
                 "Correlation_attributes": {
-                  "ActivityID": "0188DD7A-447D-000C-82DD-88017D44D701"
+                  "ActivityID": "{0188DD7A-447D-000C-82DD-88017D44D701}"
                 },
                 "EventID": 4797,
                 "EventRecordID": 239219,
@@ -697,7 +697,7 @@ pub(crate) mod tests {
                 "Level": 0,
                 "Opcode": 0,
                 "Provider_attributes": {
-                  "Guid": "54849625-5478-4994-A5BA-3E3B0328C30D",
+                  "Guid": "{54849625-5478-4994-A5BA-3E3B0328C30D}",
                   "Name": "Microsoft-Windows-Security-Auditing"
                 },
                 "Security": null,
@@ -723,7 +723,7 @@ pub(crate) mod tests {
         detection:
             selection:
                 EventID: 4797
-                Event.System.Provider_attributes.Guid: 54849625-5478-4994-A5BA-3E3B0328C30DSS
+                Event.System.Provider_attributes.Guid: '{54849625-5478-4994-A5BA-3E3B0328C30E}'
         details: 'command=%CommandLine%'
         "#;
 
@@ -733,7 +733,7 @@ pub(crate) mod tests {
               "System": {
                 "Channel": "Security",
                 "Correlation_attributes": {
-                  "ActivityID": "0188DD7A-447D-000C-82DD-88017D44D701"
+                  "ActivityID": "{0188DD7A-447D-000C-82DD-88017D44D701}"
                 },
                 "EventID": 4797,
                 "EventRecordID": 239219,
@@ -745,7 +745,7 @@ pub(crate) mod tests {
                 "Level": 0,
                 "Opcode": 0,
                 "Provider_attributes": {
-                  "Guid": "54849625-5478-4994-A5BA-3E3B0328C30D",
+                  "Guid": "{54849625-5478-4994-A5BA-3E3B0328C30D}",
                   "Name": "Microsoft-Windows-Security-Auditing"
                 },
                 "Security": null,
