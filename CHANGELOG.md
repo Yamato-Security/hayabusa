@@ -4,7 +4,7 @@
 
 **Bug Fixes:**
 
-- Restored braces around binary GUIDs read from EVTX. The Sigma rules for Security event 4719 now distinguish important audit-policy changes (high) from other changes (low). This also affects binary GUIDs in timeline fields, including provider and process GUIDs. (#1972) (@YamatoSecurity)
+- Fixed binary GUIDs read from EVTX being output without the braces that Windows shows (for example `{0CCE9210-69AE-11D9-BED3-505054503030}`). The Sigma rules for Security event 4719 can now tell important audit-policy changes (high) apart from other changes (low). Other GUID fields in the results, such as provider GUIDs and Sysmon process and logon GUIDs, now have braces too, so custom rules and scripts that compare them with a bare GUID need the braces added. The fix is in the bundled `hayabusa-evtx` 0.10.1 ([hayabusa-evtx #104](https://github.com/Yamato-Security/hayabusa-evtx/pull/104)). (#1972) (@YamatoSecurity)
 - Fixed the `Data[n]` index of array elements, such as unnamed `Data` elements, after the 127th element. The index was held in an `i8`, so in release builds the 128th element was output as `Data[-128]`, the 129th to 256th as plain `Data` (elements with the same value were merged into one), and the 257th onward as `Data[1]`, `Data[2]`, ... again. Overflow-checked builds panicked. The index is now an `i64`. (#1970) (@GTosetti)
 
 **Other:**
