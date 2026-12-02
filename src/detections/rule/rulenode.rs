@@ -1,4 +1,5 @@
 use hashbrown::HashMap;
+use indexmap::IndexMap;
 use itertools::Itertools;
 use nested::Nested;
 use std::cmp::PartialEq;
@@ -222,10 +223,14 @@ pub fn get_detection_keys(node: &RuleNode) -> Nested<String> {
     ret
 }
 
+/// Selections in YAML declaration order. Wildcard conditions visit matching names in this
+/// order so authors can place a cheap short-circuit check before an expensive one.
+pub type SelectionMap = IndexMap<String, Arc<Box<dyn SelectionNode>>>;
+
 /// Node representing the detection of a Rule file.
 pub struct DetectionNode {
     /// Compiled selection trees, keyed by their name under the detection node (e.g. "selection").
-    pub name_to_selection: HashMap<String, Arc<Box<dyn SelectionNode>>>,
+    pub name_to_selection: SelectionMap,
     /// The condition expression compiled into a single selection tree.
     pub condition: Option<Box<dyn SelectionNode>>,
     /// The aggregation part of the condition (after the pipe), e.g. `count() by field > 3`.
@@ -237,7 +242,7 @@ pub struct DetectionNode {
 impl DetectionNode {
     pub(super) fn new() -> DetectionNode {
         DetectionNode {
-            name_to_selection: HashMap::new(),
+            name_to_selection: SelectionMap::new(),
             condition: Option::None,
             aggregation_condition: Option::None,
             timeframe: Option::None,
@@ -246,7 +251,7 @@ impl DetectionNode {
 
     /// Builds a DetectionNode directly from pre-compiled parts. Used by the correlation parser.
     pub fn new_with_data(
-        name_to_selection: HashMap<String, Arc<Box<dyn SelectionNode>>>,
+        name_to_selection: SelectionMap,
         condition: Option<Box<dyn SelectionNode>>,
         aggregation_condition: Option<AggregationParseInfo>,
         timeframe: Option<TimeFrameInfo>,

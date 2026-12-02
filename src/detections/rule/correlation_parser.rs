@@ -1,5 +1,4 @@
 use std::error::Error;
-use std::sync::Arc;
 
 use crate::detections::configs::StoredStatic;
 use crate::detections::message::AlertMessage;
@@ -7,16 +6,12 @@ use crate::detections::rule::aggregation_parser::{
     AggregationConditionToken, AggregationParseInfo,
 };
 use crate::detections::rule::count::TimeFrameInfo;
-use crate::detections::rule::selectionnodes::{NarySelectionNode, SelectionNode};
-use crate::detections::rule::{CorrelationType, DetectionNode, RuleNode};
-use hashbrown::{HashMap, HashSet};
+use crate::detections::rule::selectionnodes::NarySelectionNode;
+use crate::detections::rule::{CorrelationType, DetectionNode, RuleNode, SelectionMap};
+use hashbrown::HashSet;
 use uuid::Uuid;
 use yaml_rust2::Yaml;
 use yaml_rust2::yaml::Hash;
-
-// Maps a selection name (e.g. "selection1") to its compiled selection node, collected from the
-// rules referenced by a correlation rule.
-type Name2Selection = HashMap<String, Arc<Box<dyn SelectionNode>>>;
 
 /// Returns true if the rule's `id`, `title` or `name` equals the given reference string
 /// (a correlation rule may reference other rules by any of the three).
@@ -189,9 +184,9 @@ fn create_related_rule_nodes(
     related_rules_ids: &Vec<String>,
     other_rules: &[RuleNode],
     stored_static: &StoredStatic,
-) -> Result<(Vec<RuleNode>, Name2Selection), Box<dyn Error>> {
+) -> Result<(Vec<RuleNode>, SelectionMap), Box<dyn Error>> {
     let mut related_rule_nodes: Vec<RuleNode> = Vec::new();
-    let mut name_to_selection: Name2Selection = HashMap::new();
+    let mut name_to_selection = SelectionMap::new();
     for id in related_rules_ids {
         let mut any_referenced = false;
         for other_rule in other_rules {
@@ -217,7 +212,7 @@ fn create_related_rule_nodes(
 fn create_detection(
     rule_node: &RuleNode,
     related_rule_nodes: Vec<RuleNode>,
-    name_to_selection: HashMap<String, Arc<Box<dyn SelectionNode>>>,
+    name_to_selection: SelectionMap,
 ) -> Result<DetectionNode, Box<dyn Error>> {
     let condition = parse_condition(&rule_node.yaml["correlation"])?;
     let group_by = get_group_by_from_yaml(&rule_node.yaml)?;
@@ -564,6 +559,29 @@ mod tests {
         let yaml = &YamlLoader::load_from_str(yaml_str).unwrap()[0];
         let result = parse_condition(yaml);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn merged_selection_order_follows_references_then_yaml() {
+        use crate::detections::rule::tests::parse_rule_from_str;
+
+        let first = parse_rule_from_str(
+            "name: first\ndetection:\n  z: {Field: z}\n  a: {Field: a}\n  condition: z or a",
+        );
+        let second = parse_rule_from_str(
+            "name: second\ndetection:\n  m: {Field: m}\n  b: {Field: b}\n  condition: m or b",
+        );
+        let references = vec!["second".to_owned(), "first".to_owned()];
+        let (_, selections) = create_related_rule_nodes(
+            &references,
+            &[first, second],
+            &StoredStatic::create_static_data(Default::default()),
+        )
+        .unwrap();
+        assert_eq!(
+            selections.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["m", "b", "z", "a"]
+        );
     }
 
     #[test]
