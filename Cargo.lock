@@ -920,7 +920,7 @@ dependencies = [
 
 [[package]]
 name = "hayabusa"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "aho-corasick",
  "base64",

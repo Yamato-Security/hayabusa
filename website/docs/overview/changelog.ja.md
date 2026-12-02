@@ -3,7 +3,7 @@
 !!! info "情報"
     このページはプロジェクトの [`CHANGELOG.md`](https://github.com/Yamato-Security/hayabusa/blob/main/CHANGELOG-Japanese.md) を反映したものです。ダウンロードは [リリースページ](https://github.com/Yamato-Security/hayabusa/releases) をご覧ください。
 
-## 未リリース
+## 4.5.1 [2026/12/02] - Thanksgiving Release
 
 **バグ修正:**
 
