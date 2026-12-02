@@ -3,6 +3,10 @@
 !!! info "情報"
     このページはプロジェクトの [`CHANGELOG.md`](https://github.com/Yamato-Security/hayabusa/blob/main/CHANGELOG-Japanese.md) を反映したものです。ダウンロードは [リリースページ](https://github.com/Yamato-Security/hayabusa/releases) をご覧ください。
 
+## 未リリース
+
+- Sigmaルールの `field|contains` に多数の値がある場合のスキャンを高速化した。コマンドラインに絵文字が含まれるプロセス作成イベントを検出するルールなどが対象となる。 (#1976) (@YamatoSecurity)
+
 ## 4.5.1 [2026/12/02] - Thanksgiving Release
 
 **バグ修正:**

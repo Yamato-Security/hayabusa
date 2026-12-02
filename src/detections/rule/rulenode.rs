@@ -15,7 +15,7 @@ use crate::detections::detection::EvtxRecordInfo;
 use super::aggregation_parser::{self, AggregationParseInfo};
 use super::condition_parser;
 use super::count::{self, AggRecordTimeInfo, AggResult, TimeFrameInfo};
-use super::selectionnodes::{self, LeafSelectionNode, SelectionNode};
+use super::selectionnodes::{self, ContainsList, SelectionNode};
 
 pub fn create_rule(rule_path: String, yaml: Yaml) -> RuleNode {
     RuleNode::new(rule_path, yaml)
@@ -199,24 +199,10 @@ impl RuleNode {
 pub fn get_detection_keys(node: &RuleNode) -> Nested<String> {
     let mut ret = Nested::<String>::new();
     let detection = &node.detection;
-    for key in detection.name_to_selection.keys() {
-        let selection = &detection.name_to_selection[key];
-        let desc = selection.get_descendants();
-        desc.iter().for_each(|node| {
-            if !node.is::<LeafSelectionNode>() {
-                return;
-            }
-
-            let node = node.downcast_ref::<LeafSelectionNode>().unwrap();
-            let keys = node.get_keys();
-            let keys = keys.iter().filter_map(|key| {
-                if key.is_empty() {
-                    return None;
-                }
-                Some(key.to_string())
-            });
-            ret.extend(keys);
-        });
+    for selection in detection.name_to_selection.values() {
+        for node in selection.get_descendants() {
+            ret.extend(node.get_keys().into_iter().filter(|key| !key.is_empty()));
+        }
     }
 
     ret
@@ -461,13 +447,25 @@ impl DetectionNode {
                 and_node.child_nodes.push(child_node);
             });
             Box::new(and_node)
-        } else if yaml.as_vec().is_some() {
-            // Arrays are interpreted as OR conditions.
+        } else if let Some(values) = yaml.as_vec() {
             let mut or_node = selectionnodes::NarySelectionNode::or();
-            yaml.as_vec().unwrap().iter().for_each(|child_yaml| {
-                let child_node = Self::parse_selection_recursively(key_list, child_yaml);
-                or_node.child_nodes.push(child_node);
-            });
+            if let Some((literals, remaining)) = ContainsList::compile(key_list, values) {
+                if remaining.is_empty() {
+                    return Box::new(literals);
+                }
+                or_node.child_nodes.push(Box::new(literals));
+                or_node.child_nodes.extend(
+                    remaining
+                        .into_iter()
+                        .map(|value| Self::parse_selection_recursively(key_list, value)),
+                );
+            } else {
+                or_node.child_nodes.extend(
+                    values
+                        .iter()
+                        .map(|value| Self::parse_selection_recursively(key_list, value)),
+                );
+            }
             Box::new(or_node)
         } else {
             // Items other than associative arrays and arrays are leaf nodes.
@@ -546,6 +544,149 @@ pub(crate) mod tests {
                 panic!("Failed to parse json record.");
             }
         }
+    }
+
+    #[test]
+    fn contains_list_agrees_with_scalar_selections() {
+        use super::ContainsList;
+        use itertools::Itertools;
+        use serde_json::json;
+
+        // Compare the list with the original per-value OR, including alternatives that must
+        // still go through the Sigma wildcard parser.
+        let values = [
+            "Kettle",
+            "sheriff",
+            "item",
+            "Σ.",
+            "Café[0]",
+            "🦅",
+            "*️⃣",
+            "a?b",
+            r"x\*z",
+            r"C:\Tools",
+            "prefix*suffix",
+        ];
+        let list = serde_json::to_string(&values).unwrap();
+        let combined = parse_rule_from_str(&format!(
+            "detection:\n  sel:\n    CommandLine|contains: {list}\n  condition: sel"
+        ));
+        let scalar_selections = values
+            .iter()
+            .map(|v| {
+                format!(
+                    "    - CommandLine|contains: {}",
+                    serde_json::to_string(v).unwrap()
+                )
+            })
+            .join("\n");
+        let reference = parse_rule_from_str(&format!(
+            "detection:\n  sel:\n{scalar_selections}\n  condition: sel"
+        ));
+        let selection = &combined.detection.name_to_selection["sel"];
+        assert!(
+            selection
+                .get_descendants()
+                .iter()
+                .any(|node| node.is::<ContainsList>())
+        );
+        let keys = super::get_detection_keys(&combined);
+        let aliases = create_dummy_stored_static().eventkey_alias;
+        for (value, expected) in [
+            (Some("a KETTLE"), true),
+            (Some("SHERIFF"), true),
+            (Some("ſheriff"), false),
+            (Some("İtem"), false),
+            (Some("ς."), true),
+            (Some("Σx"), false),
+            (Some("begin\nCAFÉ[0]\nend"), true),
+            (Some("café0"), false),
+            (Some("🦅"), true),
+            (Some("1️⃣"), true),
+            (Some("a!b"), true),
+            (Some("a\nb"), false),
+            (Some("x*z"), true),
+            (Some("xyz"), false),
+            (Some(r"C:\TOOLS"), true),
+            (Some("prefix\nsuffix"), true),
+            (Some(""), false),
+            (None, false),
+        ] {
+            let payload = value.map_or_else(|| json!({}), |value| json!({"CommandLine":value}));
+            let record = utils::create_rec_info(
+                json!({"Event":{"EventData":payload}}),
+                String::new(),
+                &keys,
+                &false,
+                &false,
+                &aliases,
+            );
+            assert_eq!(
+                reference.detection.name_to_selection["sel"].select(&record, &aliases),
+                expected,
+                "{value:?}"
+            );
+            assert_eq!(selection.select(&record, &aliases), expected, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn contains_list_preserves_scalar_fallbacks() {
+        let rule = |extra: &str| {
+            format!(
+                "detection:\n  sel:\n    CustomField|contains: [one, two, {extra}]\n  condition: sel"
+            )
+        };
+        let record = r#"{"Event":{"EventData":{"CustomField":"A42B"}}}"#;
+        check_select(&rule("42"), record, true);
+        check_select(&rule("false"), record, false);
+        check_select(&rule("''"), record, true);
+        check_select(&rule("null"), r#"{"Event":{"EventData":{}}}"#, true);
+    }
+
+    #[test]
+    fn contains_list_field_extraction_and_scope() {
+        use super::ContainsList;
+        // An all-literal list has no scalar leaves left to register its field.
+        for list in ["[one, TWO]", "[🦅, 猫]", "[ascii, 猫]"] {
+            let rule = parse_rule_from_str(&format!(
+                "detection:\n  sel:\n    CustomField|contains: {list}\n  condition: sel"
+            ));
+            assert_eq!(
+                super::get_detection_keys(&rule).iter().collect::<Vec<_>>(),
+                ["CustomField"]
+            );
+            assert!(rule.detection.name_to_selection["sel"].get_children()[0].is::<ContainsList>());
+        }
+        for key in [
+            "CustomField",
+            "CustomField|contains|cased",
+            "CustomField|contains|all",
+            "CustomField|neq|contains",
+            "CustomField|contains|windash",
+            "CustomField|base64offset|contains",
+            "Data|contains",
+            "EventData|contains",
+            "|all",
+        ] {
+            let rule = parse_rule_from_str(&format!(
+                "detection:\n  sel:\n    '{key}': [one, two]\n  condition: sel"
+            ));
+            assert!(
+                !rule.detection.name_to_selection["sel"]
+                    .get_descendants()
+                    .iter()
+                    .any(|node| node.is::<ContainsList>()),
+                "{key}"
+            );
+        }
+        let rule = parse_rule_from_str("detection:\n  sel: [one, two]\n  condition: sel");
+        assert!(
+            !rule.detection.name_to_selection["sel"]
+                .get_descendants()
+                .iter()
+                .any(|node| node.is::<ContainsList>())
+        );
     }
 
     #[test]

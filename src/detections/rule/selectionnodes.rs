@@ -1,6 +1,8 @@
 use crate::detections::{configs::EventKeyAliasConfig, detection::EvtxRecordInfo, utils};
+use aho_corasick::{AhoCorasick, AhoCorasickKind};
 use downcast_rs::Downcast;
 use nested::Nested;
+use regex::Regex;
 use serde_json::Value;
 use std::{sync::Arc, vec};
 use yaml_rust2::Yaml;
@@ -21,14 +23,18 @@ pub trait SelectionNode: Downcast + Send + Sync {
     /// for rule file parsing consolidated in init().
     fn init(&mut self) -> Result<(), Vec<String>>;
 
+    /// Event fields to extract before evaluating this node.
+    fn get_keys(&self) -> Vec<&String> {
+        vec![]
+    }
+
     /// Gets the child nodes ("child" in the graph-theory sense).
     fn get_children(&self) -> Vec<&dyn SelectionNode>;
 
     /// Gets the descendant nodes ("descendant" in the graph-theory sense).
     fn get_descendants(&self) -> Vec<&dyn SelectionNode>;
 }
-// Enable downcasting so callers (e.g. get_detection_keys() in rule/mod.rs) can identify concrete
-// node types such as LeafSelectionNode.
+// Allow callers to inspect the concrete node types in a compiled selection.
 downcast_rs::impl_downcast!(SelectionNode);
 
 /// Logical combinator for a [`NarySelectionNode`]'s children.
@@ -197,6 +203,104 @@ impl SelectionNode for RefSelectionNode {
     }
 }
 
+/// Shares a substring search across the literal alternatives of a plain field|contains list.
+pub(super) struct ContainsList {
+    field: String,
+    ascii: Option<AhoCorasick>,
+    unicode: Option<Regex>,
+}
+
+impl ContainsList {
+    /// Return the entries that still need the normal selection parser (e.g. Sigma wildcards).
+    /// If a combined matcher exceeds its compiler's limits, let the caller parse the whole
+    /// list normally so a valid rule can still run.
+    pub(super) fn compile<'a>(
+        keys: &Nested<String>,
+        values: &'a [Yaml],
+    ) -> Option<(Self, Vec<&'a Yaml>)> {
+        if keys.len() != 1 || values.len() < 2 {
+            return None;
+        }
+        let (field, modifier) = keys[0].split_once('|')?;
+        if modifier != "contains" || matches!(field, "" | "Data" | "EventData") {
+            return None;
+        }
+
+        let mut ascii = Vec::new();
+        let mut unicode = Vec::new();
+        let mut remaining = Vec::new();
+        for value in values {
+            match value.as_str() {
+                Some(s) if !s.is_empty() && !s.contains(['*', '?', '\\']) => {
+                    if s.is_ascii() {
+                        ascii.push(s.to_ascii_lowercase());
+                    } else {
+                        unicode.push(regex::escape(s));
+                    }
+                }
+                _ => remaining.push(value),
+            }
+        }
+        if ascii.len() + unicode.len() < 2 {
+            return None;
+        }
+        let ascii = if ascii.is_empty() {
+            None
+        } else {
+            // Thousands of rules can be loaded together. Avoid a dense DFA for every short list.
+            Some(
+                AhoCorasick::builder()
+                    .kind(Some(AhoCorasickKind::ContiguousNFA))
+                    .build(ascii)
+                    .ok()?,
+            )
+        };
+        let unicode = if unicode.is_empty() {
+            None
+        } else {
+            Some(Regex::new(&format!("(?i:{})", unicode.join("|"))).ok()?)
+        };
+        Some((
+            Self {
+                field: field.to_owned(),
+                ascii,
+                unicode,
+            },
+            remaining,
+        ))
+    }
+}
+
+impl SelectionNode for ContainsList {
+    fn select(&self, record: &EvtxRecordInfo, _: &EventKeyAliasConfig) -> bool {
+        let Some(value) = record.get_value(&self.field) else {
+            return false;
+        };
+        // Legacy ASCII contains lowercases the whole Unicode field (e.g. K → k).
+        // Non-ASCII literals use regex simple folding (e.g. ς ≡ σ), which differs from lowercase.
+        self.ascii
+            .as_ref()
+            .is_some_and(|matcher| matcher.is_match(&value.to_lowercase()))
+            || self.unicode.as_ref().is_some_and(|re| re.is_match(value))
+    }
+
+    fn init(&mut self) -> Result<(), Vec<String>> {
+        Ok(())
+    }
+
+    fn get_keys(&self) -> Vec<&String> {
+        vec![&self.field]
+    }
+
+    fn get_children(&self) -> Vec<&dyn SelectionNode> {
+        vec![]
+    }
+
+    fn get_descendants(&self) -> Vec<&dyn SelectionNode> {
+        vec![]
+    }
+}
+
 /// Leaf node under detection-selection: a single field/value pair.
 /// key_list holds the chain of YAML keys leading to the value (e.g. `["CommandLine|contains"]` or
 /// `["field", "min_length"]`), key holds the field name with any pipe modifiers stripped, and the
@@ -220,27 +324,6 @@ impl LeafSelectionNode {
 
     pub fn get_key(&self) -> &String {
         &self.key
-    }
-
-    /// Returns the event keys this leaf refers to: the leaf's own field key plus, for field
-    /// comparison modifiers such as `equalsfield`/`fieldref`, the key of the field being compared
-    /// against. Used to decide which values to extract from each record up front.
-    pub fn get_keys(&self) -> Vec<&String> {
-        let mut keys = vec![];
-        if !self.key.is_empty() {
-            keys.push(&self.key);
-        }
-
-        if let Some(matcher) = &self.matcher {
-            let matcher = matcher.downcast_ref::<DefaultMatcher>();
-            if let Some(matcher) = matcher
-                && let Some(eq_key) = matcher.get_eqfield_key()
-            {
-                keys.push(eq_key);
-            }
-        }
-
-        keys
     }
 
     /// Derives the field name from key_list: the first element with any pipe modifiers
@@ -279,6 +362,27 @@ impl LeafSelectionNode {
 }
 
 impl SelectionNode for LeafSelectionNode {
+    /// Returns the event keys this leaf refers to: the leaf's own field key plus, for field
+    /// comparison modifiers such as `equalsfield`/`fieldref`, the key of the field being compared
+    /// against. Used to decide which values to extract from each record up front.
+    fn get_keys(&self) -> Vec<&String> {
+        let mut keys = vec![];
+        if !self.key.is_empty() {
+            keys.push(&self.key);
+        }
+
+        if let Some(matcher) = &self.matcher {
+            let matcher = matcher.downcast_ref::<DefaultMatcher>();
+            if let Some(matcher) = matcher
+                && let Some(eq_key) = matcher.get_eqfield_key()
+            {
+                keys.push(eq_key);
+            }
+        }
+
+        keys
+    }
+
     fn select(&self, event_record: &EvtxRecordInfo, eventkey_alias: &EventKeyAliasConfig) -> bool {
         // The matcher is set in init(); if init() failed, this node never matches.
         if self.matcher.is_none() {

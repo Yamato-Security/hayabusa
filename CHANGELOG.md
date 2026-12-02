@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Sped up scans with long Sigma `field|contains` lists, including the process-creation rules that look for emoji in command lines. (#1976) (@YamatoSecurity)
+
 ## 4.5.1 [2026/12/02] - Thanksgiving Release
 
 **Bug Fixes:**
