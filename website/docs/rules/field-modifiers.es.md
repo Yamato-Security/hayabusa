@@ -10,12 +10,12 @@ Esta página contiene una lista generada dinámicamente de todos los modificador
 | base64ǀcontains               |             1 |                0 |
 | cased                         |             0 |                0 |
 | cidr                          |            36 |                0 |
-| contains                      |          3119 |               23 |
-| containsǀall                  |          1094 |                8 |
+| contains                      |          3133 |               23 |
+| containsǀall                  |          1095 |                8 |
 | containsǀcased                |             0 |                0 |
 | containsǀexpand               |             3 |                0 |
 | containsǀwindash              |           111 |                0 |
-| endswith                      |          3307 |              283 |
+| endswith                      |          3338 |              283 |
 | endswithfield                 |             0 |                0 |
 | endswithǀcased                |             0 |                0 |
 | endswithǀwindash              |             2 |                0 |
@@ -31,10 +31,10 @@ Esta página contiene una lista generada dinámicamente de todos los modificador
 | lt                            |             0 |                0 |
 | lte                           |             0 |                0 |
 | re                            |           189 |               11 |
-| reǀi                          |             4 |                0 |
+| reǀi                          |             5 |                0 |
 | reǀm                          |             0 |                0 |
 | reǀs                          |             0 |                0 |
-| startswith                    |           560 |                6 |
+| startswith                    |           569 |                6 |
 | startswithǀcased              |             0 |                0 |
 | utf16beǀbase64offsetǀcontains |             0 |                0 |
 | utf16leǀbase64offsetǀcontains |             0 |                0 |
@@ -60,4 +60,4 @@ Actualmente, todo está soportado.
 Actualmente, todo está soportado.
 
 Este documento se actualiza dinámicamente cada mes en función de las reglas más recientes.  
-Última actualización: 2026/11/01
+Última actualización: 2026/12/01
