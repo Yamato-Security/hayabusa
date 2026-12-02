@@ -365,8 +365,10 @@ fn output_aliases_cannot_overwrite_an_image() {
     assert_eq!(original, fs::read(&image).unwrap());
     // Even a mixed good/bad input must not finalize pivot output after a fatal
     // derived-filename collision. The category is loaded before the second preflight.
+    // The collision needs a category that rules/config/pivot_keywords.txt defines, so use
+    // "Users", which every version of that file has.
     let pivot_prefix = temp.path().join("pivot");
-    let protected = temp.path().join("pivot-Source Computers.txt");
+    let protected = temp.path().join("pivot-Users.txt");
     fs::hard_link(&image, &protected).unwrap();
     fs::write(temp.path().join("broken.vhdx"), b"not a VHDX").unwrap();
     let output = command(
