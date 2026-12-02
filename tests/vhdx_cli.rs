@@ -365,8 +365,16 @@ fn output_aliases_cannot_overwrite_an_image() {
     assert_eq!(original, fs::read(&image).unwrap());
     // Even a mixed good/bad input must not finalize pivot output after a fatal
     // derived-filename collision. The category is loaded before the second preflight.
+    // Choose a category from the same config the CLI will load.
+    let config = root().join("rules/config");
+    let keywords = fs::read_to_string(config.join("pivot_keywords.txt")).unwrap();
+    let (category, _) = keywords
+        .lines()
+        .find_map(|line| line.split_once('.'))
+        .expect("the test needs at least one configured pivot category");
     let pivot_prefix = temp.path().join("pivot");
-    let protected = temp.path().join("pivot-Source Computers.txt");
+    let protected_name = format!("pivot-{category}.txt");
+    let protected = temp.path().join(&protected_name);
     fs::hard_link(&image, &protected).unwrap();
     fs::write(temp.path().join("broken.vhdx"), b"not a VHDX").unwrap();
     let output = command(
@@ -376,12 +384,18 @@ fn output_aliases_cannot_overwrite_an_image() {
         temp.path(),
         true,
     )
-    .args(["-w", "-C", "-o"])
+    .args(["-w", "-C", "-c"])
+    .arg(&config)
+    .arg("-o")
     .arg(&pivot_prefix)
     .output()
     .unwrap();
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot be overwritten"));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("cannot be overwritten") && stderr.contains(&protected_name),
+        "{stderr}"
+    );
     assert_eq!(original, fs::read(&image).unwrap());
     assert_eq!(
         fs::read_dir(temp.path())
