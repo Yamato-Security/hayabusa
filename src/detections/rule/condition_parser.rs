@@ -2,8 +2,8 @@ use lazy_static::lazy_static;
 use regex::Regex;
 
 use self::selectionnodes::{NarySelectionNode, NotSelectionNode, RefSelectionNode, SelectionNode};
+use super::rulenode::SelectionMap;
 use super::selectionnodes;
-use hashbrown::HashMap;
 use itertools::Itertools;
 use std::{sync::Arc, vec::IntoIter};
 
@@ -45,7 +45,7 @@ impl ConditionToken {
     /// defined in the rule's detection section to their parsed selection nodes.
     pub fn into_selection_node(
         self,
-        name_to_node: &HashMap<String, Arc<Box<dyn SelectionNode>>>,
+        name_to_node: &SelectionMap,
     ) -> Result<Box<dyn SelectionNode>, String> {
         match self {
             ConditionToken::SelectionReference(selection_name) => {
@@ -130,7 +130,7 @@ impl ConditionCompiler {
     pub fn compile_condition(
         &self,
         condition_str: &str,
-        name_to_node: &HashMap<String, Arc<Box<dyn SelectionNode>>>,
+        name_to_node: &SelectionMap,
     ) -> Result<Box<dyn SelectionNode>, String> {
         let node_keys: Vec<String> = name_to_node.keys().cloned().collect();
         let condition_str = Self::convert_condition(condition_str, &node_keys);
@@ -153,7 +153,7 @@ impl ConditionCompiler {
     }
 
     /// Expands the Sigma "all of selection*" and "1 of selection*" syntax into plain and/or
-    /// expressions over every selection name starting with the given prefix, e.g.
+    /// expressions over the matching names in declaration order, e.g.
     /// "all of selection*" becomes "(selection1 and selection2 and ...)".
     pub fn convert_condition(condition_str: &str, node_keys: &[String]) -> String {
         let mut converted_str = condition_str.to_string();
@@ -182,7 +182,7 @@ impl ConditionCompiler {
     fn compile_condition_body(
         &self,
         condition_str: &str,
-        name_to_node: &HashMap<String, Arc<Box<dyn SelectionNode>>>,
+        name_to_node: &SelectionMap,
     ) -> Result<Box<dyn SelectionNode>, String> {
         let tokens = self.tokenize(condition_str)?;
 
@@ -1371,6 +1371,38 @@ mod tests {
             rule_str,
             vec!["A condition parse error has occurred. Not is continuous.".to_string()],
         );
+    }
+
+    #[test]
+    fn compiled_selection_order_follows_yaml_for_wildcards_and_expression_for_named_operands() {
+        // Interleave an unrelated selection and declare the matches out of lexical order.
+        let yaml = r#"
+detection:
+  pick_z: {Image: first}
+  skip_me: {Image: unrelated}
+  pick_a: {Image: second}
+  pick_m: {Image: third}
+"#;
+        for (condition, expected) in [
+            ("all of pick_*", ["pick_z", "pick_a", "pick_m"]),
+            ("1 of pick_*", ["pick_z", "pick_a", "pick_m"]),
+            (
+                "pick_m and pick_z and pick_a",
+                ["pick_m", "pick_z", "pick_a"],
+            ),
+        ] {
+            let rule = parse_rule_from_str(&format!("{yaml}  condition: {condition}"));
+            let detection = &rule.detection;
+            let operands = detection.condition.as_ref().unwrap().get_children();
+            assert_eq!(operands.len(), expected.len());
+            for (operand, name) in operands.iter().zip(expected) {
+                let named = detection.name_to_selection[name].as_ref().as_ref();
+                assert!(
+                    std::ptr::addr_eq(operand.get_children()[0], named),
+                    "{condition}: expected {name}"
+                );
+            }
+        }
     }
 
     #[test]
