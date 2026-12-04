@@ -34,7 +34,12 @@ configure that status as required before it blocks merges.
 ## Set up the hosted signing form
 
 1. Sign in to [CLA Assistant](https://cla-assistant.io/) with an account that can
-   link Hayabusa. Choose the **Yamato-Security/hayabusa** repository. In **Paste
+   link Hayabusa and open **Configure CLA**. If the picker only lists personal
+   repositories, follow **want to link an org?** and authorize access to
+   **Yamato-Security** on GitHub. Back in the picker, search for `hayabusa`
+   and select the individual **Yamato-Security/hayabusa** repository.
+   [CLA Assistant's organization setup instructions](https://github.com/cla-assistant/cla-assistant/blob/main/COMMON_ISSUES.md#unable-to-link-organization)
+   describe the additional OAuth authorization. In **Paste
    a URL from a Gist**, enter the [Hayabusa signing Gist](https://gist.github.com/Shirofune-Security/9fd30462bc5067d1ea6719532e613e29).
    Leave **Share the Gist** unchecked and the change thresholds empty, then link it.
 2. Open the [contributor link](https://cla-assistant.io/Yamato-Security/hayabusa).
