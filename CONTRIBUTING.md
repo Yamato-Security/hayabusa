@@ -51,7 +51,11 @@ Use this same link if you contributed in the past and have no open PR.
    **Yamato-Security/hayabusa** and displays [the adopted CLA v1.1](https://github.com/Yamato-Security/hayabusa/blob/061e22f5a1c5a3a72da1dce0b6917a87d02dffd2/CLA.md).
 2. Read the agreement and signing statement. Enter your legal name, the rights
    holder, your authority and the GitHub accounts covered. Submit the form to
-   sign electronically. Your legal name does not need to appear in a public PR.
+   sign electronically. SAP processes the form and makes the signed record
+   available to Hayabusa project owners. The public [verified registry](.github/cla/signatures.json)
+   identifies accounts by GitHub username and numeric ID. Keep your legal name
+   off public PRs by using the form or [private acceptance](#private-acceptance).
+   [CLA Assistant privacy statement](https://gist.github.com/CLAassistant/3a73e4cd729c9d0a6e30#file-privacy-md)
 3. A maintainer verifies first-time coverage and records it for future PRs.
    A contributor already in the [verified registry](.github/cla/signatures.json)
    for this version can reuse that record. If the form is unavailable, use a
