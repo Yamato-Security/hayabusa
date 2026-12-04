@@ -435,7 +435,7 @@ pub fn get_duplicate_indices(detect_infos: &mut [DetectInfo]) -> HashSet<usize> 
 /// Converts one collected detection timestamp to the epoch seconds behind an axis marker of the
 /// detection frequency timeline.
 ///
-/// krapslog formats each marker as UTC and prints it without a timezone, so the requested fixed
+/// The histogram prints UTC-formatted labels without a timezone, so the requested fixed
 /// offset (or otherwise the offset of `display_tz`) has to be folded in here or the markers
 /// disagree with every other timestamp in the output. Taking a system-local offset at the instant
 /// being converted rather than at a fixed reference point keeps events on either side of a DST
@@ -593,7 +593,7 @@ mod tests {
 
     #[test]
     fn test_get_histogram_marker_timestamp_applies_the_display_offset() {
-        // The value handed to krapslog has to read back as wall-clock time in the display zone.
+        // The axis label has to read back as wall-clock time in the display zone.
         // Explicit offsets rather than `Local`, so the assertion still bites on a UTC CI runner.
         let local_format = TimeFormatOptions::default();
         let time = DateTime::parse_from_rfc3339("2021-12-23T00:00:00Z")
