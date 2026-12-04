@@ -18,13 +18,12 @@ exempted. The only exemption is the CLA recipients' own accounts listed in
   for the private record identified there. The JSON deliberately omits legal
   names and private signed documents.
 
-Pending signatures remain in their PR comments until a maintainer verifies and
-registers them; the registry is the verified list, not a list of unreviewed claims.
-
-The registry starts empty. This does not claim that anybody has already signed,
-nor that an unregistered person has never signed privately. Posting a signature
-does not register it automatically: a maintainer first verifies and archives it
-using the [review checklist](../CLA-MAINTAINERS.md).
+Form submissions, including those made without an open PR, appear in the
+[CLA Assistant dashboard](https://cla-assistant.io/). Maintainers can open the
+Hayabusa signature report and export it by Gist revision. Keep exports private.
+After [review](../CLA-MAINTAINERS.md), add an opaque private reference to the
+registry. Existing verified signatures and private acceptances remain valid
+for the same agreement.
 
 ## Register a verified acceptance
 
@@ -54,14 +53,14 @@ Illustrative record shape only; **do not copy this as an actual acceptance**:
 
 ```json
 {
-  "record_id": "cla-1.1-example",
-  "cla_version": "1.1",
+  "record_id": "cla-1.2-example",
+  "cla_version": "1.2",
   "cla_sha256": "<64 lowercase hexadecimal characters from CLA.md>",
   "github_user_ids": [12345],
   "github_logins": {"12345": "example-contributor"},
   "verified_by_github_user_id": 67890,
-  "verified_at": "2026-11-17T00:00:00Z",
-  "evidence_ref": "private:cla-1.1-example"
+  "verified_at": "2026-12-04T00:00:00Z",
+  "evidence_ref": "private:cla-1.2-example"
 }
 ```
 
@@ -155,8 +154,8 @@ it. Verify both unsigned and signed PR behavior afterward.
   branch, with persisted Git credentials disabled. They never execute PR code,
   use PR artifacts, or trust a proposed signature registry in the PR head.
 - The action needs only contents/PR read access plus issue-comment and commit-
-  status writes. There is no external CLA service, personal access token, or
-  contents-write permission. The checkout action is pinned to a full commit SHA.
+  status writes. The registry workflow runs independently of CLA Assistant and needs
+  neither a personal access token nor contents-write permission. The checkout action is pinned to a full commit SHA.
 - Author and commit pagination is checked. Missing/unlinked authors, incomplete
   responses, a changed CLA digest, and invalid registry data do not pass. The
   exact synthetic AI co-author email in [policy.json](policy.json) is metadata

@@ -1,6 +1,6 @@
 # Hayabusa Contributor License Agreement
 
-**Version 1.1 — November 17, 2026**
+**Version 1.2 — December 4, 2026**
 
 Hayabusa welcomes contributions. Before a contribution can be merged, we require
 acceptance of this Contributor License Agreement (CLA) covering the rights being
@@ -216,12 +216,9 @@ participation. A later edit or removal of a signature record does not revoke a
 grant already made. A later version of this agreement does not amend the version
 You accepted without Your further agreement.
 
-This repository first adopts this agreement as version 1.1, aligned with the
-Juntei CLA's commercial rights and community-availability commitment and adapted
-to Hayabusa's AGPLv3 license.
-Acceptance is specific to **Yamato-Security/hayabusa**. An acceptance for
-Juntei or another repository does not cover this agreement, and an earlier
-signature must not be copied into this repository's verified registry.
+This agreement covers contributions to **Yamato-Security/hayabusa** only.
+A signature given for another repository cannot be used as acceptance of
+this Hayabusa agreement.
 
 ### 9. Governing law and jurisdiction
 

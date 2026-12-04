@@ -39,10 +39,29 @@ public releases or remove third-party license obligations.
 
 ## How to sign
 
-Sign once for version 1.1; it covers Your own past and future contributions to
+Sign once for version 1.2; it covers Your own past and future contributions to
 this repository. Each contributor signs for their own rights. If You do not own
 the relevant rights, an authorized representative of the rights holder must
 sign, or provide written authorization that covers this agreement.
+
+**Sign with GitHub:** [Open the Hayabusa CLA signing form](https://cla-assistant.io/Yamato-Security/hayabusa).
+Use this same link if you contributed in the past and have no open PR.
+
+1. Sign in with your own GitHub account. Confirm that the page names
+   **Yamato-Security/hayabusa** and displays [CLA v1.2 on the default branch](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md).
+2. Read the agreement and signing statement. Enter your legal name, the rights
+   holder, your authority and the GitHub accounts covered. Submit the form to
+   sign electronically. SAP processes the form and makes the signed record
+   available to Hayabusa project owners. The public [verified registry](.github/cla/signatures.json)
+   identifies accounts by GitHub username and numeric ID. Keep your legal name
+   off public PRs by using the form or [private acceptance](#private-acceptance).
+   [CLA Assistant privacy statement](https://gist.github.com/CLAassistant/3a73e4cd729c9d0a6e30#file-privacy-md)
+3. A maintainer verifies first-time coverage and records it for future PRs.
+   A contributor already in the [verified registry](.github/cla/signatures.json)
+   for this version can reuse that record. If the form is unavailable, use a
+   signing comment or arrange [private acceptance](#private-acceptance).
+
+### Alternative: sign in a PR comment
 
 1. Open a pull request and read [CLA.md](CLA.md).
 2. Open [`CLA.md` on `main`](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md),
@@ -55,7 +74,7 @@ sign, or provide written authorization that covers this agreement.
    information should not be public.
 
 ```text
-I have read the Hayabusa Contributor License Agreement, version 1.1,
+I have read the Hayabusa Contributor License Agreement, version 1.2,
 at [full commit permalink to CLA.md]. I accept that agreement on behalf of the
 rights holder identified below, either for myself or as its authorized
 representative. I have authority to make this acceptance and intend this
@@ -88,10 +107,9 @@ Contributors covered: [entity only: GitHub accounts of covered contributors]
    different version. Existing PRs do not need reopening; comment `/cla recheck`
    after registration if needed.
 
-This is the first CLA adopted by this repository. Its version 1.1 follows
-Juntei's commercial-licensing and community-availability approach, but it
-covers only **Yamato-Security/hayabusa**. An acceptance for Juntei or another
-Yamato Security repository is not a signature to this agreement.
+If you signed Hayabusa CLA v1.1, that record remains associated with v1.1.
+Sign v1.2 to meet the current-version check. This agreement covers
+**Yamato-Security/hayabusa** only.
 
 **A PR-template checkbox, a `Signed-off-by` line, a maintainer's comment on Your
 behalf, or opening a pull request alone is not the required acceptance.** For a
