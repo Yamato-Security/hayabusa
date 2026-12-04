@@ -224,11 +224,12 @@ struct BatchPolicy {
     update_time_range: bool,
 }
 
-/// The inputs `create_rec_info` needs, built once per scanned file so the alias config (and rule
-/// keys) are cloned a single time — into `Arc`s shared across every detection batch and per-record
-/// task — instead of being re-cloned for each batch. The `Arc`s are cheap to clone into each task.
+/// The inputs `create_rec_info_with_keys` needs, built once per scanned file so the alias config
+/// is cloned (and the rule keys sorted) a single time — into `Arc`s shared across every detection
+/// batch and per-record task — instead of for each batch. The `Arc`s are cheap to clone into each
+/// task.
 struct RecordBuildContext {
-    rule_keys: Arc<Nested<String>>,
+    record_keys: Arc<utils::RecordKeys>,
     eventkey_alias: Arc<EventKeyAliasConfig>,
     no_pwsh_field_extraction: bool,
 }
@@ -2677,7 +2678,10 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             Action::DfirTimeline(_) | Action::PivotKeywordsList(_)
         );
         let rec_ctx = RecordBuildContext {
-            rule_keys: Arc::new(self.rule_keys.to_owned()),
+            record_keys: Arc::new(utils::RecordKeys::new(
+                &self.rule_keys,
+                &stored_static.eventkey_alias,
+            )),
             eventkey_alias: Arc::new(stored_static.eventkey_alias.clone()),
             no_pwsh_field_extraction: stored_static.no_pwsh_field_extraction,
         };
@@ -2829,7 +2833,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         let records_per_detect = self.runtime.block_on(App::create_rec_infos(
             records_per_detect,
             path,
-            Arc::clone(&rec_ctx.rule_keys),
+            Arc::clone(&rec_ctx.record_keys),
             Arc::clone(&rec_ctx.eventkey_alias),
             rec_ctx.no_pwsh_field_extraction,
         ));
@@ -3042,7 +3046,10 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         };
 
         let rec_ctx = RecordBuildContext {
-            rule_keys: Arc::new(self.rule_keys.to_owned()),
+            record_keys: Arc::new(utils::RecordKeys::new(
+                &self.rule_keys,
+                &stored_static.eventkey_alias,
+            )),
             eventkey_alias: Arc::new(stored_static.eventkey_alias.clone()),
             no_pwsh_field_extraction: stored_static.no_pwsh_field_extraction,
         };
@@ -3281,7 +3288,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
     async fn create_rec_infos(
         records_per_detect: Vec<(Value, bool)>,
         path: &dyn Display,
-        rule_keys: Arc<Nested<String>>,
+        record_keys: Arc<utils::RecordKeys>,
         eventkey_alias: Arc<EventKeyAliasConfig>,
         no_pwsh_field_extraction: bool,
     ) -> Vec<EvtxRecordInfo> {
@@ -3290,15 +3297,15 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         let threads: Vec<JoinHandle<EvtxRecordInfo>> = {
             let this = records_per_detect.into_iter().map(
                 |(rec, recovered_record_flag)| -> JoinHandle<EvtxRecordInfo> {
-                    let arc_rule_keys = Arc::clone(&rule_keys);
+                    let arc_record_keys = Arc::clone(&record_keys);
                     let arc_path = Arc::clone(&path);
                     let arc_no_pwsh_field_extraction = Arc::clone(&no_pwsh_field_extraction);
                     let arc_eventkey_alias = Arc::clone(&eventkey_alias);
                     spawn(async move {
-                        utils::create_rec_info(
+                        utils::create_rec_info_with_keys(
                             rec,
                             arc_path.to_string(),
-                            &arc_rule_keys,
+                            &arc_record_keys,
                             &recovered_record_flag,
                             &arc_no_pwsh_field_extraction,
                             &arc_eventkey_alias,

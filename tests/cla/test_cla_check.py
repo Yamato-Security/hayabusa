@@ -13,6 +13,7 @@
 
 import copy
 import importlib.util
+import base64
 import json
 import os
 from pathlib import Path
@@ -97,12 +98,17 @@ class RegistryTests(unittest.TestCase):
     def test_changed_document_same_version_does_not_count(self):
         self.assertEqual(registry(agreement(cla_sha256="0" * 64))[0], {})
 
-    def test_another_repository_signature_does_not_count(self):
-        other_document = (ROOT / 'CLA.md').read_text().replace(
-            'Yamato-Security/hayabusa', 'Yamato-Security/juntei')
-        other_digest = cla.hashlib.sha256(other_document.encode()).hexdigest()
-        self.assertNotEqual(other_digest, DIGEST)
-        self.assertEqual(registry(agreement(cla_sha256=other_digest))[0], {})
+    def test_org_signature_is_shared_and_project_only_signature_is_ignored(self):
+        self.assertEqual(DIGEST, cla.AGREEMENT_SHA256)
+        api = FakeGitHub()
+        records = [agreement(), agreement(record_id="legacy", cla_sha256="321c0b33d8c61ab038c5e44fc6595b30c2f7019ddbff15d7a9c684de6753bbb7")]
+        raw = json.dumps({"schema_version": 1, "agreements": records}).encode()
+        with patch.object(api, "request", return_value={"type": "file", "encoding": "base64",
+                "content": base64.b64encode(raw).decode()}) as request:
+            approved = cla.read_registry(cla.organization_registry(api), VERSION, DIGEST)
+        request.assert_called_once_with("/repos/Yamato-Security/yamato-security.github.io/contents/cla-signatures.json?ref=main")
+        self.assertEqual(set(approved[0]), set(records[0]["github_user_ids"]))
+        self.assertTrue(all(ids == ["verified-test"] for ids in approved[0].values()))
 
     def test_ruleset_requires_cla_from_github_actions_without_bypass(self):
         rule = json.loads((ROOT / '.github/cla/ruleset.json').read_text())
@@ -282,7 +288,7 @@ class ApiAndEventTests(unittest.TestCase):
             "comment": {"body": "/cla recheck", "user": {"type": "Bot"}}}), [])
 
     def test_signature_and_recheck_comment_keep_existing_pr(self):
-        for body in ["/cla recheck", "I have read the Hayabusa Contributor License Agreement, version 1.1,"]:
+        for body in ["/cla recheck", "I have read the Yamato Security Contributor License Agreement, version 2.0,"]:
             event = {"issue": {"number": 17, "pull_request": {"url": "example"}},
                      "comment": {"body": body, "user": {"type": "User"}}}
             self.assertEqual(cla.event_numbers("issue_comment", event), [17])
@@ -326,7 +332,7 @@ class WorkflowResultTests(unittest.TestCase):
             (root / ".github/cla/policy.json").write_text(json.dumps({"schema_version": 1, **POLICY}))
             (root / ".github/cla/signatures.json").write_text('{"schema_version":0,"agreements":[]}')
             with patch.object(cla, "ROOT", root), patch.object(cla, "GitHub", return_value=api), \
-                 patch.object(cla.subprocess, "check_output", return_value="f" * 40), \
+                 patch.object(cla, "organization_registry", side_effect=lambda _: json.loads((root / ".github/cla/signatures.json").read_text())), \
                  patch.object(cla.sys, "argv", ["cla_check.py", "--all-open"]), \
                  patch.dict(os.environ, {"GITHUB_TOKEN": "fake", "GITHUB_REPOSITORY": "owner/repo", "GITHUB_EVENT_PATH": ""}):
                 with self.assertRaises(cla.GateError):
@@ -346,7 +352,7 @@ class WorkflowResultTests(unittest.TestCase):
                 (root / ".github/cla/policy.json").write_text(json.dumps(policy))
                 (root / ".github/cla/signatures.json").write_text('{"schema_version":1,"agreements":[]}')
                 with patch.object(cla, "ROOT", root), patch.object(cla, "GitHub", return_value=api), \
-                     patch.object(cla.subprocess, "check_output", return_value="f" * 40), \
+                     patch.object(cla, "organization_registry", side_effect=lambda _: json.loads((root / ".github/cla/signatures.json").read_text())), \
                      patch.object(cla.sys, "argv", ["cla_check.py", "--all-open"]), \
                      patch.dict(os.environ, {"GITHUB_TOKEN": "fake", "GITHUB_REPOSITORY": "owner/repo", "GITHUB_EVENT_PATH": ""}):
                     with self.assertRaises(cla.GateError):

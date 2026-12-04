@@ -177,9 +177,9 @@ checksum = "175812e0be2bccb6abe50bb8d566126198344f707e304f45c648fd8f2cc0365e"
 
 [[package]]
 name = "byteorder"
-version = "1.5.0"
+version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
+checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 
 [[package]]
 name = "bytes"
@@ -687,8 +687,8 @@ dependencies = [
 
 [[package]]
 name = "evtx"
-version = "0.10.0"
-source = "git+https://github.com/Yamato-Security/hayabusa-evtx.git?rev=0ed19c131dd0706262b94d20d5f7449fc17d3b3b#0ed19c131dd0706262b94d20d5f7449fc17d3b3b"
+version = "0.10.1"
+source = "git+https://github.com/Yamato-Security/hayabusa-evtx.git?rev=e51a90a0dcc70c787ef84a745406e27b08ede438#e51a90a0dcc70c787ef84a745406e27b08ede438"
 dependencies = [
  "anyhow",
  "bitflags 2.13.2",
@@ -920,7 +920,7 @@ dependencies = [
 
 [[package]]
 name = "hayabusa"
-version = "4.5.0"
+version = "4.5.1"
 dependencies = [
  "aho-corasick",
  "base64",

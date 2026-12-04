@@ -1,109 +1,8 @@
 # CLA signature registry and merge check
 
-The `CLA` GitHub Actions workflow publishes the **`cla/required`** commit status.
-It checks the PR opener, commit authors, and co-authors against
-[signatures.json](signatures.json) for the **exact version and SHA-256 of
-[CLA.md](../../CLA.md)**. First-time contributors need a verified record; later
-PRs can reuse it. Collaborators, maintainers, and bot accounts are not silently
-exempted. The only exemption is the CLA recipients' own accounts listed in
-[policy.json](policy.json) (see [Recipient accounts](#recipient-accounts)).
+The existing `cla/required` status checks the PR opener, commit authors and human co-authors. It reads the [organization registry](https://github.com/Yamato-Security/yamato-security.github.io/blob/main/cla-signatures.json) and matches the version and SHA-256 of the [adopted agreement](https://github.com/Yamato-Security/yamato-security.github.io/blob/468e7435ba6446d211feaacb2885efc12c8b69ae/CLA.md). The local [signatures.json](signatures.json) preserves historical project-specific acceptances.
 
-## Where to see who signed
-
-- Open [signatures.json](signatures.json) for the verified signer registry.
-- Open **Actions → CLA → a run → Summary** for the current-version account list
-  and PR results. Display logins are provided for convenience; numeric GitHub
-  account IDs determine coverage, including after a username changes.
-- Follow a record's public `evidence_ref` to its signature, or ask a maintainer
-  for the private record identified there. The JSON deliberately omits legal
-  names and private signed documents.
-
-Pending signatures remain in their PR comments until a maintainer verifies and
-registers them; the registry is the verified list, not a list of unreviewed claims.
-
-The registry starts empty. This does not claim that anybody has already signed,
-nor that an unregistered person has never signed privately. Posting a signature
-does not register it automatically: a maintainer first verifies and archives it
-using the [review checklist](../CLA-MAINTAINERS.md).
-
-## Register a verified acceptance
-
-1. Have the contributor follow [How to sign](../../CONTRIBUTING.md#how-to-sign).
-   Verify their identity, actual rights holder, employer authority, covered
-   contributors, and any separate author consents. Archive the signed text and
-   exact CLA as the checklist describes. The bot cannot make that legal review.
-2. Obtain account IDs with `gh api users/USERNAME --jq .id`. Compute the exact
-   digest of the committed CLA bytes using the command below. This avoids
-   Windows checkout line-ending conversion changing the digest.
-3. A maintainer adds the verified record through a reviewed PR to the default
-   branch. An already verified maintainer should author that registry PR. The
-   contributor's proposed registry changes in their own PR never count toward
-   that PR's CLA check.
-4. Once the registry PR merges, the action rechecks existing open PRs. Nobody
-   needs to close and reopen a PR. `/cla recheck` as a comment also requests a
-   check. The signing comment itself triggers a check, but a verified registry
-   record is still required before it can pass.
-
-```sh
-python3 -c 'import hashlib, subprocess; print(hashlib.sha256(subprocess.check_output(["git", "show", "HEAD:CLA.md"])).hexdigest())'
-```
-
-Use `python` instead of `python3` if that is the Python command on Windows.
-
-Illustrative record shape only; **do not copy this as an actual acceptance**:
-
-```json
-{
-  "record_id": "cla-1.1-example",
-  "cla_version": "1.1",
-  "cla_sha256": "<64 lowercase hexadecimal characters from CLA.md>",
-  "github_user_ids": [12345],
-  "github_logins": {"12345": "example-contributor"},
-  "verified_by_github_user_id": 67890,
-  "verified_at": "2026-11-17T00:00:00Z",
-  "evidence_ref": "private:cla-1.1-example"
-}
-```
-
-Add it to the `agreements` array. A public evidence reference may instead be a
-GitHub signature comment permalink. A corporate record can list several account
-IDs only when the verified corporate acceptance covers their contributions.
-Record only opaque private-reference IDs in public JSON; keep the actual legal
-name, corporate authorization, signed text, and separate author consents in the
-access-controlled archive.
-
-For an author whose commit email is not linked to GitHub, first ask them to link
-it. If that is not suitable, a maintainer may verify the identity and add
-`unlinked_author_email_sha256`, mapping the SHA-256 of the stripped, lowercase
-UTF-8 email to a numeric account ID already covered by the same record. Do not
-guess identity from a name or use a broad email-domain exception. This map is
-used only when GitHub does not identify the author; it cannot override a known
-GitHub account.
-
-If a verification record is discovered to be incorrect, remove it from the
-active registry through maintainer review and preserve the audit history and
-legal records. This changes what the bot trusts; it does not purport to revoke
-an otherwise valid, irrevocable license grant.
-
-## Recipient accounts
-
-The CLA grants its license to its two Recipients, Zachary Mathis and Shirofune
-Security Co., Ltd. A Recipient doesn't need to license its own work to itself,
-so an account that belongs to a Recipient needs no registry record. These
-accounts are listed by numeric GitHub ID in `recipient_account_ids` in
-[policy.json](policy.json):
-
-| Account ID | Account |
-| --- | --- |
-| 43838376 | [@Shirofune-Security](https://github.com/Shirofune-Security) |
-| 71482215 | [@YamatoSecurity](https://github.com/YamatoSecurity) |
-
-The exemption covers only the listed account itself, whether it opened the PR,
-authored a commit or is a co-author. Every other author in the same PR still
-needs their own record, and unlinked authors still fail the check. Add an
-account only if it belongs to a Recipient, and only through a reviewed PR to the
-default branch. Like the registry, the list is read from the default branch, so
-a PR cannot add its own author.
+Follow the [organization verification instructions](https://github.com/Yamato-Security/yamato-security.github.io/blob/main/CLA-MAINTAINERS.md) to register a signer. A verified entry applies to other projects that use the same version. Use `/cla recheck` after registration. Repository-specific exemptions remain in [policy.json](policy.json).
 
 ## Enable actual merge enforcement (repository admin)
 
@@ -155,8 +54,8 @@ it. Verify both unsigned and signed PR behavior afterward.
   branch, with persisted Git credentials disabled. They never execute PR code,
   use PR artifacts, or trust a proposed signature registry in the PR head.
 - The action needs only contents/PR read access plus issue-comment and commit-
-  status writes. There is no external CLA service, personal access token, or
-  contents-write permission. The checkout action is pinned to a full commit SHA.
+  status writes. The registry workflow runs independently of CLA Assistant and needs
+  neither a personal access token nor contents-write permission. The checkout action is pinned to a full commit SHA.
 - Author and commit pagination is checked. Missing/unlinked authors, incomplete
   responses, a changed CLA digest, and invalid registry data do not pass. The
   exact synthetic AI co-author email in [policy.json](policy.json) is metadata

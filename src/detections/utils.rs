@@ -465,11 +465,138 @@ pub fn create_tokio_runtime(thread_number: Option<usize>) -> Runtime {
         .unwrap()
 }
 
+/// The rule field names that `create_rec_info` stores for every record, sorted once by how
+/// `get_event_value` resolves them.
+pub struct RecordKeys {
+    /// Aliased and dot-separated names, resolved by their JSON path.
+    path_keys: Vec<String>,
+    /// Plain names, resolved from the fields under the record's `EventData` and `UserData`.
+    plain_keys: HashSet<String>,
+}
+
+impl RecordKeys {
+    pub fn new(keys: &Nested<String>, eventkey_alias: &EventKeyAliasConfig) -> Self {
+        let mut path_keys = Vec::new();
+        let mut plain_keys = HashSet::new();
+        for key in keys.iter() {
+            if key.is_empty() {
+                // get_event_value never returns a value for an empty key.
+                continue;
+            }
+            if eventkey_alias.get_event_key(key).is_some() || contains_str(key, ".") {
+                path_keys.push(key.to_string());
+            } else {
+                plain_keys.insert(key.to_string());
+            }
+        }
+        RecordKeys {
+            path_keys,
+            plain_keys,
+        }
+    }
+}
+
+/// Counts every field below `value` whose name is in `plain_keys` and keeps the first value of
+/// each. Unlike `find_unique_nested_field`, this also counts fields below a field of the same
+/// name; see `plain_event_values` for why the result is the same.
+fn count_plain_fields<'a>(
+    value: &'a Value,
+    plain_keys: &HashSet<String>,
+    found: &mut HashMap<&'a str, (usize, &'a Value)>,
+) {
+    match value {
+        Value::Object(fields) => {
+            for (name, child_value) in fields {
+                if plain_keys.contains(name.as_str()) {
+                    found
+                        .entry(name.as_str())
+                        .and_modify(|(count, _)| *count += 1)
+                        .or_insert((1, child_value));
+                }
+                count_plain_fields(child_value, plain_keys, found);
+            }
+        }
+        Value::Array(values) => {
+            for child_value in values {
+                count_plain_fields(child_value, plain_keys, found);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Resolves every plain rule field name that occurs in the record, giving the same strings as
+/// `value_to_string(get_unaliased_event_value(key))` would for each key, in one walk of the
+/// record's `EventData` and `UserData` instead of a lookup (and often a recursive search) per key.
+///
+/// The order of precedence is the same: a field directly under `EventData`, then directly under
+/// `UserData`, then the only occurrence anywhere below them. A name that occurs nowhere is left out,
+/// as `get_unaliased_event_value` returns `None` or `Null` for it. A name that occurs twice is left
+/// out too. `find_unique_nested_field` does not search below a field with the searched name, so it
+/// can see one occurrence where the walk sees more. That only happens when the field it finds has
+/// another field of the same name below it, so its value is an object or array, which
+/// `value_to_string` drops anyway.
+fn plain_event_values<'a>(
+    event_value: &'a Value,
+    plain_keys: &HashSet<String>,
+) -> Vec<(&'a str, &'a Value)> {
+    // Metrics, search, and rules that use only aliases or paths need no field walk.
+    if plain_keys.is_empty() {
+        return Vec::new();
+    }
+    let Some(event) = event_value.get("Event") else {
+        return vec![];
+    };
+    let event_data = event.get("EventData");
+    let user_data = event.get("UserData");
+
+    let mut found = HashMap::new();
+    for container in [event_data, user_data].into_iter().flatten() {
+        count_plain_fields(container, plain_keys, &mut found);
+    }
+
+    found
+        .into_iter()
+        .filter_map(|(name, (count, first_value))| {
+            let value = event_data
+                .and_then(Value::as_object)
+                .and_then(|fields| fields.get(name))
+                .or_else(|| {
+                    user_data
+                        .and_then(Value::as_object)
+                        .and_then(|fields| fields.get(name))
+                })
+                .or((count == 1).then_some(first_value))?;
+            Some((name, value))
+        })
+        .collect()
+}
+
 /// Creates an EvtxRecordInfo from a parsed event record.
 pub fn create_rec_info(
-    mut data: Value,
+    data: Value,
     path: String,
     keys: &Nested<String>,
+    recovered_record: &bool,
+    no_pwsh_field_extraction: &bool,
+    eventkey_alias: &EventKeyAliasConfig,
+) -> EvtxRecordInfo {
+    create_rec_info_with_keys(
+        data,
+        path,
+        &RecordKeys::new(keys, eventkey_alias),
+        recovered_record,
+        no_pwsh_field_extraction,
+        eventkey_alias,
+    )
+}
+
+/// Creates an EvtxRecordInfo from a parsed event record, with the rule field names already sorted
+/// by `RecordKeys::new` so a scan does it once instead of for every record.
+pub fn create_rec_info_with_keys(
+    mut data: Value,
+    path: String,
+    keys: &RecordKeys,
     recovered_record: &bool,
     no_pwsh_field_extraction: &bool,
     eventkey_alias: &EventKeyAliasConfig,
@@ -488,13 +615,12 @@ pub fn create_rec_info(
 
     let mut event_id = None;
     let mut channel = None;
-    for key in keys.iter() {
-        let val = get_event_value(key, &data, eventkey_alias);
-        if val.is_none() {
-            continue;
-        }
-
-        let val = value_to_string(val.unwrap());
+    let path_values = keys
+        .path_keys
+        .iter()
+        .filter_map(|key| Some((key.as_str(), get_event_value(key, &data, eventkey_alias)?)));
+    for (key, val) in path_values.chain(plain_event_values(&data, &keys.plain_keys)) {
+        let val = value_to_string(val);
         if val.is_none() {
             continue;
         }
@@ -1248,6 +1374,155 @@ mod tests {
             utils::get_event_value("Missing", &event, &EventKeyAliasConfig::new()),
             None
         );
+    }
+
+    /// The field table as `create_rec_info` built it before #1982: one `get_event_value` lookup
+    /// per rule key.
+    fn rec_info_table_by_key_lookup(
+        event: &Value,
+        keys: &Nested<String>,
+        eventkey_alias: &EventKeyAliasConfig,
+    ) -> HashMap<String, String> {
+        keys.iter()
+            .filter_map(|key| {
+                let value = utils::get_event_value(key, event, eventkey_alias)?;
+                Some((key.to_string(), utils::value_to_string(value)?))
+            })
+            .collect()
+    }
+
+    fn test_eventkey_alias() -> EventKeyAliasConfig {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("eventkey_alias.txt");
+        std::fs::write(
+            &path,
+            "alias,event_key\n\
+             Channel,Event.System.Channel\n\
+             EventID,Event.System.EventID\n\
+             AccountName,Event.EventData.AccountName\n",
+        )
+        .unwrap();
+        crate::detections::configs::load_eventkey_alias(path.to_str().unwrap())
+    }
+
+    #[test]
+    fn create_rec_info_builds_the_same_table_as_a_lookup_per_key() {
+        let keys: Nested<String> = [
+            "Channel",
+            "EventID",
+            "AccountName",
+            "Event.System.Computer",
+            "Event.EventData.Missing",
+            "",
+            "Query",
+            "Item",
+            "Single",
+            "Number",
+            "Flag",
+            "Nothing",
+            "Nested",
+            "Missing",
+            "EventData",
+            "Data",
+        ]
+        .into_iter()
+        .collect();
+        let eventkey_alias = test_eventkey_alias();
+        let events = [
+            // Direct EventData wins over a nested and a UserData field with the same name.
+            json!({"Event": {
+                "System": {"Channel": "Security", "EventID": 4624, "Computer": "host"},
+                "EventData": {"Query": "top", "Wrapper": {"Query": "nested"}, "AccountName": "user"},
+                "UserData": {"Query": "user-data"}
+            }}),
+            // Direct UserData wins over a nested EventData field.
+            json!({"Event": {
+                "EventData": {"Wrapper": {"Query": "nested"}},
+                "UserData": {"Query": "user-data"}
+            }}),
+            // A direct non-scalar EventData value is dropped, even with a unique scalar elsewhere.
+            json!({"Event": {
+                "EventData": {"Query": {"Inner": "x"}},
+                "UserData": {"Wrapper": {"Single": "s"}}
+            }}),
+            // A unique nested field is found; one in each container is ambiguous.
+            json!({"Event": {
+                "EventData": {"A": {"Query": "one"}},
+                "UserData": {"Operation": {"Single": "only", "Query": "two"}}
+            }}),
+            // A field below a field of the same name: one occurrence for the recursive search
+            // (an object, which is dropped), two for the walk.
+            json!({"Event": {
+                "EventData": {},
+                "UserData": {"A": {"Nested": {"Nested": "inner"}}, "B": {"Query": {"Query": 1}}}
+            }}),
+            json!({"Event": {
+                "EventData": {},
+                "UserData": {"A": {"Nested": [{"Nested": "inner"}]}}
+            }}),
+            // Fields inside arrays, unique and repeated.
+            json!({"Event": {
+                "UserData": {"List": [{"Item": "1"}, {"Item": "2"}], "One": [{"Single": "x"}]}
+            }}),
+            // Scalar types and null.
+            json!({"Event": {
+                "EventData": {"Number": 5, "Flag": true, "Nothing": null, "Query": "q\r\n  "}
+            }}),
+            // EventData as an array, a string, and an unnamed Data list.
+            json!({"Event": {"EventData": [{"Query": "in-array"}], "UserData": {"Single": "u"}}}),
+            json!({"Event": {"EventData": "text", "UserData": {"Wrapper": {"Query": "q"}}}}),
+            json!({"Event": {"EventData": {"Data": ["a", "b"], "EventData": "inner"}}}),
+            // No Event, and an Event without data containers.
+            json!({"NotEvent": {"EventData": {"Query": "q"}}}),
+            json!({"Event": {"System": {"Channel": "System"}}}),
+        ];
+
+        for event in events {
+            let expected = rec_info_table_by_key_lookup(&event, &keys, &eventkey_alias);
+            let record = utils::create_rec_info(
+                event.clone(),
+                "test.evtx".to_string(),
+                &keys,
+                &false,
+                &true,
+                &eventkey_alias,
+            );
+            assert_eq!(record.key_to_value, expected, "event: {event}");
+        }
+    }
+
+    #[test]
+    fn create_rec_info_resolves_plain_keys_like_get_event_value() {
+        let keys: Nested<String> = ["Channel", "Query", "Single", "Item", "Nested"]
+            .into_iter()
+            .collect();
+        let event = json!({"Event": {
+            "System": {"Channel": "Microsoft-Windows-WMI-Activity/Operational"},
+            "EventData": {"Wrapper": {"Query": "nested"}},
+            "UserData": {
+                "Query": "user-data",
+                "Operation": {"Single": "only", "Nested": {"Nested": "inner"}},
+                "List": [{"Item": "1"}, {"Item": "2"}]
+            }
+        }});
+        let record = utils::create_rec_info(
+            event,
+            "test.evtx".to_string(),
+            &keys,
+            &false,
+            &true,
+            &test_eventkey_alias(),
+        );
+
+        let expected: HashMap<String, String> = [
+            ("Channel", "Microsoft-Windows-WMI-Activity/Operational"),
+            ("Query", "user-data"),
+            ("Single", "only"),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+        assert_eq!(record.key_to_value, expected);
     }
 
     #[test]

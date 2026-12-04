@@ -18,13 +18,13 @@ It never signs for anyone or writes signature records. No PR code is executed.
 """
 
 import argparse
+import base64
 from datetime import datetime
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
 import time
 from urllib.error import HTTPError, URLError
@@ -34,6 +34,12 @@ from urllib.request import Request, urlopen
 MARKER = "<!-- hayabusa-cla-required -->"
 BOT_LOGIN = "github-actions[bot]"
 ROOT = Path(__file__).resolve().parents[2]
+
+
+ORGANIZATION_REPO = "Yamato-Security/yamato-security.github.io"
+AGREEMENT_URL = "https://github.com/Yamato-Security/yamato-security.github.io/blob/468e7435ba6446d211feaacb2885efc12c8b69ae/CLA.md"
+AGREEMENT_SHA256 = "cff0d9f273d524b008d6ba94e04abde5fbc9f0a623f46baa0256cefa3f9890bf"
+REGISTRY_URL = f"https://github.com/{ORGANIZATION_REPO}/blob/main/cla-signatures.json"
 
 
 class GateError(Exception):
@@ -54,6 +60,17 @@ def document_identity(root):
     if len(matches) != 1:
         raise GateError("CLA.md has no unambiguous version heading")
     return matches[0].decode(), hashlib.sha256(raw).hexdigest()
+
+
+def organization_registry(api):
+    # Only the trusted organization's default branch can supply signer records.
+    entry = api.request(f"/repos/{ORGANIZATION_REPO}/contents/cla-signatures.json?ref=main")
+    if not isinstance(entry, dict) or entry.get("type") != "file" or entry.get("encoding") != "base64":
+        raise GateError("Organization signature registry unavailable")
+    encoded = entry.get("content")
+    if not isinstance(encoded, str):
+        raise GateError("Missing organization signature registry")
+    return json.loads(base64.b64decode("".join(encoded.splitlines()), validate=True))
 
 
 def read_registry(data, version, digest):
@@ -266,7 +283,7 @@ def event_numbers(event_name, event, explicit_pr=None):
         issue, comment = event.get("issue", {}), event.get("comment", {})
         text = str(comment.get("body", "")).strip()
         if (not issue.get("pull_request") or comment.get("user", {}).get("type") == "Bot"
-                or not (text == "/cla recheck" or text.startswith("I have read the Hayabusa Contributor License Agreement,"))):
+                or not (text == "/cla recheck" or text.startswith("I have read the Yamato Security Contributor License Agreement,"))):
             return []
         return [issue["number"]]
     if event_name in ("push", "schedule", "workflow_dispatch"):
@@ -283,12 +300,13 @@ def notice(result, version, document_url, repo):
         text += f"Missing current-version records for: {missing}.\n\n"
     if result["unresolved"]:
         text += "Some commit authors could not be linked to a GitHub account. Link the commit email to the account, or ask a maintainer to verify and register the identity.\n\n"
-    text += (f"Please read the [CLA]({document_url}) and follow the [signing instructions]"
+    text += (f"Please read the [CLA]({document_url}). [Sign with GitHub](https://cla-assistant.io/Yamato-Security/yamato-security.github.io) "
+             "or use the [alternative signing instructions]"
              f"(https://github.com/{repo}/blob/main/CONTRIBUTING.md#how-to-sign). "
              "If you already signed, a maintainer must verify and register the acceptance. "
              "After registration, later PRs can reuse it; this PR does not need reopening. "
              "Use the private signing process if identifying information must stay private.\n\n"
-             "[Verified signer registry](https://github.com/" + repo + "/blob/main/.github/cla/signatures.json). "
+             f"[Verified signer registry]({REGISTRY_URL}). "
              "This checks recorded acceptance; maintainers still review ownership, employer authority, and third-party licenses.")
     return text
 
@@ -367,10 +385,11 @@ def main():
     numbers = None if args.all_open else event_numbers(os.environ.get("GITHUB_EVENT_NAME", ""), event, args.pr)
     if numbers is None:
         numbers = [pr["number"] for pr in api.pages(f"/repos/{repo}/pulls?state=open")]
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    document_url = f"https://github.com/{repo}/blob/{commit}/CLA.md"
+    document_url = AGREEMENT_URL
     try:
         version, digest = document_identity(ROOT)
+        if digest != AGREEMENT_SHA256:
+            raise GateError("Local CLA differs from the adopted organization agreement")
         policy = json.loads((ROOT / ".github/cla/policy.json").read_text())
         if (type(policy.get("schema_version")) is not int or policy["schema_version"] != 1
                 or policy.get("status_context") != "cla/required"):
@@ -384,7 +403,7 @@ def main():
         recipient_ids = policy.get("recipient_account_ids", [])
         if not isinstance(recipient_ids, list) or not all(positive_id(x) for x in recipient_ids):
             raise GateError("Recipient accounts must be numeric GitHub account IDs")
-        raw_registry = json.loads((ROOT / ".github/cla/signatures.json").read_text())
+        raw_registry = organization_registry(api)
         registry = read_registry(raw_registry, version, digest)
     except (GateError, OSError, ValueError, TypeError, AttributeError) as error:
         # A bad trusted registry must replace an earlier green status, not just
@@ -412,7 +431,7 @@ def main():
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
         lines = [f"## CLA {version}", "", f"Document SHA-256: `{digest}`", "",
-                 f"[Verified signer list](https://github.com/{repo}/blob/main/.github/cla/signatures.json)", "",
+                 f"[Verified signer list]({REGISTRY_URL})", "",
                  "| GitHub account ID | Verified records |", "| --- | --- |"]
         display = {int(uid): login for r in raw_registry["agreements"]
                    if r["cla_version"] == version and r["cla_sha256"] == digest

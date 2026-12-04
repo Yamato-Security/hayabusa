@@ -2,9 +2,21 @@
 
 ## Unreleased
 
+**Enhancements:**
+
+- Sped up scans with long Sigma `field|contains` lists, including the process-creation rules that look for emoji in command lines. (#1976) (@YamatoSecurity)
+- `all of selection*` and `1 of selection*` conditions now check the matching selections in the order they are written in the rule. Hayabusa stops checking once the result is decided, but the order used to change from run to run, so the same scan could use much more CPU on some runs, for example with the Net WebClient Casing Anomalies rule. Rule authors can now put a cheap check first. Detection results are unchanged. (#1977) (@YamatoSecurity)
+- Sped up preparing each event for rule matching. Hayabusa looked up every field name used by the loaded rules in each event, and searched the whole event for every name it did not find directly under `EventData` or `UserData`. It now goes through the event's own fields once. This step takes about a third less CPU time, and detection results are unchanged. (#1982) (@YamatoSecurity)
+
 **Bug Fixes:**
 
 - Fixed a crash with `-T, --visualize-timeline` in narrow terminals. Hayabusa now skips the chart when its timestamp labels do not fit and continues printing the results summary. (#1916) (@SAY-5)
+
+## 4.5.1 [2026/12/02] - Thanksgiving Release
+
+**Bug Fixes:**
+
+- Fixed binary GUIDs read from EVTX being output without the braces that Windows shows (for example `{0CCE9210-69AE-11D9-BED3-505054503030}`). The Sigma rules for Security event 4719 can now tell important audit-policy changes (high) apart from other changes (low). Other GUID fields in the results, such as provider GUIDs and Sysmon process and logon GUIDs, now have braces too, so custom rules and scripts that compare them with a bare GUID need the braces added. The fix is in the bundled `hayabusa-evtx` 0.10.1 ([hayabusa-evtx #104](https://github.com/Yamato-Security/hayabusa-evtx/pull/104)). (#1972) (@YamatoSecurity)
 - Fixed the `Data[n]` index of array elements, such as unnamed `Data` elements, after the 127th element. The index was held in an `i8`, so in release builds the 128th element was output as `Data[-128]`, the 129th to 256th as plain `Data` (elements with the same value were merged into one), and the 257th onward as `Data[1]`, `Data[2]`, ... again. Overflow-checked builds panicked. The index is now an `i64`. (#1970) (@GTosetti)
 
 **Other:**
