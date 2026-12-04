@@ -21,7 +21,7 @@ configure that status as required before it blocks merges.
 - Verify the recipients' legal names: Zachary Mathis and Shirofune Security
   Co., Ltd. Each receives its own license; do not substitute a GitHub organization
   name for a legal person or entity.
-- Review the Japanese governing-law and exclusive first-instance Tokyo District
+- Review the Japanese governing-law and exclusive first-instance Kobe District
   Court jurisdiction clause, including its application to overseas contributors
   and any mandatory-law limits. Confirm that the signing statement includes it.
 - Merge the agreed document into `main` before requesting signatures. Signers
@@ -51,10 +51,13 @@ configure that status as required before it blocks merges.
    `cla/required` as the verified-coverage check. Requiring both statuses would
    force people with privately verified signatures to sign again in the app.
 
-For v1.2, compare the live form with the adopted `CLA.md` on the default branch.
+For the current version, compare the live form with the adopted `CLA.md` on the default branch.
 Match the signed Gist revision to the immutable repository commit linked in its
-signing statement. Keep v1.1 records tied to the [historical form revision](https://gist.github.com/Shirofune-Security/9fd30462bc5067d1ea6719532e613e29/48d2be2f47f0a6281270e049078e0176d3498e76)
-and the [v1.1 terms](https://github.com/Yamato-Security/hayabusa/blob/061e22f5a1c5a3a72da1dce0b6917a87d02dffd2/CLA.md).
+signing statement. Keep earlier records tied to their signed versions.
+
+- v1.1 — [historical form revision](https://gist.github.com/Shirofune-Security/9fd30462bc5067d1ea6719532e613e29/48d2be2f47f0a6281270e049078e0176d3498e76) and the [v1.1 terms](https://github.com/Yamato-Security/hayabusa/blob/061e22f5a1c5a3a72da1dce0b6917a87d02dffd2/CLA.md)
+- v1.2 — [historical form revision](https://gist.github.com/Shirofune-Security/9fd30462bc5067d1ea6719532e613e29/6153bf90ac4ca25061e010c90a04435d32ad88c6) and the [v1.2 terms](https://github.com/Yamato-Security/hayabusa/blob/f0a078f53dd78bdf2db39544d35ba853d619a37c/CLA.md).
+
 The Gist adds a signing statement and expands relative links so they work on
 the hosted form. Archive the submitted fields and the signed revision from the
 dashboard in the private evidence archive before registering a signer. This
