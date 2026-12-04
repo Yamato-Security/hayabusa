@@ -540,6 +540,10 @@ fn plain_event_values<'a>(
     event_value: &'a Value,
     plain_keys: &HashSet<String>,
 ) -> Vec<(&'a str, &'a Value)> {
+    // Metrics, search, and rules that use only aliases or paths need no field walk.
+    if plain_keys.is_empty() {
+        return Vec::new();
+    }
     let Some(event) = event_value.get("Event") else {
         return vec![];
     };
