@@ -1,6 +1,6 @@
 # CLA review and recordkeeping
 
-This checklist implements the manual acceptance process in
+This checklist covers verification of acceptances collected under
 [CONTRIBUTING.md](../CONTRIBUTING.md). It does not establish that anyone has
 already signed. The [CLA action](cla/README.md) checks records in
 [signatures.json](cla/signatures.json) and publishes `cla/required`. It does not
@@ -31,6 +31,33 @@ configure that status as required before it blocks merges.
 - This is the repository's first CLA. Do not import signatures from Juntei or
   another repository: each record must cover this repository and its exact CLA.
 
+## Set up the hosted signing form
+
+1. Sign in to [CLA Assistant](https://cla-assistant.io/) with an account that can
+   link Hayabusa. Choose the **Yamato-Security/hayabusa** repository. In **Paste
+   a URL from a Gist**, enter the [Hayabusa signing Gist](https://gist.github.com/Shirofune-Security/9fd30462bc5067d1ea6719532e613e29).
+   Leave **Share the Gist** unchecked and the change thresholds empty, then link it.
+2. Open the [contributor link](https://cla-assistant.io/Yamato-Security/hayabusa).
+   Confirm that it displays the repository name, the signing statement and the
+   adopted agreement. Check that the form requires the signer's name, rights
+   holder, capacity, accounts and explicit acceptance. Send that same link to
+   earlier contributors directly. They can sign without creating a PR.
+3. On a new unsigned PR, confirm the hosted service provides the signing link
+   and updates its `license/cla` status after signing. Keep Hayabusa's existing
+   `cla/required` as the verified-coverage check. Requiring both statuses would
+   force people with privately verified signatures to sign again in the app.
+
+For v1.1, compare the [published form revision](https://gist.github.com/Shirofune-Security/9fd30462bc5067d1ea6719532e613e29/48d2be2f47f0a6281270e049078e0176d3498e76)
+with the [adopted terms](https://github.com/Yamato-Security/hayabusa/blob/061e22f5a1c5a3a72da1dce0b6917a87d02dffd2/CLA.md).
+The Gist adds a signing statement and expands relative links so they work on
+the hosted form. Archive the submitted fields and the signed revision from the
+dashboard in the private evidence archive before registering a signer. This
+also applies when no PR is open. Check that the fields are complete, the
+acceptance is affirmative, and the account and authority match the contribution.
+The hosted status alone does not establish any of these details. For a new
+agreement version, retain old exports and revisions and verify the new form
+before inviting contributors to sign.
+
 ## For each pull request
 
 1. Identify the PR author, commit authors and co-authors, patch-providing reviewers,
@@ -41,7 +68,7 @@ configure that status as required before it blocks merges.
    review of the dependency's license.
 2. Verify that CLA acceptances cover the licensable rights in each contribution,
    with any additional author consents required by section 5. Check that
-   the authenticated signer posted their own statement, used their legal name,
+   the authenticated signer submitted their own statement, used their legal name,
    and named a full commit permalink to an adopted CLA version: `CLA.md` at a
    commit that is on `main`, not a commit that exists only in a pull
    request or another branch. If the signer represents an entity, verify their
@@ -51,8 +78,8 @@ configure that status as required before it blocks merges.
    of an individual's personal rights. A copied statement posted by somebody
    else is not a signature.
 3. Archive the evidence outside contributor-editable PR content: the exact
-   signed text, signer account login and numeric GitHub user ID, comment ID and
-   permalink, UTC acceptance time, rights-holder and signatory names, capacity,
+   signed text, signer account login and numeric GitHub user ID, Gist revision
+   and form record (or comment ID and permalink), UTC acceptance time, rights-holder and signatory names, capacity,
    contributors covered for an entity, CLA version, repository commit SHA, and a
    copy and SHA-256 digest of that version's `CLA.md`. Keep corporate authorization
    and any separate moral-rights consents privately. Never merge a contributor-provided signature ledger as

@@ -283,7 +283,8 @@ def notice(result, version, document_url, repo):
         text += f"Missing current-version records for: {missing}.\n\n"
     if result["unresolved"]:
         text += "Some commit authors could not be linked to a GitHub account. Link the commit email to the account, or ask a maintainer to verify and register the identity.\n\n"
-    text += (f"Please read the [CLA]({document_url}) and follow the [signing instructions]"
+    text += (f"Please read the [CLA]({document_url}). [Sign with GitHub](https://cla-assistant.io/Yamato-Security/hayabusa) "
+             "or use the [alternative signing instructions]"
              f"(https://github.com/{repo}/blob/main/CONTRIBUTING.md#how-to-sign). "
              "If you already signed, a maintainer must verify and register the acceptance. "
              "After registration, later PRs can reuse it; this PR does not need reopening. "

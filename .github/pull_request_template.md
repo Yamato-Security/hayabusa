@@ -16,8 +16,7 @@ use covered contributions in paid, proprietary, closed-source products and
 services. Your accepted contributions will also remain available in the free,
 open-source community edition. Commercial editions and their proprietary
 additions or subsequent modifications need not be published under the CLA.
-This checklist is not a signature; follow the signing instructions for version
-1.1.
+First-time contributors can [sign the Hayabusa CLA with GitHub](https://cla-assistant.io/Yamato-Security/hayabusa).
 
 The `cla/required` action checks the [verified signer registry](https://github.com/Yamato-Security/hayabusa/blob/main/.github/cla/signatures.json).
 First-time signatures need maintainer verification and registration before the
@@ -25,8 +24,8 @@ check passes. Existing PRs do not need reopening.
 
 - [ ] I have identified all contributors and rights holders, including relevant
       employer or client ownership.
-- [ ] The necessary CLA signatures are linked below, will be posted in a comment
-      on this pull request, or have been arranged privately with a maintainer.
+- [ ] The necessary CLA signatures have been submitted through the form, in a
+      signing comment, or privately to a maintainer.
 - [ ] Any separate author consents required by CLA section 5 are provided or will
       be provided before merge.
 - [ ] I have disclosed third-party sources, licenses, and required notices.

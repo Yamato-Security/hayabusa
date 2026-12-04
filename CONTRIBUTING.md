@@ -44,6 +44,21 @@ this repository. Each contributor signs for their own rights. If You do not own
 the relevant rights, an authorized representative of the rights holder must
 sign, or provide written authorization that covers this agreement.
 
+**Sign with GitHub:** [Open the Hayabusa CLA signing form](https://cla-assistant.io/Yamato-Security/hayabusa).
+Use this same link if you contributed in the past and have no open PR.
+
+1. Sign in with your own GitHub account. Confirm that the page names
+   **Yamato-Security/hayabusa** and displays [the adopted CLA v1.1](https://github.com/Yamato-Security/hayabusa/blob/061e22f5a1c5a3a72da1dce0b6917a87d02dffd2/CLA.md).
+2. Read the agreement and signing statement. Enter your legal name, the rights
+   holder, your authority and the GitHub accounts covered. Submit the form to
+   sign electronically. Your legal name does not need to appear in a public PR.
+3. A maintainer verifies first-time coverage and records it for future PRs.
+   A contributor already in the [verified registry](.github/cla/signatures.json)
+   for this version can reuse that record. If the form is unavailable, use a
+   signing comment or arrange [private acceptance](#private-acceptance).
+
+### Alternative: sign in a PR comment
+
 1. Open a pull request and read [CLA.md](CLA.md).
 2. Open [`CLA.md` on `main`](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md),
    whichever branch Your pull request targets. Sign only an agreement already
