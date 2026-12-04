@@ -21,7 +21,7 @@ configure that status as required before it blocks merges.
 - Verify the recipients' legal names: Zachary Mathis and Shirofune Security
   Co., Ltd. Each receives its own license; do not substitute a GitHub organization
   name for a legal person or entity.
-- Review the Japanese governing-law and exclusive first-instance Osaka District
+- Review the Japanese governing-law and exclusive first-instance Kobe District
   Court jurisdiction clause, including its application to overseas contributors
   and any mandatory-law limits. Confirm that the signing statement includes it.
 - Merge the agreed document into `main` before requesting signatures. Signers

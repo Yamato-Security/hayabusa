@@ -29,7 +29,7 @@ distributed under a closed-source license without withdrawing the community
 copy. Proprietary additions and later modifications to commercial editions need
 not be published under the CLA. Read the full agreement before signing.
 
-The CLA selects Japanese law and the Osaka District Court as the exclusive court
+The CLA selects Japanese law and the Kobe District Court as the exclusive court
 of first instance for disputes under the agreement, subject to mandatory
 applicable law.
 
@@ -89,7 +89,7 @@ their proprietary additions or later modifications need not be published.
 This acceptance covers the rights holder's past and future contributions to
 Yamato-Security/hayabusa to the extent it owns or is authorized to license them.
 The rights holder also agrees to the Japanese governing law and exclusive
-first-instance jurisdiction of the Osaka District Court specified in the
+first-instance jurisdiction of the Kobe District Court specified in the
 agreement, subject to its mandatory-law qualification.
 
 Legal name of the rights holder: [individual's full name or legal entity name]
