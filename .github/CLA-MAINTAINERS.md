@@ -9,8 +9,8 @@ configure that status as required before it blocks merges.
 
 ## Before adoption
 
-- Version 1.1 keeps the commercial licensing rights and adds the community-source
-  availability commitment in section 7. Review and honor both parts: accepted
+- Review the commercial licensing rights in section 2 and the community-source
+  availability commitment in section 7. Honor both parts: accepted
   community contributions stay publicly available free of charge under the
   community edition's open-source license (the AGPLv3 now; see section 7),
   while the same code may also be sold and used in proprietary editions. Keep a
@@ -28,8 +28,7 @@ configure that status as required before it blocks merges.
   link an immutable `CLA.md` commit on the default branch; a proposed copy in
   a pull request is not an adopted agreement. Later legal changes require a
   new version and fresh assent; preserve earlier acceptance records.
-- This is the repository's first CLA. Do not import signatures from Juntei or
-  another repository: each record must cover this repository and its exact CLA.
+- Each signature record must cover this repository and the exact agreement accepted.
 
 ## Set up the hosted signing form
 
@@ -52,8 +51,10 @@ configure that status as required before it blocks merges.
    `cla/required` as the verified-coverage check. Requiring both statuses would
    force people with privately verified signatures to sign again in the app.
 
-For v1.1, compare the [published form revision](https://gist.github.com/Shirofune-Security/9fd30462bc5067d1ea6719532e613e29/48d2be2f47f0a6281270e049078e0176d3498e76)
-with the [adopted terms](https://github.com/Yamato-Security/hayabusa/blob/061e22f5a1c5a3a72da1dce0b6917a87d02dffd2/CLA.md).
+For v1.2, compare the live form with the adopted `CLA.md` on the default branch.
+Match the signed Gist revision to the immutable repository commit linked in its
+signing statement. Keep v1.1 records tied to the [historical form revision](https://gist.github.com/Shirofune-Security/9fd30462bc5067d1ea6719532e613e29/48d2be2f47f0a6281270e049078e0176d3498e76)
+and the [v1.1 terms](https://github.com/Yamato-Security/hayabusa/blob/061e22f5a1c5a3a72da1dce0b6917a87d02dffd2/CLA.md).
 The Gist adds a signing statement and expands relative links so they work on
 the hosted form. Archive the submitted fields and the signed revision from the
 dashboard in the private evidence archive before registering a signer. This
@@ -119,8 +120,7 @@ in section 7; selling a proprietary edition does not satisfy that commitment by
 itself. The commitment covers the accepted community contribution, not every
 subsequent commercial modification. If transferring a Recipient's rights and
 position under the agreement, require the successor or assignee to honor this
-commitment. This CLA applies only to this repository. Acceptances for Juntei
-or another Yamato Security repository do not automatically cover this repository.
+commitment. This CLA covers contributions to **Yamato-Security/hayabusa** only.
 
 The signed grant is irrevocable within its stated terms, but that does not cure
 an invalid signature or a signer who lacked the necessary rights or authority.

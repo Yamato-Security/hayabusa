@@ -53,14 +53,14 @@ Illustrative record shape only; **do not copy this as an actual acceptance**:
 
 ```json
 {
-  "record_id": "cla-1.1-example",
-  "cla_version": "1.1",
+  "record_id": "cla-1.2-example",
+  "cla_version": "1.2",
   "cla_sha256": "<64 lowercase hexadecimal characters from CLA.md>",
   "github_user_ids": [12345],
   "github_logins": {"12345": "example-contributor"},
   "verified_by_github_user_id": 67890,
-  "verified_at": "2026-11-17T00:00:00Z",
-  "evidence_ref": "private:cla-1.1-example"
+  "verified_at": "2026-12-04T00:00:00Z",
+  "evidence_ref": "private:cla-1.2-example"
 }
 ```
 
