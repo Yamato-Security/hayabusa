@@ -29,7 +29,7 @@ distributed under a closed-source license without withdrawing the community
 copy. Proprietary additions and later modifications to commercial editions need
 not be published under the CLA. Read the full agreement before signing.
 
-The CLA selects Japanese law and the Tokyo District Court as the exclusive court
+The CLA selects Japanese law and the Osaka District Court as the exclusive court
 of first instance for disputes under the agreement, subject to mandatory
 applicable law.
 
@@ -39,7 +39,7 @@ public releases or remove third-party license obligations.
 
 ## How to sign
 
-Sign once for version 1.2; it covers Your own past and future contributions to
+Sign once for version 1.3; it covers Your own past and future contributions to
 this repository. Each contributor signs for their own rights. If You do not own
 the relevant rights, an authorized representative of the rights holder must
 sign, or provide written authorization that covers this agreement.
@@ -48,7 +48,7 @@ sign, or provide written authorization that covers this agreement.
 Use this same link if you contributed in the past and have no open PR.
 
 1. Sign in with your own GitHub account. Confirm that the page names
-   **Yamato-Security/hayabusa** and displays [CLA v1.2 on the default branch](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md).
+   **Yamato-Security/hayabusa** and displays [CLA v1.3 on the default branch](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md).
 2. Read the agreement and signing statement. Enter your legal name, the rights
    holder, your authority and the GitHub accounts covered. Submit the form to
    sign electronically. SAP processes the form and makes the signed record
@@ -74,7 +74,7 @@ Use this same link if you contributed in the past and have no open PR.
    information should not be public.
 
 ```text
-I have read the Hayabusa Contributor License Agreement, version 1.2,
+I have read the Hayabusa Contributor License Agreement, version 1.3,
 at [full commit permalink to CLA.md]. I accept that agreement on behalf of the
 rights holder identified below, either for myself or as its authorized
 representative. I have authority to make this acceptance and intend this
@@ -89,7 +89,7 @@ their proprietary additions or later modifications need not be published.
 This acceptance covers the rights holder's past and future contributions to
 Yamato-Security/hayabusa to the extent it owns or is authorized to license them.
 The rights holder also agrees to the Japanese governing law and exclusive
-first-instance jurisdiction of the Tokyo District Court specified in the
+first-instance jurisdiction of the Osaka District Court specified in the
 agreement, subject to its mandatory-law qualification.
 
 Legal name of the rights holder: [individual's full name or legal entity name]
@@ -107,8 +107,8 @@ Contributors covered: [entity only: GitHub accounts of covered contributors]
    different version. Existing PRs do not need reopening; comment `/cla recheck`
    after registration if needed.
 
-If you signed Hayabusa CLA v1.1, that record remains associated with v1.1.
-Sign v1.2 to meet the current-version check. This agreement covers
+A signature for an earlier version remains associated with that version.
+Sign v1.3 to meet the current-version check. This agreement covers
 **Yamato-Security/hayabusa** only.
 
 **A PR-template checkbox, a `Signed-off-by` line, a maintainer's comment on Your

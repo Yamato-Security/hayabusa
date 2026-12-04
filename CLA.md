@@ -1,6 +1,6 @@
 # Hayabusa Contributor License Agreement
 
-**Version 1.2 — December 4, 2026**
+**Version 1.3 — December 4, 2026**
 
 Hayabusa welcomes contributions. Before a contribution can be merged, we require
 acceptance of this Contributor License Agreement (CLA) covering the rights being
@@ -35,7 +35,7 @@ This summary explains the intent; the legal terms govern the agreement.
   license.
 - This CLA does not remove existing public-license rights or override
   third-party licenses.
-- Japanese law governs this agreement, and disputes are assigned to the Tokyo
+- Japanese law governs this agreement, and disputes are assigned to the Osaka
   District Court as the exclusive court of first instance, subject to mandatory
   applicable law.
 - Posting a pull request or checking a box alone does not sign this agreement.
@@ -224,7 +224,7 @@ this Hayabusa agreement.
 
 This agreement is governed by the laws of Japan, excluding its conflict-of-laws
 rules. For any dispute arising out of or relating to this agreement, You and
-each Recipient agree to the exclusive jurisdiction of the Tokyo District Court
+each Recipient agree to the exclusive jurisdiction of the Osaka District Court
 in Japan as the court of first instance, to the extent permitted by mandatory
 applicable law. This section applies to this agreement; it does not amend the
 governing-law or jurisdiction terms of the repository's public license or any
@@ -235,11 +235,3 @@ third-party license.
 If a provision of this agreement is invalid or unenforceable, it is ineffective
 only to that extent. The remaining provisions continue in effect to the extent
 permitted by applicable law.
-
-## Reference
-
-The [Velociraptor Contributor License Agreement](https://github.com/Velocidex/velociraptor/blob/d394e33e0d7156745154ee2aba639fe2ebc07655/CLA.md)
-informed the approach to contributor ownership, commercial licensing, patents,
-and signing. This agreement is drafted for Hayabusa, names different recipients,
-and expressly addresses proprietary licensing. It is not Velociraptor's
-agreement, and no endorsement by Velocidex is implied.
