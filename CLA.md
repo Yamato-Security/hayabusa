@@ -1,12 +1,8 @@
-# Hayabusa Contributor License Agreement
+# Yamato Security Contributor License Agreement
 
-**Version 1.3 — December 4, 2026**
+**Version 2.0 — December 4, 2026**
 
-Hayabusa welcomes contributions. Before a contribution can be merged, we require
-acceptance of this Contributor License Agreement (CLA) covering the rights being
-licensed, along with any additional authorizations or consents required by
-section 5. Read the legal terms below and follow the signing instructions in
-[CONTRIBUTING.md](CONTRIBUTING.md).
+This agreement covers intentional contributions to projects in the Yamato-Security GitHub organization. Read the terms below and the [signing instructions](CLA-SIGNING.md).
 
 ## Summary
 
@@ -16,25 +12,13 @@ This summary explains the intent; the legal terms govern the agreement.
 - You give **Zachary Mathis** and **Shirofune Security Co., Ltd.** permission to use,
   modify, distribute, sublicense, and relicense your contribution. Each receives
   these rights independently.
-- Your accepted contributions will remain available in the free, open-source
-  Hayabusa community edition, as described in section 7.
-- The same contributions may also be sold and used in paid, proprietary,
-  closed-source products and services. Their proprietary additions and
-  modifications need not be published under this CLA, and no royalties are owed
-  to You. The community copy remains free and open source.
+- Accepted contributions remain freely available in source form under an open-source license. This promise includes contributions you submit directly to a private repository. Section 7 explains how their source can be made available separately.
+- The Recipients may also sell and sublicense those contributions in paid, proprietary products and services. They can keep independently developed additions private.
 - You agree not to assert moral rights, such as the right to be named as an
   author, against these uses, to the extent the law allows.
 - You must have permission from anyone who owns rights in the contribution,
   including your employer when applicable.
-- The public repository's license, the GNU AGPLv3, stays in effect for everyone
-  who receives Hayabusa under it. The rights You grant under this CLA are separate
-  from it, so the AGPLv3's copyleft and network source-disclosure conditions do not
-  limit the Recipients' commercial or hosted editions.
-- The Recipients may later move the community edition to another open-source
-  license, as described in section 7. Releases already published keep their
-  license.
-- This CLA does not remove existing public-license rights or override
-  third-party licenses.
+- Each project's existing public releases retain their licenses. Third-party materials retain their own licenses. A grant from one contributor covers only rights they own or can license.
 - Japanese law governs this agreement, and disputes are assigned to the Kobe
   District Court as the exclusive court of first instance, subject to mandatory
   applicable law.
@@ -54,16 +38,9 @@ and **Shirofune Security Co., Ltd.** Each Recipient is a separate licensee and m
 exercise the granted rights independently, including through its contractors,
 successors, assignees, and sublicensees.
 
-"Contribution" means the code, documentation, tests, artwork, or other material
-that You intentionally submit to the
-[Yamato-Security/hayabusa repository](https://github.com/Yamato-Security/hayabusa),
-including its pull requests and issues, for incorporation into or improvement of
-Hayabusa, to the extent You own or are authorized to license that material. For a
-legal entity, this includes material submitted on its behalf by the people it
-identifies when accepting this agreement or by later written notice. Material
-clearly designated "Not a Contribution" is excluded. The agreement covers Your
-previously submitted Contributions as well as those You submit in the future.
-It does not cover unrelated work merely because You own it.
+A "Project" is a project hosted in a current or future repository owned by the [Yamato-Security GitHub organization](https://github.com/Yamato-Security), including private repositories. For a repository transferred into the organization, submissions are covered from the time of transfer. Transfers out do not undo grants already made.
+
+"Contribution" means code, documentation, tests, artwork, or other material You intentionally submit for incorporation into or improvement of a Project while it is hosted by the organization, including through its issues and pull requests. This includes Your own past and future submissions, to the extent You own or are authorized to license the rights. For a legal entity, this includes submissions made on its behalf by people it identifies at acceptance or by later written notice. Material clearly marked "Not a Contribution" is excluded. Merely importing a fork, dependency, or repository history does not make the authors of those materials contributors under this agreement.
 
 ### 2. Copyright and commercial licensing
 
@@ -78,7 +55,7 @@ and 28 of Japan's Copyright Act to the extent applicable. You consent to the
 transfer and sublicensing of this license as described above.
 
 Each Recipient may incorporate the Contributions and derivative works into
-Hayabusa or other products and services; distribute, sell, rent, host, or otherwise
+a Project or other products and services; distribute, sell, rent, host, or otherwise
 commercialize them; and license or relicense them under terms of its choice.
 Those terms may be open-source, source-available, commercial, proprietary, or
 closed-source, including licenses for paid editions and hosted services.
@@ -86,21 +63,12 @@ closed-source, including licenses for paid editions and hosted services.
 This is a separate grant directly from You. For rights that You grant under this
 agreement, the Recipients need not comply with the source-disclosure,
 reciprocity, or licensing requirements that would otherwise apply solely because
-Your Contribution was also offered under the repository's public license. For
-Hayabusa, whose public license is the GNU Affero General Public License version 3
-(AGPLv3), this includes its copyleft conditions and its requirement to offer the
-corresponding source to users who interact with a modified version over a
-network. Except for the community-availability commitment in section 7, this CLA imposes
-no requirement to disclose the source of commercial products or services,
-publish their proprietary additions or modifications, offer those commercial
-products or services free of charge, or pay royalties or other compensation to
-You. Keeping the accepted community contribution open does not require making
-every commercial edition or its subsequent modifications open source.
+Your Contribution was also offered under the repository's public license. Except for section 7, this CLA imposes no requirement to disclose the source of commercial products or services, publish proprietary additions, offer such products free of charge, or pay You royalties.
 
 ### 3. Patent permission
 
 For patent claims that You can license and that would necessarily be infringed
-by Your Contribution, either by itself or as incorporated into Hayabusa when
+by Your Contribution, either by itself or as incorporated into the relevant Project when
 submitted, You give each Recipient a worldwide, perpetual, royalty-free patent
 license. It permits making, having made, using, selling, offering for sale,
 importing, distributing, and otherwise supplying the Contribution and products
@@ -109,7 +77,7 @@ permission with those products and services, including to its customers.
 
 This patent permission is irrevocable except that it terminates for a licensee
 that brings patent litigation against You alleging that Your Contribution, or
-Hayabusa incorporating it, infringes a patent. That termination does not revoke
+the Project incorporating it, infringes a patent. That termination does not revoke
 another licensee's permission or the copyright grant in section 2.
 
 ### 4. Ownership and other rights
@@ -162,38 +130,13 @@ particular purpose, or non-infringement.
 
 ### 7. Community edition, commercial reuse, and earlier contributions
 
-Each Recipient commits to keeping Your accepted Contributions publicly
-available, free of charge in source form, as part of the open-source Hayabusa
-community edition under the community edition's public license, with separately
-identified third-party material remaining under its applicable licenses. When
-this agreement is adopted, that license is the
-[GNU Affero General Public License version 3](LICENSE.txt). The Recipients may
-change the community edition to another license approved by the Open Source
-Initiative. Your accepted Contributions then remain available under that
-license, and releases already published keep the license they were published
-under. If a Contribution is removed from an active release, its accepted source
-will remain available through the community edition's public release history or
-source archive. The community copy's public-license permissions remain in effect
-under that license's terms, and the Recipients will not make access to that copy
-conditional on purchasing a commercial product. This commitment applies to
-material that can lawfully be published; it does not require publication in
-violation of applicable law or a court order.
+Each Recipient commits to keeping the accepted version of Your Contributions publicly available in source form, free of charge, under an open-source license approved by the Open Source Initiative. This applies equally to accepted Contributions submitted directly to private Projects, including earlier Contributions covered by Your acceptance.
 
-The same Contributions may also be sold, sublicensed, or incorporated into
-paid, proprietary, closed-source products or services under section 2. Those
-commercial editions, their proprietary additions, and their subsequent
-modifications need not be published under this agreement. It is the accepted
-community contribution that remains freely available; this is not a promise
-that every edition, feature, or future modification will be free or open source.
-Each Recipient must require a successor or assignee that takes over its rights
-and position under this agreement to honor the community-availability
-commitment. This does not require commercial customers or sublicensees to
-publish their proprietary source.
+For a community Project with an OSI-approved public license, the Recipients will make the accepted source available under that license in the Project or its public history or source archive. For other public Projects, the accepted source will also be available separately under an identified OSI-approved license. For a private Project, the Recipients will publish the accepted source separately under an identified OSI-approved license if the repository itself stays private. This commitment concerns the accepted Contribution. It does not require opening the rest of a private repository, independently authored proprietary features, or later proprietary changes. A later change to a community edition's license must use an OSI-approved license. Earlier public releases retain their published terms. Access to the accepted source will not be conditional on buying a product.
 
-This agreement does not replace the [repository license](LICENSE.txt), withdraw any
-rights already granted under it, or change the licenses of existing releases.
-Commercial reuse does not turn the already published community contribution
-into closed-source-only software.
+The same Contributions may also be sold, sublicensed, and incorporated into closed-source products under section 2. Each Recipient must require a successor or assignee that takes over its rights and position under this agreement to honor the public-source commitment. Commercial customers have no obligation under this CLA to publish their own proprietary code.
+
+Third-party material retains its own license. This commitment applies to material that can lawfully be published. Maintainers must resolve confidentiality, third-party, and publication restrictions before accepting new Contributions, including those submitted privately. Signing this agreement does not authorize disclosure of another person's confidential information.
 
 Your acceptance covers Your own earlier Contributions under section 1. Adding
 this document to the repository does not bind a person who has not agreed to it.
@@ -204,7 +147,7 @@ license terms.
 ### 8. Acceptance and changes
 
 You accept by signing the statement described in
-[CONTRIBUTING.md](CONTRIBUTING.md), identifying this version and an immutable
+[the signing instructions](CLA-SIGNING.md), identifying this version and an immutable
 copy of its text, or by signing a separate written acceptance identifying the
 same agreement. An electronic acceptance posted from the signer's own
 authenticated GitHub account is intended as an electronic signature, made by You
@@ -216,9 +159,7 @@ participation. A later edit or removal of a signature record does not revoke a
 grant already made. A later version of this agreement does not amend the version
 You accepted without Your further agreement.
 
-This agreement covers contributions to **Yamato-Security/hayabusa** only.
-A signature given for another repository cannot be used as acceptance of
-this Hayabusa agreement.
+One acceptance by a rights holder covers that holder's Contributions across all Projects within section 1. A signature given for an earlier, repository-specific agreement remains evidence of that agreement only. A separate acceptance of this agreement is required to extend coverage across Projects.
 
 ### 9. Governing law and jurisdiction
 
