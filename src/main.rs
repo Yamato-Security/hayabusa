@@ -706,6 +706,7 @@ impl App {
                             ),
                         )
                     {
+                        self.failed.set(true);
                         return;
                     }
                 }
@@ -723,6 +724,7 @@ impl App {
                         ),
                     )
                 {
+                    self.failed.set(true);
                     return;
                 }
                 if stored_static.json_input_flag
@@ -779,6 +781,7 @@ impl App {
                                 ),
                             )
                         {
+                            self.failed.set(true);
                             return;
                         }
                         target_output_path.push(output_file);
@@ -834,6 +837,7 @@ impl App {
                         ),
                     )
                 {
+                    self.failed.set(true);
                     return;
                 }
                 self.analysis_start(
@@ -887,6 +891,7 @@ impl App {
                 }
                 if error_flag {
                     println!();
+                    self.failed.set(true);
                     return;
                 }
 
@@ -3870,8 +3875,8 @@ mod tests {
         let mut stored_static = StoredStatic::create_static_data(config);
         let mut config_reader = ConfigReader::new();
         app.exec(&mut config_reader.app, &mut stored_static);
-        // TODO add check
-        // assert_eq!(MESSAGES.len(), 0);
+        assert_eq!(fs::metadata(&out_overwrite_csv_exit_csv).unwrap().len(), 0);
+        assert!(app.failed.get());
 
         // Delete the test file.
         remove_file(&out_overwrite_csv_exit_csv).ok();
@@ -3954,8 +3959,11 @@ mod tests {
         let mut stored_static = StoredStatic::create_static_data(config);
         let mut config_reader = ConfigReader::new();
         app.exec(&mut config_reader.app, &mut stored_static);
-        // TODO add check
-        // assert_eq!(MESSAGES.len(), 0);
+        assert_eq!(
+            fs::metadata(&out_overwrite_json_exit_json).unwrap().len(),
+            0
+        );
+        assert!(app.failed.get());
 
         // Delete the test file.
         remove_file(&out_overwrite_json_exit_json).ok();
@@ -4034,6 +4042,7 @@ mod tests {
         app.exec(&mut config_reader.app, &mut stored_static);
         let meta = fs::metadata(&out_overwrite_metric_exit_csv).unwrap();
         assert_eq!(meta.len(), 0);
+        assert!(app.failed.get());
 
         // Delete the test file.
         remove_file(&out_overwrite_metric_exit_csv).ok();
@@ -4070,6 +4079,7 @@ mod tests {
         app.exec(&mut config_reader.app, &mut stored_static);
         let meta = fs::metadata(&out_overwrite_metric_clobber_csv).unwrap();
         assert_ne!(meta.len(), 0);
+        assert!(!app.failed.get());
         // Delete the test file.
         remove_file(&out_overwrite_metric_clobber_csv).ok();
     }
@@ -4105,6 +4115,7 @@ mod tests {
         app.exec(&mut config_reader.app, &mut stored_static);
         let meta = fs::metadata(&out_overwrite_logon_exit_successful_csv).unwrap();
         assert_eq!(meta.len(), 0);
+        assert!(app.failed.get());
 
         // Delete the test file.
         remove_file(&out_overwrite_logon_exit_successful_csv).ok();
@@ -4145,6 +4156,7 @@ mod tests {
         app.exec(&mut config_reader.app, &mut stored_static);
         let meta = fs::metadata(&out_overwrite_logon_clobber_successful_csv).unwrap();
         assert_ne!(meta.len(), 0);
+        assert!(!app.failed.get());
         // Delete the test files (LogonSummary writes both -successful and -failed).
         remove_file(&out_overwrite_logon_clobber_successful_csv).ok();
         remove_file(&out_overwrite_logon_clobber_failed_csv).ok();
@@ -4178,6 +4190,7 @@ mod tests {
         app.exec(&mut config_reader.app, &mut stored_static);
         let meta = fs::metadata(&out_overwrite_computer_exit_csv).unwrap();
         assert_eq!(meta.len(), 0);
+        assert!(app.failed.get());
         // Delete the test file.
         remove_file(&out_overwrite_computer_exit).ok();
         remove_file(&out_overwrite_computer_exit_csv).ok();
@@ -4210,6 +4223,7 @@ mod tests {
         app.exec(&mut config_reader.app, &mut stored_static);
         let meta = fs::metadata(&out_overwrite_computer_clobber_csv).unwrap();
         assert_ne!(meta.len(), 0);
+        assert!(!app.failed.get());
         // Delete the test file.
         remove_file(&out_overwrite_computer_clobber_csv).ok();
     }
