@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Bug Fixes:**
+
+- Hayabusa now exits with code `1` when a scan refuses to overwrite an existing output file. Previously it printed an error but returned `0`, so scripts could mistake an old file for fresh results. Use `-C, --clobber` to allow overwriting. (#1987) (@AEP20)
+
 **Enhancements:**
 
 - Sped up scans with long Sigma `field|contains` lists, including the process-creation rules that look for emoji in command lines. (#1976) (@YamatoSecurity)
