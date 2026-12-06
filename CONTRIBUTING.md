@@ -17,7 +17,11 @@ We use [Yamato Security CLA v2.0](https://github.com/Yamato-Security/yamato-secu
 
 ## How to sign
 
-[Sign with GitHub](https://cla-assistant.io/Yamato-Security/yamato-security.github.io) or follow the [private signing instructions](https://github.com/Yamato-Security/yamato-security.github.io/blob/main/CLA-SIGNING.md). Once a maintainer verifies the rights holder and registers the covered accounts in the [organization registry](https://github.com/Yamato-Security/yamato-security.github.io/blob/main/cla-signatures.json), the signature works across participating repositories for this agreement. Earlier project-specific signatures apply to their original terms. After registration, comment `/cla recheck` on an existing PR.
+Sign through [CLA Assistant](https://cla-assistant.io/Yamato-Security/hayabusa) with the GitHub account you commit with. When you open a pull request, the CLA Assistant bot comments with the same link and sets the `license/cla` status. You can also sign before opening one. The form asks for your legal name, the rights holder, your authority to sign and the GitHub accounts the signature covers. [CLA-SIGNING.md](CLA-SIGNING.md) explains each field.
+
+One signature per rights holder covers all Yamato-Security repositories for this version of the agreement. Every commit author in a pull request needs a signature, and CLA Assistant matches commits to accounts by email address. Commit with an address that is linked to your GitHub account. If the status is still pending after you sign, use the recheck link in the bot's comment.
+
+Signatures of Hayabusa's earlier, repository-specific agreement apply to their original terms only.
 
 ## Third-party and earlier material
 
@@ -36,9 +40,10 @@ a proprietary edition.
 ## Before merging
 
 Maintainers must follow the [CLA review and recordkeeping checklist](.github/CLA-MAINTAINERS.md).
-The **`cla/required` check** verifies recorded acceptance for the current CLA and
-listed PR authors. A repository administrator must make it a required status
-check for it to block merging. Maintainers still manually verify first-time
-acceptances, rights-holder authority, author consents, and third-party
-restrictions. See [bot setup and the verified signer list](.github/cla/README.md).
-Do not merge contributed material until those reviews are complete.
+CLA Assistant's **`license/cla` status** passes when every commit author has
+signed. It blocks merging only if a repository administrator makes it a
+required status check. It does not show that an employer or other rights holder
+authorized a contribution, or that third-party material may be relicensed, so
+maintainers still review rights-holder authority, author consents and
+third-party restrictions. Do not merge contributed material until those
+reviews are complete.
