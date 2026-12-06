@@ -11,6 +11,10 @@
 - `all of selection*` and `1 of selection*` conditions now check the matching selections in the order they are written in the rule. Hayabusa stops checking once the result is decided, but the order used to change from run to run, so the same scan could use much more CPU on some runs, for example with the Net WebClient Casing Anomalies rule. Rule authors can now put a cheap check first. Detection results are unchanged. (#1977) (@YamatoSecurity)
 - Sped up preparing each event for rule matching. Hayabusa looked up every field name used by the loaded rules in each event, and searched the whole event for every name it did not find directly under `EventData` or `UserData`. It now goes through the event's own fields once. This step takes about a third less CPU time, and detection results are unchanged. (#1982) (@YamatoSecurity)
 
+**Other:**
+
+- Contributors now sign the [Contributor License Agreement](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md) once through [CLA Assistant](https://cla-assistant.io/Yamato-Security/hayabusa). One signature covers all Yamato Security projects, and each pull request shows the result as the `license/cla` check. The `cla/required` check and its maintainer-verified signer list have been removed. (@YamatoSecurity)
+
 ## 4.5.1 [2026/12/02] - Thanksgiving Release
 
 **Bug Fixes:**

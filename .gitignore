@@ -18,7 +18,6 @@ hayabusa*
 !LICENSE.txt
 # The CLA check's policy and signer registry, and its tests
 !/.github/cla/*.json
-!/tests/cla/test_cla_check.py
 __pycache__/
 .~*
 config/critical_systems.txt
