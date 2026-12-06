@@ -8,6 +8,10 @@
 - `all of selection*` と `1 of selection*` の条件で、該当するセレクションをルールに書かれた順に評価するようにした。Hayabusaは結果が決まった時点で評価を打ち切るが、これまでは評価順が実行ごとに変わっていたため、同じスキャンでも実行によってCPU使用量が大きく増えることがあった（例：Net WebClient Casing Anomaliesルール）。ルール作成者は負荷の軽いチェックを先に書けるようになった。検出結果は変わらない。 (#1977) (@YamatoSecurity)
 - ルール照合の前に各イベントを準備する処理を高速化した。これまでは読み込んだルールが使うすべてのフィールド名を各イベントで調べ、`EventData` や `UserData` の直下に見つからない名前ごとにイベント全体を探索していた。現在はイベント自身のフィールドを一度だけたどる。この処理のCPU時間が約3分の1減り、検出結果は変わらない。 (#1982) (@YamatoSecurity)
 
+**その他:**
+
+- [コントリビューターライセンス契約（CLA）](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md)への署名は、[CLA Assistant](https://cla-assistant.io/Yamato-Security/hayabusa)で一度行うようになった。署名はYamato Securityのすべてのプロジェクトに適用され、結果は各プルリクエストの `license/cla` チェックに表示される。`cla/required` チェックと、メンテナーが確認した署名者リストは廃止した。(@YamatoSecurity)
+
 ## 4.5.1 [2026/12/02] - Thanksgiving Release
 
 **バグ修正:**
