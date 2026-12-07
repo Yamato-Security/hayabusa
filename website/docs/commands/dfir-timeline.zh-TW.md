@@ -51,10 +51,13 @@
 自 Hayabusa v2.16.0 起，我們在載入 `.evtx` 檔案與 `.yml` 規則時啟用以 Channel 為基礎的過濾器。
 其目的是只載入必要的內容，使掃描盡可能有效率。
 雖然單一事件記錄中可能存在多個 provider，但單一 evtx 檔案中存在多個 channel 的情況並不常見。
-（我們唯一見過的情況，是有人為了 [sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx) 專案而人為地將兩個不同的 evtx 檔案合併在一起。）
+合併檔案的範例可參閱 [sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx)。
 我們可以善用這一點，先檢查每個指定要掃描的 `.evtx` 檔案中第一筆記錄的 `Channel` 欄位。
 我們也會檢查各個 `.yml` 規則在規則的 `Channel` 欄位中所指定的 channel。
-有了這兩份清單，我們便只載入使用了 `.evtx` 檔案中實際存在之 channel 的規則。
+
+!!! warning "含有多個通道的 EVTX 檔案"
+
+    Hayabusa 假設每個 EVTX 檔案只有一個通道，並以第一筆記錄判斷該通道。如果匯出時合併了多個通道，預設掃描可能會漏掉直到檔案後段才出現的通道中的事件。掃描這類 EVTX 檔案時，請使用 `-A, --enable-all-rules`。
 
 舉例來說，若使用者想掃描 `Security.evtx`，則只會使用指定 `Channel: Security` 的規則。
 載入其他偵測規則並無意義，例如只在 `Application` 記錄中尋找事件的規則等等。
@@ -74,7 +77,7 @@
 Channel 過濾在載入 `.evtx` 檔案時也會使用。
 舉例來說，若您指定一條尋找 channel 為 `Security` 之事件的規則，那麼載入並非來自 `Security` 記錄的 `.evtx` 檔案便毫無意義。
 在我們的基準測試中，這在一般掃描下帶來約 10% 的速度優勢，而以單一規則掃描時，效能提升可達 60% 以上。
-若您確定單一 `.evtx` 檔案中使用了多個 channel，例如有人使用工具將多個 `.evtx` 檔案合併在一起，則可在 `dfir-timeline` 指令中以 `-a, --scan-all-evtx-files` 選項停用此過濾。
+若要納入原本會被通道篩選排除的檔案，請使用 `-a, --scan-all-evtx-files`。
 
 > 注意：Channel 過濾僅適用於 `.evtx` 檔案；若您嘗試以 `-J, --json-input` 從 JSON 檔案載入事件記錄並同時指定 `-A` 或 `-a`，將會收到錯誤。
 

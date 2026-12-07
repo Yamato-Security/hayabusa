@@ -50,11 +50,13 @@ When running Hayabusa traditionally without the wizard, these rules will be incl
 
 As of Hayabusa v2.16.0, we enable a Channel-based filter when loading `.evtx` files and `.yml` rules.
 The purpose is to make scanning as efficient as possible by only loading what is necessary.
-While it possible for there to be multiple providers in a single event log, it is not common to have multiple channels inside a single evtx file.
-(The only time we have seen this is when someone has artifically merged two different evtx files together for the [sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx) project.)
-We can use this to our advantage by first checking the `Channel` field in the first record of every `.evtx` file specified to be scanned.
-We also check which `.yml` rules use what channels specified in the `Channel` field of the rule.
-With these two lists, we only load rules that use channels that are actually present inside the `.evtx` files.
+A typical Windows event log contains one channel, even when several providers write to it.
+For an example of a merged file, see [sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx).
+Hayabusa compares the `Channel` field in the first record of each `.evtx` file with the channels specified in the selected detection rules.
+
+!!! warning "Mixed-channel EVTX files"
+
+    Hayabusa assumes each EVTX file contains one channel and uses the first record to identify it. If an export combines several channels, the default scan can miss detections for channels that appear later in the file. Use `-A, --enable-all-rules` when scanning mixed-channel EVTX files.
 
 So for example, if a user wants to scan `Security.evtx`, only rules that specify `Channel: Security` will be used.
 There is no point in loading other detection rules, for example rules that only look for events in the `Application` log, etc...
@@ -74,7 +76,7 @@ In our benchmarks, the rules filtering usually gives a 20% to 10x speed improvem
 Channel filtering is also used when loading `.evtx` files.
 For example, if you specify a rule that looks for events with a channel of `Security`, then there is no point in loading `.evtx` files that are not from the `Security` log.
 In our benchmarks, this gives a speed benefit of around 10% with normal scans and up to 60%+ performance increase when scanning with a single rule.
-If you are sure that multiple channels are being used inside a single `.evtx` file, for example someone used a tool to merge multiple `.evtx` files together, then you disable this filtering with the `-a, --scan-all-evtx-files` option in `dfir-timeline` command.
+Use `-a, --scan-all-evtx-files` to include files that channel filtering would otherwise skip.
 
 > Note: Channel filtering only works with `.evtx` files and you will receive an error if you try to load event logs from a JSON file with `-J, --json-input` and also specify `-A` or `-a`.
 

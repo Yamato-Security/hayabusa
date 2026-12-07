@@ -51,10 +51,13 @@ Wenn Sie Hayabusa herkömmlich ohne den Assistenten ausführen, werden diese Reg
 Seit Hayabusa v2.16.0 aktivieren wir einen Channel-basierten Filter beim Laden von `.evtx`-Dateien und `.yml`-Regeln.
 Der Zweck besteht darin, das Scannen so effizient wie möglich zu gestalten, indem nur das geladen wird, was notwendig ist.
 Es ist zwar möglich, dass es mehrere Provider in einem einzigen Ereignisprotokoll gibt, aber es ist nicht üblich, mehrere Channels innerhalb einer einzigen evtx-Datei zu haben.
-(Das einzige Mal, dass wir dies gesehen haben, war, als jemand zwei verschiedene evtx-Dateien für das [sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx)-Projekt künstlich zusammengeführt hat.)
+Ein Beispiel für eine zusammengeführte Datei finden Sie in [sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx).
 Wir können uns dies zunutze machen, indem wir zuerst das `Channel`-Feld im ersten Datensatz jeder zum Scannen angegebenen `.evtx`-Datei überprüfen.
 Wir prüfen außerdem, welche `.yml`-Regeln welche im `Channel`-Feld der Regel angegebenen Channels verwenden.
-Mit diesen beiden Listen laden wir nur Regeln, die Channels verwenden, die tatsächlich in den `.evtx`-Dateien vorhanden sind.
+
+!!! warning "EVTX-Dateien mit mehreren Kanälen"
+
+    Hayabusa geht von einem Kanal pro EVTX-Datei aus und bestimmt ihn anhand des ersten Ereignisses. Enthält ein Export mehrere Kanäle, kann der Standardscan Ereignisse aus Kanälen übersehen, die erst später in der Datei auftreten. Verwenden Sie für solche EVTX-Dateien `-A, --enable-all-rules`.
 
 Wenn ein Benutzer beispielsweise `Security.evtx` scannen möchte, werden nur Regeln verwendet, die `Channel: Security` angeben.
 Es hat keinen Sinn, andere Erkennungsregeln zu laden, zum Beispiel Regeln, die nur nach Ereignissen im `Application`-Protokoll suchen usw.
@@ -74,7 +77,7 @@ In unseren Benchmarks bringt die Regelfilterung je nach gescannten Dateien in de
 Die Channel-Filterung wird auch beim Laden von `.evtx`-Dateien verwendet.
 Wenn Sie beispielsweise eine Regel angeben, die nach Ereignissen mit einem Channel von `Security` sucht, dann hat es keinen Sinn, `.evtx`-Dateien zu laden, die nicht aus dem `Security`-Protokoll stammen.
 In unseren Benchmarks bringt dies bei normalen Scans einen Geschwindigkeitsvorteil von etwa 10 % und bei Scans mit einer einzigen Regel eine Leistungssteigerung von bis zu über 60 %.
-Wenn Sie sicher sind, dass innerhalb einer einzigen `.evtx`-Datei mehrere Channels verwendet werden, zum Beispiel weil jemand ein Tool verwendet hat, um mehrere `.evtx`-Dateien zusammenzuführen, dann deaktivieren Sie diese Filterung mit der Option `-a, --scan-all-evtx-files` im Befehl `dfir-timeline`.
+Mit `-a, --scan-all-evtx-files` werden auch Dateien eingelesen, die der Kanalfilter sonst überspringen würde.
 
 > Hinweis: Die Channel-Filterung funktioniert nur mit `.evtx`-Dateien und Sie erhalten einen Fehler, wenn Sie versuchen, Ereignisprotokolle aus einer JSON-Datei mit `-J, --json-input` zu laden und gleichzeitig `-A` oder `-a` angeben.
 

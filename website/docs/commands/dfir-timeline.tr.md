@@ -51,10 +51,13 @@ Hayabusa'yı sihirbaz olmadan geleneksel şekilde çalıştırırken, bu kuralla
 Hayabusa v2.16.0 itibarıyla, `.evtx` dosyalarını ve `.yml` kurallarını yüklerken Kanal tabanlı bir filtre etkinleştiriyoruz.
 Amaç, yalnızca gerekli olanı yükleyerek taramayı mümkün olduğunca verimli hale getirmektir.
 Tek bir olay günlüğünde birden fazla sağlayıcı bulunması mümkün olsa da, tek bir evtx dosyasının içinde birden fazla kanal bulunması yaygın değildir.
-(Bunu gördüğümüz tek durum, birisinin [sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx) projesi için iki farklı evtx dosyasını yapay olarak birleştirmesidir.)
+Birleştirilmiş bir dosya örneği için [sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx) projesine bakın.
 Bunu kendi avantajımıza kullanarak, taranacağı belirtilen her `.evtx` dosyasının ilk kaydındaki `Channel` alanını önce kontrol edebiliriz.
 Ayrıca hangi `.yml` kurallarının, kuralın `Channel` alanında belirtilen hangi kanalları kullandığını da kontrol ederiz.
-Bu iki listeyle, yalnızca `.evtx` dosyalarının içinde gerçekten bulunan kanalları kullanan kuralları yükleriz.
+
+!!! warning "Birden fazla kanal içeren EVTX dosyaları"
+
+    Hayabusa her EVTX dosyasının tek bir kanal içerdiğini varsayar ve kanalı ilk kayıttan belirler. Birden fazla kanal tek dosyada dışa aktarılırsa varsayılan tarama, dosyanın ilerleyen bölümlerinde ilk kez görülen kanallardaki olayları tespit edemeyebilir. Bu tür EVTX dosyalarını tararken `-A, --enable-all-rules` seçeneğini kullanın.
 
 Örneğin, bir kullanıcı `Security.evtx` dosyasını taramak isterse, yalnızca `Channel: Security` belirten kurallar kullanılacaktır.
 Diğer tespit kurallarını, örneğin yalnızca `Application` günlüğündeki olayları arayan kuralları vb. yüklemenin bir anlamı yoktur.
@@ -74,7 +77,7 @@ Karşılaştırmalarımızda, kural filtreleme genellikle hangi dosyaların tara
 Kanal filtreleme, `.evtx` dosyalarını yüklerken de kullanılır.
 Örneğin, `Security` kanalına sahip olayları arayan bir kural belirtirseniz, o zaman `Security` günlüğünden olmayan `.evtx` dosyalarını yüklemenin bir anlamı yoktur.
 Karşılaştırmalarımızda, bu normal taramalarda yaklaşık 10%'lik bir hız avantajı ve tek bir kuralla tararken 60%+ performans artışına kadar sağlar.
-Tek bir `.evtx` dosyasının içinde birden fazla kanalın kullanıldığından eminseniz, örneğin birisi birden fazla `.evtx` dosyasını birleştirmek için bir araç kullandıysa, bu filtrelemeyi `dfir-timeline` komutundaki `-a, --scan-all-evtx-files` seçeneğiyle devre dışı bırakabilirsiniz.
+Kanal filtresinin atlayacağı dosyaları da taramaya dahil etmek için `-a, --scan-all-evtx-files` seçeneğini kullanın.
 
 > Not: Kanal filtreleme yalnızca `.evtx` dosyalarıyla çalışır ve `-J, --json-input` ile bir JSON dosyasından olay günlüklerini yüklemeye çalışırsanız ve ayrıca `-A` veya `-a` belirtirseniz bir hata alacaksınız.
 

@@ -51,10 +51,13 @@ Saat menjalankan Hayabusa secara tradisional tanpa wizard, aturan-aturan ini aka
 Sejak Hayabusa v2.16.0, kami mengaktifkan filter berbasis Channel saat memuat file `.evtx` dan aturan `.yml`.
 Tujuannya adalah membuat pemindaian seefisien mungkin dengan hanya memuat apa yang diperlukan.
 Meskipun mungkin ada beberapa provider dalam satu log event, jarang ada beberapa channel di dalam satu file evtx.
-(Satu-satunya kali kami melihat hal ini adalah ketika seseorang secara artifisial menggabungkan dua file evtx yang berbeda untuk proyek [sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx).)
+Lihat [sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx) untuk contoh file gabungan.
 Kami dapat memanfaatkan ini dengan terlebih dahulu memeriksa field `Channel` pada record pertama dari setiap file `.evtx` yang ditentukan untuk dipindai.
 Kami juga memeriksa aturan `.yml` mana yang menggunakan channel apa yang ditentukan dalam field `Channel` dari aturan.
-Dengan kedua daftar ini, kami hanya memuat aturan yang menggunakan channel yang benar-benar ada di dalam file `.evtx`.
+
+!!! warning "File EVTX dengan beberapa kanal"
+
+    Hayabusa mengasumsikan bahwa setiap file EVTX hanya berisi satu kanal dan mengidentifikasinya dari rekaman pertama. Jika beberapa kanal digabung dalam satu file ekspor, pemindaian standar dapat melewatkan deteksi dari kanal yang baru muncul di bagian selanjutnya. Gunakan `-A, --enable-all-rules` saat memindai file EVTX seperti ini.
 
 Jadi misalnya, jika pengguna ingin memindai `Security.evtx`, hanya aturan yang menentukan `Channel: Security` yang akan digunakan.
 Tidak ada gunanya memuat aturan deteksi lain, misalnya aturan yang hanya mencari event di log `Application`, dll...
@@ -74,7 +77,7 @@ Dalam benchmark kami, pemfilteran aturan biasanya memberikan peningkatan kecepat
 Pemfilteran channel juga digunakan saat memuat file `.evtx`.
 Misalnya, jika Anda menentukan aturan yang mencari event dengan channel `Security`, maka tidak ada gunanya memuat file `.evtx` yang bukan dari log `Security`.
 Dalam benchmark kami, ini memberikan manfaat kecepatan sekitar 10% dengan pemindaian normal dan peningkatan kinerja hingga 60%+ saat memindai dengan satu aturan.
-Jika Anda yakin bahwa beberapa channel digunakan di dalam satu file `.evtx`, misalnya seseorang menggunakan alat untuk menggabungkan beberapa file `.evtx`, maka Anda menonaktifkan pemfilteran ini dengan opsi `-a, --scan-all-evtx-files` pada perintah `dfir-timeline`.
+Gunakan `-a, --scan-all-evtx-files` untuk menyertakan file yang biasanya dilewati oleh filter kanal.
 
 > Catatan: Pemfilteran channel hanya berfungsi dengan file `.evtx` dan Anda akan menerima error jika mencoba memuat log event dari file JSON dengan `-J, --json-input` dan juga menentukan `-A` atau `-a`.
 
