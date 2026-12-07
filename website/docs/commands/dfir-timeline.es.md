@@ -51,10 +51,13 @@ Cuando se ejecuta Hayabusa de forma tradicional sin el asistente, estas reglas s
 A partir de Hayabusa v2.16.0, habilitamos un filtro basado en canales al cargar archivos `.evtx` y reglas `.yml`.
 El propósito es hacer que el escaneo sea lo más eficiente posible cargando únicamente lo necesario.
 Si bien es posible que haya múltiples proveedores en un solo registro de eventos, no es común tener múltiples canales dentro de un solo archivo evtx.
-(La única vez que hemos visto esto es cuando alguien fusionó artificialmente dos archivos evtx diferentes para el proyecto [sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx).)
+En [sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx) encontrará un ejemplo de un archivo combinado.
 Podemos usar esto a nuestro favor comprobando primero el campo `Channel` en el primer registro de cada archivo `.evtx` especificado para escanear.
 También comprobamos qué reglas `.yml` usan qué canales especificados en el campo `Channel` de la regla.
-Con estas dos listas, solo cargamos las reglas que usan canales que realmente están presentes dentro de los archivos `.evtx`.
+
+!!! warning "Archivos EVTX con varios canales"
+
+    Hayabusa supone que cada archivo EVTX contiene un solo canal y lo identifica a partir del primer registro. Si una exportación combina varios canales, el análisis predeterminado puede pasar por alto detecciones de canales que aparecen más adelante en el archivo. Utilice `-A, --enable-all-rules` al analizar estos archivos EVTX.
 
 Así, por ejemplo, si un usuario desea escanear `Security.evtx`, solo se usarán las reglas que especifiquen `Channel: Security`.
 No tiene sentido cargar otras reglas de detección, por ejemplo reglas que solo buscan eventos en el registro `Application`, etc...
@@ -74,7 +77,7 @@ En nuestras pruebas comparativas, el filtrado de reglas normalmente da una mejor
 El filtrado de canales también se usa al cargar archivos `.evtx`.
 Por ejemplo, si especifica una regla que busca eventos con un canal de `Security`, entonces no tiene sentido cargar archivos `.evtx` que no son del registro `Security`.
 En nuestras pruebas comparativas, esto da un beneficio de velocidad de alrededor del 10% con escaneos normales y hasta un aumento de rendimiento del 60%+ al escanear con una sola regla.
-Si está seguro de que se están usando múltiples canales dentro de un solo archivo `.evtx`, por ejemplo si alguien usó una herramienta para fusionar múltiples archivos `.evtx`, entonces puede desactivar este filtrado con la opción `-a, --scan-all-evtx-files` en el comando `dfir-timeline`.
+Utilice `-a, --scan-all-evtx-files` para incluir los archivos que el filtro de canales omitiría.
 
 > Nota: El filtrado de canales solo funciona con archivos `.evtx` y recibirá un error si intenta cargar registros de eventos desde un archivo JSON con `-J, --json-input` y también especifica `-A` o `-a`.
 
