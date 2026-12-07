@@ -1,4 +1,6 @@
 title: EID10check
+id: fd81977e-986d-4fd9-a0d2-f7e381d78752
+status: test
 description: hogehoge
 enabled: true
 author: Yea
@@ -12,5 +14,5 @@ falsepositives:
   - unknown
 level: medium
 output: "detect test"
-creation_date: 2023/6/1
-updated_date: 2023/6/1
+date: 2023-06-01
+modified: 2023-06-01

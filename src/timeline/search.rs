@@ -450,7 +450,6 @@ impl ResultWriter {
                 .write_record(OUTPUT_HEADERS)
                 .ok();
         } else if search_option.output.is_none() {
-            // TODO hach1yon add logic, **result.isEmpty()**
             write_color_buffer(
                 self.display_writer.as_mut().unwrap(),
                 None,
