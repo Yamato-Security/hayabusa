@@ -42,7 +42,7 @@ use crate::detections::message::{AlertMessage, DetectInfo};
 /// This should be applied only to dynamic data values (e.g. computer names from
 /// logs), not to the Markdown template strings that may contain intentional HTML
 /// like `<br>` or intentional Markdown like table pipes.
-pub(crate) fn html_escape_value(value: &str) -> String {
+pub fn html_escape_value(value: &str) -> String {
     let mut escaped = String::with_capacity(value.len());
     for ch in value.chars() {
         match ch {

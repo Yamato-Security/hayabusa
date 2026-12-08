@@ -255,7 +255,10 @@ fn add_general_overview_header(
 ) {
     let mut output_data = Nested::<String>::new();
     output_data.extend(vec![
-        format!("- Command line: {}", env::args().join(" ")),
+        format!(
+            "- Command line: {}",
+            results::html_escape_value(&env::args().join(" "))
+        ),
         format!(
             "- Start time: {}",
             analysis_start_time.format("%Y/%m/%d %H:%M")
@@ -2317,7 +2320,10 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 .unwrap_or_default()
                 .join(" / ");
             if !exclude_tags_data.is_empty() {
-                html_report_data.push(format!("- Excluded tags: {exclude_tags_data}"));
+                html_report_data.push(format!(
+                    "- Excluded tags: {}",
+                    results::html_escape_value(&exclude_tags_data)
+                ));
             }
             output_data.extend(html_report_data.iter());
             html_reporter.add_md_data(htmlreport::GENERAL_OVERVIEW_SECTION, output_data);

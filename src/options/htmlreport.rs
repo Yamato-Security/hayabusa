@@ -19,7 +19,7 @@ use hashbrown::HashMap;
 use horrorshow::helper::doctype;
 use horrorshow::prelude::*;
 use nested::Nested;
-use pulldown_cmark::{Options, Parser, html};
+use pulldown_cmark::{CowStr, Event, Options, Parser, Tag, html};
 use rust_embed::Embed;
 use std::fs::{File, create_dir};
 use std::io::{BufWriter, Write};
@@ -90,11 +90,64 @@ impl HtmlReporter {
             }
         }
         let md_str = md_data.iter().collect::<Vec<&str>>().join("\n");
-        let parser = Parser::new_ext(&md_str, options);
+        // Report values are escaped where they are added, but pulldown-cmark does not check URL
+        // schemes, so links and images keep only relative, http(s), file and mailto targets.
+        let parser = Parser::new_ext(&md_str, options).map(|event| match event {
+            Event::Start(Tag::Link {
+                link_type,
+                dest_url,
+                title,
+                id,
+            }) => Event::Start(Tag::Link {
+                link_type,
+                dest_url: safe_link_destination(dest_url),
+                title,
+                id,
+            }),
+            Event::Start(Tag::Image {
+                link_type,
+                dest_url,
+                title,
+                id,
+            }) => Event::Start(Tag::Image {
+                link_type,
+                dest_url: safe_link_destination(dest_url),
+                title,
+                id,
+            }),
+            other => other,
+        });
 
         let mut ret = String::new();
         html::push_html(&mut ret, parser);
         ret
+    }
+}
+
+/// Returns the link target unchanged when it is relative or uses an allowed scheme, and `#`
+/// otherwise. Browsers ignore tabs and newlines in URLs and leading spaces and control characters,
+/// so those are removed before the scheme is read.
+fn safe_link_destination(dest_url: CowStr<'_>) -> CowStr<'_> {
+    let normalized: String = dest_url
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+        .skip_while(|c| *c <= ' ')
+        .collect();
+    let scheme = match normalized.find(':') {
+        Some(end)
+            if !normalized[..end].contains(['/', '?', '#'])
+                && normalized[..end]
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_ascii_alphabetic()) =>
+        {
+            Some(normalized[..end].to_ascii_lowercase())
+        }
+        _ => None,
+    };
+    match scheme.as_deref() {
+        None | Some("http" | "https" | "file" | "mailto") => dest_url,
+        Some(_) => CowStr::Borrowed("#"),
     }
 }
 
@@ -225,7 +278,7 @@ mod tests {
 
     use nested::Nested;
 
-    use super::{GENERAL_OVERVIEW_SECTION, img_to_base64};
+    use super::{GENERAL_OVERVIEW_SECTION, img_to_base64, safe_link_destination};
     use crate::{
         detections::configs::{Action, Config, DfirTimelineOption, OutputOption, StoredStatic},
         options::htmlreport::{self, HtmlReporter},
@@ -460,5 +513,42 @@ mod tests {
     #[test]
     fn test_not_exist_to_base64() {
         assert!(img_to_base64("not_exist.png").is_empty());
+    }
+
+    #[test]
+    fn create_html_drops_unsafe_link_schemes() {
+        let mut reporter = HtmlReporter::new();
+        let mut data = Nested::<String>::new();
+        for line in [
+            "- [a](javascript:alert(1))",
+            "- [b](JaVaScRiPt:alert(1))",
+            "- [c](<java\tscript:alert(1)>)",
+            "- [d](data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==)",
+            "- [e](vbscript:msgbox(1))",
+            "- ![f](javascript:alert(1))",
+            "- [g](javascript&#58;alert(1))",
+        ] {
+            data.push(line);
+        }
+        reporter.add_md_data(GENERAL_OVERVIEW_SECTION, data);
+        let html = reporter.create_html().to_ascii_lowercase();
+        for scheme in ["javascript", "java\tscript", "data:", "vbscript"] {
+            assert!(!html.contains(scheme), "{scheme} in {html}");
+        }
+        assert_eq!(html.matches("href=\"#\"").count(), 6, "{html}");
+        assert_eq!(html.matches("src=\"#\"").count(), 1, "{html}");
+    }
+
+    #[test]
+    fn safe_link_destination_keeps_report_links() {
+        for url in [
+            "rules/hayabusa/rule.yml",
+            "file:///C:/hayabusa/rules/rule.yml",
+            "https://github.com/Yamato-Security/hayabusa",
+            "#all_critical_alerts",
+            "mailto:test@example.com",
+        ] {
+            assert_eq!(safe_link_destination(url.into()).as_ref(), url);
+        }
     }
 }

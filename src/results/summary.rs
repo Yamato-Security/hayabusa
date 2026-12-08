@@ -983,6 +983,34 @@ fn truncate_chars(s: &str, max: usize) -> &str {
     }
 }
 
+/// Builds the Markdown link destination for a rule file in the HTML report.
+///
+/// Rule paths come from the directory and file names of rule packs, so they are untrusted.
+/// Every byte other than unreserved URL characters and `/` is percent-encoded, so a path cannot
+/// end the link early, add Markdown or HTML, or start with a URL scheme of its own such as
+/// `javascript:`. Absolute paths become `file:` URLs so the links open the local rule file.
+fn rule_link_destination(rule_path: &str) -> String {
+    let path = rule_path.replace('\\', "/");
+    let bytes = path.as_bytes();
+    let (mut destination, rest) =
+        if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+            // A Windows drive path such as C:/hayabusa/rules/rule.yml.
+            (format!("file:///{}:", &path[..1]), &path[2..])
+        } else if path.starts_with('/') {
+            ("file://".to_string(), path.as_str())
+        } else {
+            (String::new(), path.as_str())
+        };
+    for byte in rest.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'/') {
+            destination.push(byte as char);
+        } else {
+            destination.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    destination
+}
+
 /// Output the rules with the most detections for each level in table format (top 5 per level;
 /// the HTML report gets the full list). Rule titles longer than `limit_num` characters are
 /// truncated with "...".
@@ -1055,7 +1083,7 @@ fn _print_detection_summary_tables(
                     html_output_stock.push(format!(
                         "- [{}]({}) ({}) - {}",
                         html_escape_value(detection.0),
-                        rule_path.replace('\\', "/"),
+                        rule_link_destination(rule_path),
                         detection.1.to_formatted_string(&Locale::en),
                         html_escape_value(
                             rule_detect_author_map
@@ -1208,7 +1236,9 @@ mod tests {
     use chrono::{DateTime, FixedOffset, Utc};
     use hashbrown::HashSet;
 
-    use super::{calc_statistic_info, timeline_timezone_label, truncate_chars};
+    use super::{
+        calc_statistic_info, rule_link_destination, timeline_timezone_label, truncate_chars,
+    };
     use crate::detections::configs::{
         Action, Config, DfirTimelineOption, OutputOption, StoredStatic, TimeFormatOptions,
     };
@@ -1320,5 +1350,67 @@ mod tests {
         assert_eq!(truncate_chars(author, 27), author);
         assert_eq!(truncate_chars(author, 10), author);
         assert_eq!(truncate_chars("", 5), "");
+    }
+
+    #[test]
+    fn rule_link_destination_keeps_ordinary_paths_usable() {
+        assert_eq!(
+            rule_link_destination("rules/hayabusa/builtin/Security/rule_1.yml"),
+            "rules/hayabusa/builtin/Security/rule_1.yml"
+        );
+        assert_eq!(
+            rule_link_destination("rules\\sigma\\builtin\\rule.yml"),
+            "rules/sigma/builtin/rule.yml"
+        );
+        assert_eq!(
+            rule_link_destination("C:\\Tools\\hayabusa\\rules\\my rule.yml"),
+            "file:///C:/Tools/hayabusa/rules/my%20rule.yml"
+        );
+        assert_eq!(
+            rule_link_destination("/opt/hayabusa/rules/rule.yml"),
+            "file:///opt/hayabusa/rules/rule.yml"
+        );
+        assert_eq!(
+            rule_link_destination("rules/日本語.yml"),
+            "rules/%E6%97%A5%E6%9C%AC%E8%AA%9E.yml"
+        );
+    }
+
+    #[test]
+    fn rule_path_cannot_inject_a_link_into_the_html_report() {
+        // GHSA-fxwc-6phv-673v: a rule directory name that closes the Markdown link and opens a
+        // second one with a javascript: URL.
+        let paths = [
+            "rules/poc/) [XSS](javascript:alert(document.domain)/xss_poc.yml",
+            "javascript:alert(1)/rule.yml",
+            "rules/<img src=x onerror=alert(1)>/rule.yml",
+            "rules/\"><script>alert(1)</script>/rule.yml",
+        ];
+        for path in paths {
+            let mut reporter = crate::options::htmlreport::HtmlReporter::new();
+            let mut data = nested::Nested::<String>::new();
+            data.push(format!(
+                "- [{}]({}) ({}) - {}",
+                crate::results::html_escape_value("Legitimate Looking Security Rule"),
+                rule_link_destination(path),
+                1,
+                crate::results::html_escape_value("TotallyLegitResearcher"),
+            ));
+            reporter.add_md_data(crate::options::htmlreport::GENERAL_OVERVIEW_SECTION, data);
+            let html = reporter.create_html();
+            let item = html
+                .lines()
+                .find(|line| line.contains("Legitimate Looking Security Rule"))
+                .unwrap();
+            assert_eq!(item.matches("<a ").count(), 1, "{path}: {item}");
+            assert!(
+                !item.to_ascii_lowercase().contains("javascript:"),
+                "{path}: {item}"
+            );
+            assert!(
+                !item.contains("<img") && !item.contains("<script"),
+                "{path}: {item}"
+            );
+        }
     }
 }

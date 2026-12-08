@@ -13,6 +13,8 @@
 
 **Bug Fixes:**
 
+- Fixed a stored cross-site scripting (XSS) vulnerability in the HTML report (`-H, --html-report`). The path of each rule file was put into its link in the report without escaping, so a rule pack with a crafted folder name could add a `javascript:` link that ran a script when clicked. Rule links are now percent-encoded, absolute paths become `file:` links, and links in the report can only point to relative paths or `http`, `https`, `file` and `mailto` URLs. The command line, saved file paths, excluded tags and output profile name shown in the report are now escaped too. ([GHSA-fxwc-6phv-673v](https://github.com/Yamato-Security/hayabusa/security/advisories/GHSA-fxwc-6phv-673v)) (@YamatoSecurity)
+  - Many thanks to @johto89 for finding and reporting this!
 - Hayabusa now exits with code `1` when a scan refuses to overwrite an existing output file. Previously it printed an error but returned `0`, so scripts could mistake an old file for fresh results. Use `-C, --clobber` to allow overwriting. (#1987) (@AEP20)
 
 **Other:**
