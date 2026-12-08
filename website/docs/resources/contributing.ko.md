@@ -25,9 +25,7 @@ Sigma 규칙에서 문제(오탐, 버그 등)를 발견하시면 상위 SigmaHQ 
 
 ## 라이선스
 
-Hayabusa는 [AGPLv3](https://www.gnu.org/licenses/agpl-3.0.en.html)로 배포되며 모든 규칙은 [Detection Rule License (DRL) 1.1](https://github.com/SigmaHQ/sigma/blob/master/LICENSE.Detection.Rules.md)로 배포됩니다.
-Hayabusa를 내부적으로, SaaS 솔루션, 컨설팅 업무 등에 자유롭게 사용하실 수 있습니다.
-다만 Hayabusa를 일종의 SaaS 솔루션에 사용하고 개선하는 경우, 그 개선 사항을 오픈소스로 공개하여 프로젝트에 기여해 주시기를 부탁드립니다.
+Hayabusa는 [Reciprocal Public License 1.5 (RPL-1.5)](../overview/licenses.md)로 배포되며 모든 규칙은 [Detection Rule License (DRL) 1.1](https://github.com/Yamato-Security/hayabusa-rules/blob/main/LICENSE.md)로 배포됩니다.
 
 Hayabusa는 MaxMind가 생성한 GeoLite2 데이터를 사용하며, 이는 [https://www.maxmind.com](https://www.maxmind.com)에서 이용할 수 있습니다.
 

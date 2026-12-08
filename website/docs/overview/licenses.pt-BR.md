@@ -4,24 +4,18 @@ O Hayabusa e suas regras de detecção são distribuídos sob duas licenças dif
 
 ## Hayabusa (a ferramenta)
 
-O Hayabusa é distribuído sob a **[GNU Affero General Public License v3.0 (AGPLv3)](https://www.gnu.org/licenses/agpl-3.0.en.html)**.
+O Hayabusa é distribuído sob a **[Reciprocal Public License 1.5 (RPL-1.5)](https://opensource.org/license/RPL-1.5)**.
 O texto legal completo está no arquivo [`LICENSE.txt`](https://github.com/Yamato-Security/hayabusa/blob/main/LICENSE.txt) do repositório.
 
 ## Regras de detecção
 
 As regras do [Sigma](https://github.com/SigmaHQ/sigma) e as regras de detecção do Hayabusa
 (hospedadas no repositório [hayabusa-rules](https://github.com/Yamato-Security/hayabusa-rules))
-são distribuídas sob a **[Detection Rule License (DRL) 1.1](https://github.com/SigmaHQ/sigma/blob/master/LICENSE.Detection.Rules.md)**.
+são distribuídas sob a **[Detection Rule License (DRL) 1.1](https://github.com/Yamato-Security/hayabusa-rules/blob/main/LICENSE.md)**.
 
-## O que a AGPL significa para você
+## Uso de uma versão modificada
 
-Em resumo, **você é livre para usar o Hayabusa como quiser — inclusive para fins comerciais**:
-internamente na sua organização, em soluções SaaS, em trabalhos de consultoria, em atividades
-de resposta a incidentes e assim por diante.
-
-A AGPL acrescenta uma condição importante: **se você modificar ou melhorar o código do Hayabusa e o fornecer
-a terceiros como um serviço** (por exemplo, como parte de uma oferta SaaS), **pedimos que você disponibilize
-essas melhorias em código aberto** e as torne disponíveis sob a mesma licença.
+A RPL permite o uso comercial. Se você implantar uma versão modificada, inclusive nas operações internas da sua organização, a seção 6 exige a publicação do código-fonte das suas extensões. A seção 1.2 exclui a pesquisa interna e o uso pessoal da definição de implantação.
 
 Quando você fizer melhorias, ficaríamos muito gratos se você **retribuísse ao projeto**
 [enviando um pull request](https://github.com/Yamato-Security/hayabusa/pulls) para o

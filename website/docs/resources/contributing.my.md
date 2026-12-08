@@ -25,9 +25,7 @@ Sigma rule များနှင့်ပတ်သက်၍ မည်သည့�
 
 ## License
 
-Hayabusa ကို [AGPLv3](https://www.gnu.org/licenses/agpl-3.0.en.html) အောက်တွင် ထုတ်ဝေထားပြီး rule အားလုံးကို [Detection Rule License (DRL) 1.1](https://github.com/SigmaHQ/sigma/blob/master/LICENSE.Detection.Rules.md) အောက်တွင် ထုတ်ဝေထားပါသည်။
-သင်သည် Hayabusa ကို အတွင်းပိုင်းအသုံးပြုမှု၊ SaaS ဖြေရှင်းချက်များ၊ consulting လုပ်ငန်းများ စသည်တို့အတွက် လွတ်လပ်စွာ အသုံးပြုနိုင်ပါသည်။
-သို့သော်၊ သင်သည် Hayabusa ကို SaaS ဖြေရှင်းချက်အမျိုးအစားတစ်ခုတွင် အသုံးပြုပြီး ၎င်းကို တိုးတက်အောင်ပြုလုပ်ပါက၊ ထိုတိုးတက်မှုများကို open-source ပြုလုပ်ပြီး project သို့ ပြန်လည်ပေးအပ်ရန် ကျွန်ုပ်တို့ တောင်းဆိုပါသည်။
+Hayabusa ကို [Reciprocal Public License 1.5 (RPL-1.5)](../overview/licenses.md) အောက်တွင် ထုတ်ဝေထားပြီး rule အားလုံးကို [Detection Rule License (DRL) 1.1](https://github.com/Yamato-Security/hayabusa-rules/blob/main/LICENSE.md) အောက်တွင် ထုတ်ဝေထားပါသည်။
 
 Hayabusa သည် [https://www.maxmind.com](https://www.maxmind.com) မှ ရရှိနိုင်သော MaxMind မှ ဖန်တီးထားသည့် GeoLite2 ဒေတာကို အသုံးပြုပါသည်။
 

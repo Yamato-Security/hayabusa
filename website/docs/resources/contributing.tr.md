@@ -25,9 +25,7 @@ Sigma kurallarında herhangi bir sorun (yanlış pozitifler, hatalar vb.) bulurs
 
 ## Lisans
 
-Hayabusa [AGPLv3](https://www.gnu.org/licenses/agpl-3.0.en.html) altında yayınlanmıştır ve tüm kurallar [Detection Rule License (DRL) 1.1](https://github.com/SigmaHQ/sigma/blob/master/LICENSE.Detection.Rules.md) altında yayınlanmıştır.
-Hayabusa'yı dahili olarak, SaaS çözümlerinde, danışmanlık işlerinde vb. özgürce kullanabilirsiniz.
-Ancak, Hayabusa'yı bir tür SaaS çözümünde kullanır ve üzerinde iyileştirmeler yaparsanız, bu iyileştirmeleri açık kaynak yapmanızı ve projeye geri katkıda bulunmanızı rica ederiz.
+Hayabusa [Reciprocal Public License 1.5 (RPL-1.5)](../overview/licenses.md) altında yayınlanmıştır ve tüm kurallar [Detection Rule License (DRL) 1.1](https://github.com/Yamato-Security/hayabusa-rules/blob/main/LICENSE.md) altında yayınlanmıştır.
 
 Hayabusa, [https://www.maxmind.com](https://www.maxmind.com) adresinden erişilebilen, MaxMind tarafından oluşturulan GeoLite2 verilerini kullanır.
 

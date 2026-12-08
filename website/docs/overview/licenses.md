@@ -4,24 +4,18 @@ Hayabusa and its detection rules are released under two different licenses.
 
 ## Hayabusa (the tool)
 
-Hayabusa is released under the **[GNU Affero General Public License v3.0 (AGPLv3)](https://www.gnu.org/licenses/agpl-3.0.en.html)**.
+Hayabusa is released under the **[Reciprocal Public License 1.5 (RPL-1.5)](https://opensource.org/license/RPL-1.5)**.
 The full legal text is in the [`LICENSE.txt`](https://github.com/Yamato-Security/hayabusa/blob/main/LICENSE.txt) file of the repository.
 
 ## Detection rules
 
 The [Sigma](https://github.com/SigmaHQ/sigma) rules and the Hayabusa detection rules
 (hosted in the [hayabusa-rules](https://github.com/Yamato-Security/hayabusa-rules) repository)
-are released under the **[Detection Rule License (DRL) 1.1](https://github.com/SigmaHQ/sigma/blob/master/LICENSE.Detection.Rules.md)**.
+are released under the **[Detection Rule License (DRL) 1.1](https://github.com/Yamato-Security/hayabusa-rules/blob/main/LICENSE.md)**.
 
-## What the AGPL means for you
+## Using a modified version
 
-In short, **you are free to use Hayabusa however you like — including for commercial purposes**:
-internally within your organization, in SaaS solutions, for consulting work, incident response
-engagements, and so on.
-
-The AGPL adds one important condition: **if you modify or improve Hayabusa's code and provide it
-to others as a service** (for example, as part of a SaaS offering), **we ask you to open-source
-those improvements** and make them available under the same license.
+The RPL permits commercial use. If you deploy a modified version, including for internal business operations, section 6 requires you to publish the source code of your extensions. Section 1.2 excludes internal research and personal use from its definition of deployment.
 
 When you do make improvements, we'd greatly appreciate it if you would **give back to the project**
 by [submitting a pull request](https://github.com/Yamato-Security/hayabusa/pulls) to the upstream

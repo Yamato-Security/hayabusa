@@ -25,9 +25,7 @@ CLA 允許 Zachary Mathis 與 Shirofune Security Co., Ltd. 使用並重新授權
 
 ## 授權
 
-Hayabusa 以 [AGPLv3](https://www.gnu.org/licenses/agpl-3.0.en.html) 授權釋出，所有規則則以 [Detection Rule License (DRL) 1.1](https://github.com/SigmaHQ/sigma/blob/master/LICENSE.Detection.Rules.md) 授權釋出。
-您可以自由地在內部使用 Hayabusa、用於 SaaS 解決方案、顧問工作等。
-然而，如果您將 Hayabusa 用於某種 SaaS 解決方案並對其進行改進，我們請求您將這些改進開源並回饋給本專案。
+Hayabusa 以 [Reciprocal Public License 1.5 (RPL-1.5)](../overview/licenses.md) 授權釋出，所有規則則以 [Detection Rule License (DRL) 1.1](https://github.com/Yamato-Security/hayabusa-rules/blob/main/LICENSE.md) 授權釋出。
 
 Hayabusa 使用由 MaxMind 建立的 GeoLite2 資料，可從 [https://www.maxmind.com](https://www.maxmind.com) 取得。
 

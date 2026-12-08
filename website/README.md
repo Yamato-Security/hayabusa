@@ -63,3 +63,7 @@ files. When those change, edit the corresponding page under `docs/` (each page m
 a section of the README). Add or reorder pages by editing the `nav:` block in
 `mkdocs.yml` — the top-level entries become the top tabs, and their children become the
 sidebar for that tab.
+
+## License
+
+Hayabusa is licensed under the [Reciprocal Public License 1.5 (RPL-1.5)](../LICENSE.txt). See the [license guide](docs/overview/licenses.md) for detection-rule terms.

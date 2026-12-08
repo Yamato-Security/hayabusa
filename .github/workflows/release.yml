@@ -1,3 +1,16 @@
+# SPDX-License-Identifier: RPL-1.5
+#
+# Unless explicitly acquired and licensed from Licensor under another license, the contents of
+# this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent
+# versions as allowed by the RPL, and You may not copy or use this file in either source code
+# or executable form, except in compliance with the terms and conditions of the RPL.
+#
+# All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT
+# WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH
+# WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+# PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language
+# governing rights and limitations under the RPL.
+
 name: Hayabusa Release Automation
 
 permissions:
@@ -213,9 +226,10 @@ jobs:
           mkdir -p release-binaries
           mkdir -p release-binaries/logs
           Copy-Item -Path ./target/${{ matrix.info.target }}/release/hayabusa.exe -Destination release-binaries/
+          Copy-Item ./LICENSE.txt -Destination release-binaries/
           Copy-Item -Recurse -Path ./config -Destination release-binaries/
           Remove-Item -Path ./hayabusa-rules/.gitignore -Force
-          Remove-Item -Path ./hayabusa-rules/*.md -Force
+          Remove-Item -Path ./hayabusa-rules/*.md -Exclude LICENSE.md -Force
           Remove-Item -Path ./hayabusa-rules/.github -Recurse -Force
           Remove-Item -Path ./hayabusa-rules/scripts -Recurse -Force
           Remove-Item -Path ./hayabusa-rules/doc -Recurse -Force
@@ -233,6 +247,8 @@ jobs:
           mkdir -p release-binaries-encoded-rules
           mkdir -p release-binaries-encoded-rules/logs
           Copy-Item -Path ./target/${{ matrix.info.target }}/release/hayabusa.exe -Destination release-binaries-encoded-rules/
+          Copy-Item ./LICENSE.txt -Destination release-binaries-encoded-rules/
+          Copy-Item ./hayabusa-rules/LICENSE.md -Destination release-binaries-encoded-rules/DETECTION-RULE-LICENSE.md
           Invoke-WebRequest -Uri https://raw.githubusercontent.com/Yamato-Security/hayabusa-encoded-rules/refs/heads/main/encoded_rules.yml -OutFile release-binaries-encoded-rules/encoded_rules.yml
           Invoke-WebRequest -Uri https://raw.githubusercontent.com/Yamato-Security/hayabusa-encoded-rules/refs/heads/main/rules_config_files.txt -OutFile release-binaries-encoded-rules/rules_config_files.txt
           switch ("${{ matrix.info.target }}") {
@@ -246,10 +262,11 @@ jobs:
         run: |
           mkdir -p release-binaries
           cp ./target/${{ matrix.info.target }}/release/hayabusa release-binaries/
+          cp ./LICENSE.txt release-binaries/
           cp -r ./config release-binaries/config
           mkdir -p release-binaries/logs
           rm -f ./hayabusa-rules/.gitignore
-          rm -f ./hayabusa-rules/*.md
+          find ./hayabusa-rules -maxdepth 1 -type f -name '*.md' ! -name LICENSE.md -delete
           rm -rf ./hayabusa-rules/.github
           rm -rf ./hayabusa-rules/scripts
           rm -rf ./hayabusa-rules/doc
