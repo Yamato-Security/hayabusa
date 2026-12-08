@@ -3,7 +3,7 @@
 !!! info
     This page mirrors the project [`CHANGELOG.md`](https://github.com/Yamato-Security/hayabusa/blob/main/CHANGELOG.md). See the [Releases page](https://github.com/Yamato-Security/hayabusa/releases) for downloads.
 
-## Unreleased
+## 4.5.2 [2026/12/08] - December Release
 
 **Enhancements:**
 
@@ -19,6 +19,7 @@
 
 **Other:**
 
+- Updated Rust dependencies, including the VHDX reader to 1.2.0. When scanning a VHDX image, the reader now skips unused NTFS directory index blocks.
 - Contributors now sign the [Contributor License Agreement](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md) once through [CLA Assistant](https://cla-assistant.io/Yamato-Security/hayabusa). One signature covers all Yamato Security projects, and each pull request shows the result as the `license/cla` check. The `cla/required` check and its maintainer-verified signer list have been removed. (@YamatoSecurity)
 
 ## 4.5.1 [2026/12/02] - Thanksgiving Release

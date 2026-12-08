@@ -44,7 +44,11 @@ use hayabusa::level::LEVEL;
 use hayabusa::options::htmlreport::{self, HtmlReporter};
 use hayabusa::options::pivot::create_output;
 use hayabusa::options::profile::set_default_profile;
-use hayabusa::options::{expand_list::expand_list, level_tuning::LevelTuning, update::Update};
+use hayabusa::options::{
+    expand_list::expand_list,
+    level_tuning::LevelTuning,
+    update::{UPDATE_HTTP, Update},
+};
 use hayabusa::results::{self, OutputWriter, ResultOutputState};
 use hayabusa::timeline::computer_metrics::countup_event_by_computer;
 use hayabusa::timeline::sort_csv;
@@ -84,7 +88,6 @@ use termcolor::{BufferWriter, Color, ColorChoice};
 use tokio::runtime::Runtime;
 use tokio::spawn;
 use tokio::task::JoinHandle;
-use ureq::get;
 #[cfg(target_os = "windows")]
 use winapi::{
     ctypes::c_void,
@@ -1177,7 +1180,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             check_setting_path(&CURRENT_EXE_PATH.to_path_buf(), "encoded_rules.yml", true).unwrap();
         if rule_encoded.exists() {
             let url = "https://raw.githubusercontent.com/Yamato-Security/hayabusa-encoded-rules/main/encoded_rules.yml";
-            match get(url).call() {
+            match UPDATE_HTTP.get(url).call() {
                 Ok(mut res) => {
                     let mut dst = File::create(Path::new("./encoded_rules.yml")).unwrap();
                     dst.write_all(res.body_mut().read_to_vec().unwrap().as_slice())
@@ -1200,7 +1203,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
 
             if !ONE_CONFIG_MAP.is_empty() {
                 let url = "https://raw.githubusercontent.com/Yamato-Security/hayabusa-encoded-rules/refs/heads/main/rules_config_files.txt";
-                match get(url).call() {
+                match UPDATE_HTTP.get(url).call() {
                     Ok(mut res) => {
                         let mut dst = File::create(Path::new("./rules_config_files.txt")).unwrap();
                         dst.write_all(res.body_mut().read_to_string().unwrap().as_bytes())

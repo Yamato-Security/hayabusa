@@ -3,7 +3,7 @@
 !!! info "情報"
     このページはプロジェクトの [`CHANGELOG.md`](https://github.com/Yamato-Security/hayabusa/blob/main/CHANGELOG-Japanese.md) を反映したものです。ダウンロードは [リリースページ](https://github.com/Yamato-Security/hayabusa/releases) をご覧ください。
 
-## 未リリース
+## 4.5.2 [2026/12/08] - December Release
 
 **改善:**
 
@@ -19,6 +19,7 @@
 
 **その他:**
 
+- Rustの依存クレートを更新し、VHDXリーダーを1.2.0に更新した。VHDXイメージのスキャン時に、NTFSのディレクトリインデックスで使用されていないブロックをスキップするようになった。
 - [コントリビューターライセンス契約（CLA）](https://github.com/Yamato-Security/hayabusa/blob/main/CLA.md)への署名は、[CLA Assistant](https://cla-assistant.io/Yamato-Security/hayabusa)で一度行うようになった。署名はYamato Securityのすべてのプロジェクトに適用され、結果は各プルリクエストの `license/cla` チェックに表示される。`cla/required` チェックと、メンテナーが確認した署名者リストは廃止した。(@YamatoSecurity)
 
 ## 4.5.1 [2026/12/02] - Thanksgiving Release
