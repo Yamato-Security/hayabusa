@@ -80,6 +80,7 @@ termcolor = "*"
 terminal_size = "*"
 tokio = { version = "1", features = ["full"] }
 ureq = "3.5.2"
+url = "2.5"
 wildmatch = "2.*"
 # YAML files are loaded as UTF-8 strings; the optional encoding decoder is unused.
 yaml-rust2 = { version = "0.13.2", default-features = false }

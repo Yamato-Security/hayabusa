@@ -1083,7 +1083,11 @@ pub fn output_and_data_stack_for_html(
 ) {
     if *html_report_flag {
         let mut output_data = Nested::<String>::new();
-        output_data.extend(vec![format!("- {output_str}")]);
+        // The lines include output paths and other user-supplied text.
+        output_data.extend(vec![format!(
+            "- {}",
+            crate::results::html_escape_value(output_str)
+        )]);
         html_reporter.add_md_data(section_name, output_data);
     }
 }
@@ -1152,7 +1156,10 @@ pub fn output_profile_name(
         if !stdout && profile_opt.html_report.is_some() {
             html_reporter.add_md_data(
                 htmlreport::GENERAL_OVERVIEW_SECTION,
-                Nested::from_iter(vec![format!("- {output_saved_str}")]),
+                Nested::from_iter(vec![format!(
+                    "- {}",
+                    crate::results::html_escape_value(&output_saved_str)
+                )]),
             );
         }
     }

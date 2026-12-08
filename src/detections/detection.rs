@@ -1544,7 +1544,10 @@ impl Detection {
             )
             .ok();
             if stored_static.html_report_flag {
-                html_report_stock.push(format!("- {key}{val}"));
+                html_report_stock.push(format!(
+                    "- {}{val}",
+                    crate::results::html_escape_value(&key)
+                ));
             }
         });
         let key = "Total detection rules: ";

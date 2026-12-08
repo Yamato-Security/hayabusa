@@ -971,6 +971,7 @@ dependencies = [
  "terminal_size",
  "tokio",
  "ureq",
+ "url",
  "uuid",
  "wildmatch",
  "winapi",

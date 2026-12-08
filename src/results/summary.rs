@@ -13,7 +13,6 @@
 
 use std::cmp::{self, min};
 use std::io::Write;
-use std::str::FromStr;
 
 use chrono::{Local, TimeZone};
 use comfy_table::presets::UTF8_FULL;
@@ -983,6 +982,25 @@ fn truncate_chars(s: &str, max: usize) -> &str {
     }
 }
 
+/// Link to the rule as opened by the scan, independently of the HTML report's location.
+/// Angle-delimited Markdown destinations allow parentheses. Encode ampersands too so that
+/// Markdown cannot interpret part of a filename as a character reference.
+fn rule_link_destination(rule_path: &str) -> Option<String> {
+    let path = std::path::Path::new(rule_path);
+    // Browsers collapse ".." lexically. A symlink before it can change which
+    // file the scanner actually read, so resolve that case on the filesystem.
+    let absolute = if path
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
+        path.canonicalize().ok()?
+    } else {
+        std::path::absolute(path).ok()?
+    };
+    let url = url::Url::from_file_path(absolute).ok()?;
+    Some(url.as_str().replace('&', "%26"))
+}
+
 /// Output the rules with the most detections for each level in table format (top 5 per level;
 /// the HTML report gets the full list). Rule titles longer than `limit_num` characters are
 /// truncated with "...".
@@ -1036,34 +1054,21 @@ fn _print_detection_summary_tables(
                     .unwrap();
             let is_encoded_rule = rule_encoded.exists() && rule_encoded.to_path_buf() == rule_path;
             for detection in sorted_detections.iter() {
-                let not_found_str = CompactString::from_str("<Not Found Path>").unwrap();
-                let rule_path = rule_title_path_map
-                    .get(detection.0)
-                    .unwrap_or(&not_found_str);
-                if is_encoded_rule {
-                    html_output_stock.push(format!(
-                        "- {} ({}) - {}",
-                        html_escape_value(detection.0),
-                        detection.1.to_formatted_string(&Locale::en),
-                        html_escape_value(
-                            rule_detect_author_map
-                                .get(rule_path)
-                                .unwrap_or(&not_found_str)
-                        )
-                    ));
-                } else {
-                    html_output_stock.push(format!(
-                        "- [{}]({}) ({}) - {}",
-                        html_escape_value(detection.0),
-                        rule_path.replace('\\', "/"),
-                        detection.1.to_formatted_string(&Locale::en),
-                        html_escape_value(
-                            rule_detect_author_map
-                                .get(rule_path)
-                                .unwrap_or(&not_found_str)
-                        )
-                    ));
+                let rule_path = rule_title_path_map.get(detection.0);
+                let mut title = html_escape_value(detection.0);
+                if !is_encoded_rule
+                    && let Some(url) = rule_path.and_then(|path| rule_link_destination(path))
+                {
+                    title = format!("[{title}](<{url}>)");
                 }
+                let author = rule_path
+                    .and_then(|path| rule_detect_author_map.get(path))
+                    .map_or("<Not Found Path>", CompactString::as_str);
+                html_output_stock.push(format!(
+                    "- {title} ({}) - {}",
+                    detection.1.to_formatted_string(&Locale::en),
+                    html_escape_value(author)
+                ));
             }
             html_output_stock.push("");
         }
@@ -1208,7 +1213,9 @@ mod tests {
     use chrono::{DateTime, FixedOffset, Utc};
     use hashbrown::HashSet;
 
-    use super::{calc_statistic_info, timeline_timezone_label, truncate_chars};
+    use super::{
+        calc_statistic_info, rule_link_destination, timeline_timezone_label, truncate_chars,
+    };
     use crate::detections::configs::{
         Action, Config, DfirTimelineOption, OutputOption, StoredStatic, TimeFormatOptions,
     };
@@ -1320,5 +1327,86 @@ mod tests {
         assert_eq!(truncate_chars(author, 27), author);
         assert_eq!(truncate_chars(author, 10), author);
         assert_eq!(truncate_chars("", 5), "");
+    }
+
+    #[test]
+    fn rule_link_destination_keeps_ordinary_paths_usable() {
+        for path in [
+            "rules/hayabusa/builtin/Security/rule_1.yml",
+            "rules/日本語 &amp; (1)%23.yml",
+        ] {
+            let href = rule_link_destination(path).unwrap();
+            assert_eq!(
+                url::Url::parse(&href).unwrap().to_file_path().unwrap(),
+                std::path::absolute(path).unwrap()
+            );
+        }
+        #[cfg(unix)]
+        assert_eq!(
+            rule_link_destination(r"/opt/rules/a\b.yml").unwrap(),
+            "file:///opt/rules/a%5Cb.yml"
+        );
+        #[cfg(windows)]
+        for (path, expected) in [
+            (
+                r"C:\Tools\rules\my rule.yml",
+                "file:///C:/Tools/rules/my%20rule.yml",
+            ),
+            (
+                r"\\server\share\rules\rule.yml",
+                "file://server/share/rules/rule.yml",
+            ),
+        ] {
+            assert_eq!(rule_link_destination(path).unwrap(), expected);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rule_link_resolves_a_parent_after_a_symlink() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("pack/nested")).unwrap();
+        let rule = root.path().join("pack/rule.yml");
+        std::fs::write(&rule, "test rule").unwrap();
+        std::os::unix::fs::symlink("pack/nested", root.path().join("link")).unwrap();
+        let supplied = root.path().join("link/../rule.yml");
+        let url = rule_link_destination(supplied.to_str().unwrap()).unwrap();
+        let linked = url::Url::parse(&url).unwrap().to_file_path().unwrap();
+        assert!(same_file::is_same_file(rule, linked).unwrap());
+    }
+
+    #[test]
+    fn rule_path_cannot_inject_a_link_into_the_html_report() {
+        // GHSA-fxwc-6phv-673v: a rule directory name that closes the Markdown link and opens a
+        // second one with a javascript: URL.
+        let paths = [
+            "rules/poc/) [XSS](javascript:alert(document.domain)/xss_poc.yml",
+            "javascript:alert(1)/rule.yml",
+            "rules/<img src=x onerror=alert(1)>/rule.yml",
+            "rules/\"><script>alert(1)</script>/rule.yml",
+        ];
+        for path in paths {
+            let mut reporter = crate::options::htmlreport::HtmlReporter::new();
+            let mut data = nested::Nested::<String>::new();
+            data.push(format!(
+                "- [{}](<{}>) ({}) - {}",
+                crate::results::html_escape_value("Legitimate Looking Security Rule"),
+                rule_link_destination(path).unwrap(),
+                1,
+                crate::results::html_escape_value("TotallyLegitResearcher"),
+            ));
+            reporter.add_md_data(crate::options::htmlreport::GENERAL_OVERVIEW_SECTION, data);
+            let html = reporter.create_html();
+            let item = html
+                .lines()
+                .find(|line| line.contains("Legitimate Looking Security Rule"))
+                .unwrap();
+            assert_eq!(item.matches("<a ").count(), 1, "{path}: {item}");
+            assert!(item.contains("<a href=\"file://"), "{path}: {item}");
+            assert!(
+                !item.contains("<img") && !item.contains("<script"),
+                "{path}: {item}"
+            );
+        }
     }
 }
