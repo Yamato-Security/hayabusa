@@ -49,7 +49,12 @@ pub(crate) fn _output_html_computer_by_mitre_attck(
             sorted_output_map
                 .value()
                 .iter()
-                .map(|(tactic, unique, total)| format!("{} ({} &#124; {})", tactic, unique, total))
+                .map(|(tactic, unique, total)| format!(
+                    "{} ({} &#124; {})",
+                    html_escape_value(tactic),
+                    unique,
+                    total
+                ))
                 .join("<br>")
         ));
     }

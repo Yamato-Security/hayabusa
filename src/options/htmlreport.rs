@@ -115,6 +115,15 @@ impl HtmlReporter {
                 title,
                 id,
             }),
+            // Only the literal line break is emitted as HTML by report templates.
+            Event::Html(raw) | Event::InlineHtml(raw) if raw.as_ref() != "<br>" => Event::Text(raw),
+            // Report headings use anchor IDs. No template needs arbitrary HTML attributes.
+            Event::Start(Tag::Heading { level, id, .. }) => Event::Start(Tag::Heading {
+                level,
+                id,
+                classes: Vec::new(),
+                attrs: Vec::new(),
+            }),
             other => other,
         });
 
@@ -513,6 +522,21 @@ mod tests {
     #[test]
     fn test_not_exist_to_base64() {
         assert!(img_to_base64("not_exist.png").is_empty());
+    }
+
+    #[test]
+    fn renderer_keeps_template_breaks_and_anchor_ids() {
+        let mut reporter = HtmlReporter::new();
+        reporter.add_md_data(
+            GENERAL_OVERVIEW_SECTION,
+            Nested::from_iter([
+                "### Summary {#summary data-note=example}".to_string(),
+                "First<br>second <b>literal</b>".to_string(),
+            ]),
+        );
+        let html = reporter.create_html();
+        assert!(html.contains("<h3 id=\"summary\">Summary</h3>"));
+        assert!(html.contains("First<br>second &lt;b&gt;literal&lt;/b&gt;"));
     }
 
     #[test]

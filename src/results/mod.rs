@@ -61,6 +61,13 @@ pub fn html_escape_value(value: &str) -> String {
             '(' => escaped.push_str("\\("),
             ')' => escaped.push_str("\\)"),
             '|' => escaped.push_str("\\|"),
+            // Keep a multiline value inside its own Markdown field.
+            '\n' => escaped.push_str("&#10;"),
+            '\r' => escaped.push_str("&#13;"),
+            '*' | '_' | '`' => {
+                escaped.push('\\');
+                escaped.push(ch);
+            }
             _ => escaped.push(ch),
         }
     }

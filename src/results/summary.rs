@@ -13,7 +13,6 @@
 
 use std::cmp::{self, min};
 use std::io::Write;
-use std::str::FromStr;
 
 use chrono::{Local, TimeZone};
 use comfy_table::presets::UTF8_FULL;
@@ -983,32 +982,23 @@ fn truncate_chars(s: &str, max: usize) -> &str {
     }
 }
 
-/// Builds the Markdown link destination for a rule file in the HTML report.
-///
-/// Rule paths come from the directory and file names of rule packs, so they are untrusted.
-/// Every byte other than unreserved URL characters and `/` is percent-encoded, so a path cannot
-/// end the link early, add Markdown or HTML, or start with a URL scheme of its own such as
-/// `javascript:`. Absolute paths become `file:` URLs so the links open the local rule file.
-fn rule_link_destination(rule_path: &str) -> String {
-    let path = rule_path.replace('\\', "/");
-    let bytes = path.as_bytes();
-    let (mut destination, rest) =
-        if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
-            // A Windows drive path such as C:/hayabusa/rules/rule.yml.
-            (format!("file:///{}:", &path[..1]), &path[2..])
-        } else if path.starts_with('/') {
-            ("file://".to_string(), path.as_str())
-        } else {
-            (String::new(), path.as_str())
-        };
-    for byte in rest.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'/') {
-            destination.push(byte as char);
-        } else {
-            destination.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    destination
+/// Link to the rule as opened by the scan, independently of the HTML report's location.
+/// Angle-delimited Markdown destinations allow parentheses. Encode ampersands too so that
+/// Markdown cannot interpret part of a filename as a character reference.
+fn rule_link_destination(rule_path: &str) -> Option<String> {
+    let path = std::path::Path::new(rule_path);
+    // Browsers collapse ".." lexically. A symlink before it can change which
+    // file the scanner actually read, so resolve that case on the filesystem.
+    let absolute = if path
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
+        path.canonicalize().ok()?
+    } else {
+        std::path::absolute(path).ok()?
+    };
+    let url = url::Url::from_file_path(absolute).ok()?;
+    Some(url.as_str().replace('&', "%26"))
 }
 
 /// Output the rules with the most detections for each level in table format (top 5 per level;
@@ -1064,34 +1054,21 @@ fn _print_detection_summary_tables(
                     .unwrap();
             let is_encoded_rule = rule_encoded.exists() && rule_encoded.to_path_buf() == rule_path;
             for detection in sorted_detections.iter() {
-                let not_found_str = CompactString::from_str("<Not Found Path>").unwrap();
-                let rule_path = rule_title_path_map
-                    .get(detection.0)
-                    .unwrap_or(&not_found_str);
-                if is_encoded_rule {
-                    html_output_stock.push(format!(
-                        "- {} ({}) - {}",
-                        html_escape_value(detection.0),
-                        detection.1.to_formatted_string(&Locale::en),
-                        html_escape_value(
-                            rule_detect_author_map
-                                .get(rule_path)
-                                .unwrap_or(&not_found_str)
-                        )
-                    ));
-                } else {
-                    html_output_stock.push(format!(
-                        "- [{}]({}) ({}) - {}",
-                        html_escape_value(detection.0),
-                        rule_link_destination(rule_path),
-                        detection.1.to_formatted_string(&Locale::en),
-                        html_escape_value(
-                            rule_detect_author_map
-                                .get(rule_path)
-                                .unwrap_or(&not_found_str)
-                        )
-                    ));
+                let rule_path = rule_title_path_map.get(detection.0);
+                let mut title = html_escape_value(detection.0);
+                if !is_encoded_rule
+                    && let Some(url) = rule_path.and_then(|path| rule_link_destination(path))
+                {
+                    title = format!("[{title}](<{url}>)");
                 }
+                let author = rule_path
+                    .and_then(|path| rule_detect_author_map.get(path))
+                    .map_or("<Not Found Path>", CompactString::as_str);
+                html_output_stock.push(format!(
+                    "- {title} ({}) - {}",
+                    detection.1.to_formatted_string(&Locale::en),
+                    html_escape_value(author)
+                ));
             }
             html_output_stock.push("");
         }
@@ -1354,26 +1331,48 @@ mod tests {
 
     #[test]
     fn rule_link_destination_keeps_ordinary_paths_usable() {
+        for path in [
+            "rules/hayabusa/builtin/Security/rule_1.yml",
+            "rules/日本語 &amp; (1)%23.yml",
+        ] {
+            let href = rule_link_destination(path).unwrap();
+            assert_eq!(
+                url::Url::parse(&href).unwrap().to_file_path().unwrap(),
+                std::path::absolute(path).unwrap()
+            );
+        }
+        #[cfg(unix)]
         assert_eq!(
-            rule_link_destination("rules/hayabusa/builtin/Security/rule_1.yml"),
-            "rules/hayabusa/builtin/Security/rule_1.yml"
+            rule_link_destination(r"/opt/rules/a\b.yml").unwrap(),
+            "file:///opt/rules/a%5Cb.yml"
         );
-        assert_eq!(
-            rule_link_destination("rules\\sigma\\builtin\\rule.yml"),
-            "rules/sigma/builtin/rule.yml"
-        );
-        assert_eq!(
-            rule_link_destination("C:\\Tools\\hayabusa\\rules\\my rule.yml"),
-            "file:///C:/Tools/hayabusa/rules/my%20rule.yml"
-        );
-        assert_eq!(
-            rule_link_destination("/opt/hayabusa/rules/rule.yml"),
-            "file:///opt/hayabusa/rules/rule.yml"
-        );
-        assert_eq!(
-            rule_link_destination("rules/日本語.yml"),
-            "rules/%E6%97%A5%E6%9C%AC%E8%AA%9E.yml"
-        );
+        #[cfg(windows)]
+        for (path, expected) in [
+            (
+                r"C:\Tools\rules\my rule.yml",
+                "file:///C:/Tools/rules/my%20rule.yml",
+            ),
+            (
+                r"\\server\share\rules\rule.yml",
+                "file://server/share/rules/rule.yml",
+            ),
+        ] {
+            assert_eq!(rule_link_destination(path).unwrap(), expected);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rule_link_resolves_a_parent_after_a_symlink() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("pack/nested")).unwrap();
+        let rule = root.path().join("pack/rule.yml");
+        std::fs::write(&rule, "test rule").unwrap();
+        std::os::unix::fs::symlink("pack/nested", root.path().join("link")).unwrap();
+        let supplied = root.path().join("link/../rule.yml");
+        let url = rule_link_destination(supplied.to_str().unwrap()).unwrap();
+        let linked = url::Url::parse(&url).unwrap().to_file_path().unwrap();
+        assert!(same_file::is_same_file(rule, linked).unwrap());
     }
 
     #[test]
@@ -1390,9 +1389,9 @@ mod tests {
             let mut reporter = crate::options::htmlreport::HtmlReporter::new();
             let mut data = nested::Nested::<String>::new();
             data.push(format!(
-                "- [{}]({}) ({}) - {}",
+                "- [{}](<{}>) ({}) - {}",
                 crate::results::html_escape_value("Legitimate Looking Security Rule"),
-                rule_link_destination(path),
+                rule_link_destination(path).unwrap(),
                 1,
                 crate::results::html_escape_value("TotallyLegitResearcher"),
             ));
@@ -1403,10 +1402,7 @@ mod tests {
                 .find(|line| line.contains("Legitimate Looking Security Rule"))
                 .unwrap();
             assert_eq!(item.matches("<a ").count(), 1, "{path}: {item}");
-            assert!(
-                !item.to_ascii_lowercase().contains("javascript:"),
-                "{path}: {item}"
-            );
+            assert!(item.contains("<a href=\"file://"), "{path}: {item}");
             assert!(
                 !item.contains("<img") && !item.contains("<script"),
                 "{path}: {item}"
