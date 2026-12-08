@@ -25,6 +25,21 @@ use hashbrown::HashMap;
 
 use termcolor::{BufferWriter, Color, ColorChoice};
 
+pub static UPDATE_HTTP: std::sync::LazyLock<ureq::Agent> = std::sync::LazyLock::new(|| {
+    #[expect(
+        deprecated,
+        reason = "keep the existing ring provider on all release targets"
+    )]
+    let provider = rustls::crypto::ring::default_provider();
+    let tls = ureq::tls::TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(provider.into())
+        .build();
+    ureq::Agent::config_builder()
+        .tls_config(tls)
+        .build()
+        .new_agent()
+});
+
 pub struct Update {}
 
 impl Update {
@@ -32,13 +47,13 @@ impl Update {
     /// Note that the returned tag name keeps its JSON string quotes (Value::to_string), which the
     /// caller strips.
     pub fn get_latest_hayabusa_version() -> Result<Option<String>, Box<dyn std::error::Error>> {
-        let text =
-            ureq::get("https://api.github.com/repos/Yamato-Security/hayabusa/releases/latest")
-                .header("User-Agent", "HayabusaUpdateChecker")
-                .header("Accept", "application/vnd.github.v3+json")
-                .call()?
-                .body_mut()
-                .read_to_string()?;
+        let text = UPDATE_HTTP
+            .get("https://api.github.com/repos/Yamato-Security/hayabusa/releases/latest")
+            .header("User-Agent", "HayabusaUpdateChecker")
+            .header("Accept", "application/vnd.github.v3+json")
+            .call()?
+            .body_mut()
+            .read_to_string()?;
         let json_res: Value = serde_json::from_str(&text)?;
 
         if json_res["tag_name"].is_null() {

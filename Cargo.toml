@@ -13,7 +13,7 @@
 
 [package]
 name = "hayabusa"
-version = "4.5.1"
+version = "4.5.2"
 repository = "https://github.com/Yamato-Security/hayabusa"
 authors = ["Yamato Security @SecurityYamato"]
 license = "RPL-1.5"
@@ -79,7 +79,9 @@ strum = { version = "0.28.*", features = ["derive"] }
 termcolor = "*"
 terminal_size = "*"
 tokio = { version = "1", features = ["full"] }
-ureq = "3.5.2"
+# Keep the ring TLS provider for the updater across release targets, including 32-bit Windows.
+rustls = { version = "0.23.48", default-features = false, features = ["ring"] }
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 url = "2.5"
 wildmatch = "2.*"
 # YAML files are loaded as UTF-8 strings; the optional encoding decoder is unused.
@@ -90,7 +92,7 @@ uuid = { version = "1.29.3", features = ["v4"] }
 same-file = "1"
 
 # Juntei's portable read-only NTFS image API, using its RPL-1.5 license option.
-ys_vhdx_mount = { package = "ys-vhdx-mount", git = "https://github.com/Yamato-Security/ys-vhdx-parser", rev = "37968854377fbe0c9188b05cfd0d4875f6ee16d8" }
+ys_vhdx_mount = { package = "ys-vhdx-mount", git = "https://github.com/Yamato-Security/ys-vhdx-parser", rev = "7d6ba875f245aa787f34d8132fd8451d72d57386" }
 
 # Read-only EWF container decoding, under its RPL-1.5 option with the Apache-2.0 component.
 # The existing NTFS API provides file streams.
