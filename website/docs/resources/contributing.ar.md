@@ -25,9 +25,7 @@
 
 ## الترخيص
 
-يُصدر Hayabusa بموجب [AGPLv3](https://www.gnu.org/licenses/agpl-3.0.en.html) وتُصدر جميع القواعد بموجب [Detection Rule License (DRL) 1.1](https://github.com/SigmaHQ/sigma/blob/master/LICENSE.Detection.Rules.md).
-يمكنك استخدام Hayabusa بحرية داخليًا، وفي حلول SaaS، وللأعمال الاستشارية، وما إلى ذلك...
-ومع ذلك، إذا استخدمت Hayabusa في نوع من حلول SaaS وأجريت تحسينات عليه، فإننا نطلب منك جعل تلك التحسينات مفتوحة المصدر وإعادتها إلى المشروع.
+يُصدر Hayabusa بموجب [Reciprocal Public License 1.5 (RPL-1.5)](../overview/licenses.md) وتُصدر جميع القواعد بموجب [Detection Rule License (DRL) 1.1](https://github.com/Yamato-Security/hayabusa-rules/blob/main/LICENSE.md).
 
 يستخدم Hayabusa بيانات GeoLite2 التي أنشأتها MaxMind، والمتوفرة من [https://www.maxmind.com](https://www.maxmind.com).
 

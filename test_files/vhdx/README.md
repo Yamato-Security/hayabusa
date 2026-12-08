@@ -18,3 +18,5 @@ Compressed fixture SHA-256:
 ```
 
 The integration tests scan these images natively on Linux, macOS, and Windows, without FUSE, a mount helper, administrator privileges, or temporary log extraction. They compare image scans with the extracted public EVTX and include channel filtering, all profiles/formats, and source integrity checks.
+
+The Hayabusa software is licensed under the [Reciprocal Public License 1.5 (RPL-1.5)](../../LICENSE.txt).

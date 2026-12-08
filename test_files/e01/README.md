@@ -30,3 +30,5 @@ Decoded media:
 - `logs.E01`: 34865152 bytes; SHA-256 `dd1549376513ee9c1b38fd8e9865acb3dea544d5416c01e8bce443ca3e7e8727`.
 - `logs.Ex01`: 34865152 bytes; SHA-256 `dd1549376513ee9c1b38fd8e9865acb3dea544d5416c01e8bce443ca3e7e8727`.
 - `two-volumes.Ex01`: 69206016 bytes; SHA-256 `bf07c42d0311bd0c1cb8a9d2b26f18e43159e8868cb463e54679b2e0d122d7dd`.
+
+The Hayabusa software is licensed under the [Reciprocal Public License 1.5 (RPL-1.5)](../../LICENSE.txt).

@@ -15,7 +15,7 @@
     <a href="https://github.com/Yamato-Security/hayabusa/releases"><img src="https://img.shields.io/github/downloads/Yamato-Security/hayabusa/total?style=flat&label=GitHub%F0%9F%A6%85Downloads&color=blue"/></a>
     <a href="https://github.com/Yamato-Security/hayabusa/stargazers"><img src="https://img.shields.io/github/stars/Yamato-Security/hayabusa?style=flat&label=GitHub%F0%9F%A6%85Stars"/></a>
     <a href="https://github.com/Yamato-Security/hayabusa/graphs/contributors"><img src="https://img.shields.io/github/contributors/Yamato-Security/hayabusa?label=Contributors&color=blue&style=flat"/></a>
-    <a href="https://github.com/Yamato-Security/hayabusa/blob/main/LICENSE.txt"><img src="https://img.shields.io/badge/License-AGPLv3-blue.svg?style=flat"/></a>
+    <a href="https://github.com/Yamato-Security/hayabusa/blob/main/LICENSE.txt"><img alt="License: RPL-1.5" src="https://img.shields.io/badge/License-RPL--1.5-blue.svg?style=flat"/></a>
     <a href="https://www.blackhat.com/asia-22/arsenal/schedule/#hayabusa-26211"><img src="https://img.shields.io/badge/Black%20Hat%20Arsenal%20Asia-2022-blue"></a>
     <a href="https://codeblue.jp/2022/en/talks/?content=talks_24"><img src="https://img.shields.io/badge/CODE%20BLUE%20Bluebox-2022-blue"></a>
     <a href="https://www.seccon.jp/2022/seccon_workshop/windows.html"><img src="https://img.shields.io/badge/SECCON-2023-blue"></a>
@@ -90,8 +90,8 @@ It lets Zachary Mathis and Shirofune Security Co., Ltd. use covered contribution
 closed-source editions while contributors keep ownership. **Accepted contributions will also remain available
 in the free, open-source community edition.**
 
-Hayabusa is released under the [GNU AGPLv3](LICENSE.txt) license; detection rules are released under the
-[Detection Rule License (DRL) 1.1](https://github.com/SigmaHQ/sigma/blob/master/LICENSE.Detection.Rules.md).
+Hayabusa is licensed under the [Reciprocal Public License 1.5 (RPL-1.5)](LICENSE.txt). Detection rules are licensed under the
+[Detection Rule License (DRL) 1.1](https://github.com/Yamato-Security/hayabusa-rules/blob/main/LICENSE.md).
 
 ---
 

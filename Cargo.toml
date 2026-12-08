@@ -1,8 +1,22 @@
+# SPDX-License-Identifier: RPL-1.5
+#
+# Unless explicitly acquired and licensed from Licensor under another license, the contents of
+# this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent
+# versions as allowed by the RPL, and You may not copy or use this file in either source code
+# or executable form, except in compliance with the terms and conditions of the RPL.
+#
+# All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT
+# WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH
+# WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+# PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language
+# governing rights and limitations under the RPL.
+
 [package]
 name = "hayabusa"
 version = "4.5.1"
 repository = "https://github.com/Yamato-Security/hayabusa"
 authors = ["Yamato Security @SecurityYamato"]
+license = "RPL-1.5"
 edition = "2024"
 rust-version = "1.99"
 build = "build.rs"
@@ -74,11 +88,11 @@ encoding_rs = "0.8.35"
 uuid = { version = "1.29.3", features = ["v4"] }
 same-file = "1"
 
-# Juntei's portable read-only NTFS image API, using its AGPL licence alternative.
+# Juntei's portable read-only NTFS image API, using its RPL-1.5 license option.
 ys_vhdx_mount = { package = "ys-vhdx-mount", git = "https://github.com/Yamato-Security/ys-vhdx-parser", rev = "37968854377fbe0c9188b05cfd0d4875f6ee16d8" }
 
-# Read-only EWF container decoding, using its AGPL licence alternative; the existing NTFS API
-# provides file streams.
+# Read-only EWF container decoding, under its RPL-1.5 option with the Apache-2.0 component.
+# The existing NTFS API provides file streams.
 ewf_image = { package = "ys-e01-parser", git = "https://github.com/Yamato-Security/ys-e01-parser", rev = "59fc3fb692418bedbde907a47684dca62f679d70", default-features = false, features = ["verify"] }
 
 [dev-dependencies]

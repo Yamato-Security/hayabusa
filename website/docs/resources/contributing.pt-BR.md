@@ -25,9 +25,7 @@ Se você encontrar quaisquer problemas (falsos positivos, bugs, etc...) com as r
 
 ## Licença
 
-O Hayabusa é distribuído sob a [AGPLv3](https://www.gnu.org/licenses/agpl-3.0.en.html) e todas as regras são distribuídas sob a [Detection Rule License (DRL) 1.1](https://github.com/SigmaHQ/sigma/blob/master/LICENSE.Detection.Rules.md).
-Você pode usar livremente o Hayabusa internamente, em soluções SaaS, para trabalhos de consultoria, etc...
-No entanto, se você usar o Hayabusa em algum tipo de solução SaaS e fizer melhorias nele, pedimos que você disponibilize essas melhorias como código aberto e retribua ao projeto.
+O Hayabusa é distribuído sob a [Reciprocal Public License 1.5 (RPL-1.5)](../overview/licenses.md) e todas as regras são distribuídas sob a [Detection Rule License (DRL) 1.1](https://github.com/Yamato-Security/hayabusa-rules/blob/main/LICENSE.md).
 
 O Hayabusa usa dados GeoLite2 criados pela MaxMind, disponíveis em [https://www.maxmind.com](https://www.maxmind.com).
 

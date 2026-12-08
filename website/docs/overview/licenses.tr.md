@@ -4,24 +4,18 @@ Hayabusa ve tespit kuralları iki farklı lisans altında yayımlanmıştır.
 
 ## Hayabusa (araç)
 
-Hayabusa, **[GNU Affero General Public License v3.0 (AGPLv3)](https://www.gnu.org/licenses/agpl-3.0.en.html)** altında yayımlanmıştır.
+Hayabusa, **[Reciprocal Public License 1.5 (RPL-1.5)](https://opensource.org/license/RPL-1.5)** altında yayımlanmıştır.
 Tam yasal metin, deponun [`LICENSE.txt`](https://github.com/Yamato-Security/hayabusa/blob/main/LICENSE.txt) dosyasında bulunur.
 
 ## Tespit kuralları
 
 [Sigma](https://github.com/SigmaHQ/sigma) kuralları ve Hayabusa tespit kuralları
 ([hayabusa-rules](https://github.com/Yamato-Security/hayabusa-rules) deposunda barındırılır)
-**[Detection Rule License (DRL) 1.1](https://github.com/SigmaHQ/sigma/blob/master/LICENSE.Detection.Rules.md)** altında yayımlanmıştır.
+**[Detection Rule License (DRL) 1.1](https://github.com/Yamato-Security/hayabusa-rules/blob/main/LICENSE.md)** altında yayımlanmıştır.
 
-## AGPL'nin sizin için anlamı
+## Değiştirilmiş bir sürümün kullanımı
 
-Kısacası, **Hayabusa'yı istediğiniz gibi kullanmakta özgürsünüz — ticari amaçlar dahil**:
-kuruluşunuz içinde dahili olarak, SaaS çözümlerinde, danışmanlık işlerinde, olay müdahalesi
-çalışmalarında ve benzeri durumlarda.
-
-AGPL önemli bir koşul ekler: **Hayabusa'nın kodunu değiştirir veya geliştirir ve bunu
-başkalarına bir hizmet olarak sunarsanız** (örneğin, bir SaaS teklifinin parçası olarak), **bu
-geliştirmeleri açık kaynaklı hale getirmenizi** ve aynı lisans altında kullanılabilir kılmanızı rica ederiz.
+RPL ticari kullanıma izin verir. Değiştirilmiş bir sürümü kurum içi faaliyetler dâhil olmak üzere kullanıma aldığınızda, 6. madde uyarınca kendi geliştirdiğiniz uzantıların kaynak kodunu yayımlamanız gerekir. 1.2. madde, kurum içi araştırmayı ve kişisel kullanımı bu tanımın (“Deploy”) dışında tutar.
 
 Geliştirmeler yaptığınızda, üst akış deposuna [bir çekme isteği (pull request) göndererek](https://github.com/Yamato-Security/hayabusa/pulls)
 **projeye katkıda bulunursanız** çok memnun oluruz — bu sayede tüm topluluk çalışmanızdan

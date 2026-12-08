@@ -4,24 +4,18 @@
 
 ## Hayabusa (الأداة)
 
-يُصدر Hayabusa بموجب **[رخصة جنو أفيرو العمومية العامة الإصدار 3.0 (AGPLv3)](https://www.gnu.org/licenses/agpl-3.0.en.html)**.
+يُصدر Hayabusa بموجب **[Reciprocal Public License 1.5 (RPL-1.5)](https://opensource.org/license/RPL-1.5)**.
 يوجد النص القانوني الكامل في ملف [`LICENSE.txt`](https://github.com/Yamato-Security/hayabusa/blob/main/LICENSE.txt) داخل المستودع.
 
 ## قواعد الكشف
 
 تُصدر قواعد [Sigma](https://github.com/SigmaHQ/sigma) وقواعد الكشف الخاصة بـ Hayabusa
 (المستضافة في مستودع [hayabusa-rules](https://github.com/Yamato-Security/hayabusa-rules))
-بموجب **[رخصة قاعدة الكشف (DRL) 1.1](https://github.com/SigmaHQ/sigma/blob/master/LICENSE.Detection.Rules.md)**.
+بموجب **[رخصة قاعدة الكشف (DRL) 1.1](https://github.com/Yamato-Security/hayabusa-rules/blob/main/LICENSE.md)**.
 
-## ماذا يعني ترخيص AGPL بالنسبة لك
+## استخدام نسخة معدّلة
 
-باختصار، **أنت حر في استخدام Hayabusa بالطريقة التي تريدها — بما في ذلك للأغراض التجارية**:
-داخليًا ضمن مؤسستك، في حلول SaaS، لأعمال الاستشارات، وعمليات الاستجابة للحوادث،
-وما إلى ذلك.
-
-يضيف ترخيص AGPL شرطًا واحدًا مهمًا: **إذا قمت بتعديل أو تحسين شيفرة Hayabusa وقدمتها
-للآخرين كخدمة** (على سبيل المثال، كجزء من عرض SaaS)، **فإننا نطلب منك أن تجعل تلك التحسينات
-مفتوحة المصدر** وأن تتيحها بموجب الترخيص نفسه.
+تسمح رخصة RPL بالاستخدام التجاري. إذا شغّلت نسخة معدّلة، حتى لأغراض العمل داخل مؤسستك، يلزمك البند 6 بنشر الشفرة المصدرية للإضافات التي طوّرتها. ويستثني البند 1.2 البحث الداخلي والاستخدام الشخصي من تعريف التشغيل (Deploy).
 
 عندما تقوم بإجراء تحسينات، سنكون ممتنين جدًا لو أنك **تردّ الجميل للمشروع**
 عبر [تقديم طلب سحب (pull request)](https://github.com/Yamato-Security/hayabusa/pulls) إلى المستودع

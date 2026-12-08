@@ -4,24 +4,18 @@ Hayabusa und seine Erkennungsregeln werden unter zwei verschiedenen Lizenzen ver
 
 ## Hayabusa (das Werkzeug)
 
-Hayabusa wird unter der **[GNU Affero General Public License v3.0 (AGPLv3)](https://www.gnu.org/licenses/agpl-3.0.en.html)** veröffentlicht.
+Hayabusa wird unter der **[Reciprocal Public License 1.5 (RPL-1.5)](https://opensource.org/license/RPL-1.5)** veröffentlicht.
 Der vollständige Rechtstext befindet sich in der Datei [`LICENSE.txt`](https://github.com/Yamato-Security/hayabusa/blob/main/LICENSE.txt) des Repositorys.
 
 ## Erkennungsregeln
 
 Die [Sigma](https://github.com/SigmaHQ/sigma)-Regeln und die Hayabusa-Erkennungsregeln
 (gehostet im Repository [hayabusa-rules](https://github.com/Yamato-Security/hayabusa-rules))
-werden unter der **[Detection Rule License (DRL) 1.1](https://github.com/SigmaHQ/sigma/blob/master/LICENSE.Detection.Rules.md)** veröffentlicht.
+werden unter der **[Detection Rule License (DRL) 1.1](https://github.com/Yamato-Security/hayabusa-rules/blob/main/LICENSE.md)** veröffentlicht.
 
-## Was die AGPL für Sie bedeutet
+## Einsatz einer geänderten Version
 
-Kurz gesagt: **Es steht Ihnen frei, Hayabusa nach Belieben zu verwenden — auch für kommerzielle Zwecke**:
-intern innerhalb Ihrer Organisation, in SaaS-Lösungen, für Beratungstätigkeiten, Einsätze zur
-Reaktion auf Sicherheitsvorfälle und so weiter.
-
-Die AGPL fügt eine wichtige Bedingung hinzu: **Wenn Sie den Code von Hayabusa verändern oder verbessern und ihn
-anderen als Dienst bereitstellen** (zum Beispiel als Teil eines SaaS-Angebots), **bitten wir Sie, diese
-Verbesserungen als Open Source zu veröffentlichen** und unter derselben Lizenz verfügbar zu machen.
+Die RPL erlaubt die kommerzielle Nutzung. Wer eine geänderte Version einsetzt, auch intern im Unternehmen, muss gemäß Abschnitt 6 den Quellcode der eigenen Erweiterungen veröffentlichen. Interne Forschung und persönliche Nutzung sind in Abschnitt 1.2 von der Definition des Einsatzes („Deploy“) ausgenommen.
 
 Wenn Sie Verbesserungen vornehmen, würden wir uns sehr freuen, wenn Sie **etwas an das Projekt zurückgeben**
 würden, indem Sie [einen Pull Request einreichen](https://github.com/Yamato-Security/hayabusa/pulls) an das
