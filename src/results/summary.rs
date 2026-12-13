@@ -14,7 +14,7 @@
 use std::cmp::{self, min};
 use std::io::Write;
 
-use chrono::{Local, TimeZone};
+use chrono::{DateTime, Local, TimeZone};
 use comfy_table::presets::UTF8_FULL;
 use comfy_table::*;
 use compact_str::CompactString;
@@ -673,11 +673,28 @@ fn _print_timeline_hist<Tz: TimeZone>(
         "Detection Frequency Timeline ({})",
         timeline_timezone_label(time_format)
     );
-    // On a very narrow terminal there is not enough room to draw the histogram. Skip it rather
-    // than underflow the `usize` width math below — an underflow would make `" ".repeat(...)`
-    // attempt an enormous allocation and pass a huge width to the sparkline/marker builders.
     let inner_width = length.saturating_sub(side_margin_size * 2);
-    if length < title.len() || inner_width == 0 {
+    let timestamp_marker_max = if timestamps.len() < 2 {
+        0
+    } else {
+        timestamps.len() - 2
+    };
+    let marker_num = min(timestamp_marker_max, 18);
+    let marker_timestamps = get_histogram_marker_timestamps(time_format, timestamps, display_tz);
+
+    // On a narrow terminal there is not enough room to draw the histogram. The title check keeps
+    // the `usize` width math below from underflowing. The label check is needed because krapslog
+    // panics when a timestamp label does not fit at its marker, which would abort Hayabusa
+    // before the results summary (#1915).
+    if length < title.len()
+        || inner_width == 0
+        || !time_marker_labels_fit(&marker_timestamps, marker_num, inner_width)
+    {
+        writeln!(
+            wtr,
+            "Detection Frequency Timeline could not be displayed as the terminal is too narrow.",
+        )
+        .ok();
         buf_wtr.print(&wtr).ok();
         return;
     }
@@ -685,14 +702,6 @@ fn _print_timeline_hist<Tz: TimeZone>(
     writeln!(wtr, "{}{}", " ".repeat(header_row_space), title).ok();
     println!();
 
-    let timestamp_marker_max = if timestamps.len() < 2 {
-        0
-    } else {
-        timestamps.len() - 2
-    };
-    let marker_num = min(timestamp_marker_max, 18);
-
-    let marker_timestamps = get_histogram_marker_timestamps(time_format, timestamps, display_tz);
     let (header_raw, footer_raw) = build_time_markers(&marker_timestamps, marker_num, inner_width);
     let sparkline = build_sparkline(timestamps, inner_width, 5_usize);
     for header_str in header_raw.lines() {
@@ -724,6 +733,74 @@ fn _print_timeline_hist<Tz: TimeZone>(
     }
 
     buf_wtr.print(&wtr).ok();
+}
+
+/// Reports whether `krapslog::build_time_markers(timestamps, marker_count, width)` can draw every
+/// timestamp label inside its row.
+///
+/// krapslog 0.6 writes each label without a bounds check. A label above the sparkline ends at
+/// its marker column, so a marker too close to the left edge underflows. A label below starts at
+/// its marker column, so one too close to the right edge runs past the end of the row. Either
+/// way it panics. This repeats krapslog's layout (the marker columns, which timestamp each
+/// marker shows and whether its label goes above or below) without drawing anything. The
+/// `time_marker_labels_fit_matches_krapslog` test checks the result against krapslog itself, so
+/// a krapslog update that changes the layout fails that test.
+///
+/// An upper label that would start exactly at column 0 counts as not fitting: krapslog computes
+/// its start as `column - label_len + 1`, which overflows before the `+ 1` in builds with
+/// overflow checks.
+fn time_marker_labels_fit(timestamps: &[i64], marker_count: usize, width: usize) -> bool {
+    // krapslog draws no markers in this case.
+    if marker_count < 2 || timestamps.len() < 2 {
+        return true;
+    }
+    if width < 2 {
+        return false;
+    }
+
+    // The lower row holds the first half of the markers, rounded up to an even number.
+    let mut lower_count = marker_count / 2;
+    if !lower_count.is_multiple_of(2) {
+        lower_count += 1;
+    }
+
+    // Marker columns: the left edge, `marker_count - 2` evenly spaced columns, the right edge.
+    let mut columns = vec![0];
+    let step = (width - 2) as f64 / (marker_count - 1) as f64;
+    let mut position = step;
+    for _ in 0..marker_count - 2 {
+        columns.push(position.ceil() as usize % width);
+        position += step;
+    }
+    columns.push(width - 1);
+
+    for (i, &column) in columns.iter().enumerate() {
+        // Index into `timestamps` of the event this marker labels.
+        let index =
+            (i as f64 * timestamps.len() as f64 / (marker_count - 1) as f64).ceil() as usize;
+        let (is_lower, index) = if i < lower_count {
+            (true, Some(index))
+        } else {
+            (false, index.checked_sub(1))
+        };
+        let Some(&timestamp) = index.and_then(|index| timestamps.get(index)) else {
+            return false;
+        };
+        // krapslog prints an error instead of a label it cannot format.
+        let Some(time) = DateTime::from_timestamp(timestamp, 0) else {
+            continue;
+        };
+        let label_len = time.to_string().replace(" UTC", "").len();
+        let fits = if is_lower {
+            column + label_len <= width
+        } else {
+            column >= label_len
+        };
+        if !fits {
+            return false;
+        }
+    }
+    true
 }
 
 /// Describes the timezone used by the detection-frequency timeline's axis markers.
@@ -1214,7 +1291,8 @@ mod tests {
     use hashbrown::HashSet;
 
     use super::{
-        calc_statistic_info, rule_link_destination, timeline_timezone_label, truncate_chars,
+        _print_timeline_hist, calc_statistic_info, rule_link_destination, time_marker_labels_fit,
+        timeline_timezone_label, truncate_chars,
     };
     use crate::detections::configs::{
         Action, Config, DfirTimelineOption, OutputOption, StoredStatic, TimeFormatOptions,
@@ -1273,6 +1351,44 @@ mod tests {
                 &stored_static_with(time_format_options),
             );
             assert_eq!(result_state.timestamps, vec![detected_time.timestamp()]);
+        }
+    }
+
+    #[test]
+    fn time_marker_labels_fit_matches_krapslog() {
+        // 2021 timestamps give 19-character labels. Years from 10000 on give 21 characters,
+        // because chrono prints them with a leading `+`.
+        let year_2021 = 1_640_217_600; // 2021-12-23 00:00:00 UTC
+        let year_10000 = 253_402_300_800; // 10000-01-01 00:00:00 UTC
+        for first in [year_2021, year_10000] {
+            let timestamps: Vec<i64> = (0..25).map(|i| first + i * 3600).collect();
+            for marker_count in 0..=18 {
+                for width in 0..=100 {
+                    let krapslog_draws = std::panic::catch_unwind(|| {
+                        krapslog::build_time_markers(&timestamps, marker_count, width)
+                    })
+                    .is_ok();
+                    assert_eq!(
+                        time_marker_labels_fit(&timestamps, marker_count, width),
+                        krapslog_draws,
+                        "first timestamp {first}, {marker_count} markers, width {width}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn timeline_hist_skips_labels_that_do_not_fit() {
+        // #1915: with 18 markers and the UTC title, krapslog panicked at 34 to 44 columns. Below
+        // 34 columns the title check already skipped the chart.
+        let timestamps: Vec<i64> = (0..2500).map(|i| 1_640_217_600 + i * 60).collect();
+        let utc = TimeFormatOptions {
+            utc: true,
+            ..Default::default()
+        };
+        for length in 28..=44 {
+            _print_timeline_hist(&timestamps, length, 3, &utc, &Utc);
         }
     }
 
