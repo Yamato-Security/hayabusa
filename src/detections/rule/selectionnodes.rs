@@ -13,6 +13,7 @@
 
 use crate::detections::{configs::EventKeyAliasConfig, detection::EvtxRecordInfo, utils};
 use aho_corasick::{AhoCorasick, AhoCorasickKind};
+use compact_str::CompactString;
 use downcast_rs::Downcast;
 use nested::Nested;
 use regex::Regex;
@@ -194,6 +195,10 @@ impl RefSelectionNode {
             selection_node: select_node,
         }
     }
+
+    pub(super) fn inner(&self) -> &dyn SelectionNode {
+        self.selection_node.as_ref().as_ref()
+    }
 }
 
 impl SelectionNode for RefSelectionNode {
@@ -337,6 +342,33 @@ impl LeafSelectionNode {
 
     pub fn get_key(&self) -> &String {
         &self.key
+    }
+
+    /// If this leaf strictly matches an exact `Channel` or `EventID` value (no pipe modifiers,
+    /// no wildcards, no null, not negated), returns `Some(("Channel" | "EventID", lowercased))`.
+    pub(super) fn exact_channel_or_event_id(&self) -> Option<(&'static str, CompactString)> {
+        let matcher = self.matcher.as_ref()?;
+        if self.select_value.is_null() || self.key_list.len() != 1 {
+            return None;
+        }
+        match &self.key_list[0] {
+            "EventID" => {
+                if let Some(event_id) = self.select_value.as_i64() {
+                    return Some(("EventID", CompactString::from(event_id.to_string())));
+                }
+                let lit = matcher
+                    .downcast_ref::<DefaultMatcher>()
+                    .and_then(DefaultMatcher::exact_literal)?;
+                Some(("EventID", CompactString::from(lit.to_ascii_lowercase())))
+            }
+            "Channel" => {
+                let lit = matcher
+                    .downcast_ref::<DefaultMatcher>()
+                    .and_then(DefaultMatcher::exact_literal)?;
+                Some(("Channel", CompactString::from(lit.to_ascii_lowercase())))
+            }
+            _ => None,
+        }
     }
 
     /// Derives the field name from key_list: the first element with any pipe modifiers
