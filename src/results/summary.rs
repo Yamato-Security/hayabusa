@@ -39,7 +39,8 @@ use crate::options::htmlreport::{self, RESULTS_SUMMARY_SECTION};
 
 use super::html_stock::_output_html_computer_by_mitre_attck;
 use super::{
-    Colors, OutputWriter, ResultOutputState, get_histogram_marker_timestamps, html_escape_value,
+    Colors, OutputWriter, ResultOutputState, get_histogram_marker_timestamp,
+    get_histogram_marker_timestamps, html_escape_value,
 };
 
 /// Folds a batch of detections into `result_state`: records the detection timestamps and the
@@ -674,21 +675,14 @@ fn _print_timeline_hist<Tz: TimeZone>(
         timeline_timezone_label(time_format)
     );
     let inner_width = length.saturating_sub(side_margin_size * 2);
-    let timestamp_marker_max = if timestamps.len() < 2 {
-        0
-    } else {
-        timestamps.len() - 2
-    };
-    let marker_num = min(timestamp_marker_max, 18);
-    let marker_timestamps = get_histogram_marker_timestamps(time_format, timestamps, display_tz);
+    let marker_num = min(timestamps.len().saturating_sub(2), 18);
 
-    // On a narrow terminal there is not enough room to draw the histogram. The title check keeps
-    // the `usize` width math below from underflowing. The label check is needed because krapslog
-    // panics when a timestamp label does not fit at its marker, which would abort Hayabusa
-    // before the results summary (#1915).
+    // Check the title first, then shift only the timestamps used by the labels. This avoids
+    // allocating a shifted copy of every event when krapslog cannot draw the chart (#1915).
     if length < title.len()
-        || inner_width == 0
-        || !time_marker_labels_fit(&marker_timestamps, marker_num, inner_width)
+        || !time_marker_labels_fit(timestamps, marker_num, inner_width, |timestamp| {
+            get_histogram_marker_timestamp(time_format, timestamp, display_tz)
+        })
     {
         writeln!(
             wtr,
@@ -702,6 +696,7 @@ fn _print_timeline_hist<Tz: TimeZone>(
     writeln!(wtr, "{}{}", " ".repeat(header_row_space), title).ok();
     println!();
 
+    let marker_timestamps = get_histogram_marker_timestamps(time_format, timestamps, display_tz);
     let (header_raw, footer_raw) = build_time_markers(&marker_timestamps, marker_num, inner_width);
     let sparkline = build_sparkline(timestamps, inner_width, 5_usize);
     for header_str in header_raw.lines() {
@@ -735,8 +730,7 @@ fn _print_timeline_hist<Tz: TimeZone>(
     buf_wtr.print(&wtr).ok();
 }
 
-/// Reports whether `krapslog::build_time_markers(timestamps, marker_count, width)` can draw every
-/// timestamp label inside its row.
+/// Reports whether krapslog can draw every timestamp label in the display timezone.
 ///
 /// krapslog 0.6 writes each label without a bounds check. A label above the sparkline ends at
 /// its marker column, so a marker too close to the left edge underflows. A label below starts at
@@ -749,7 +743,12 @@ fn _print_timeline_hist<Tz: TimeZone>(
 /// An upper label that would start exactly at column 0 counts as not fitting: krapslog computes
 /// its start as `column - label_len + 1`, which overflows before the `+ 1` in builds with
 /// overflow checks.
-fn time_marker_labels_fit(timestamps: &[i64], marker_count: usize, width: usize) -> bool {
+fn time_marker_labels_fit(
+    timestamps: &[i64],
+    marker_count: usize,
+    width: usize,
+    display_timestamp: impl Fn(i64) -> i64,
+) -> bool {
     // krapslog draws no markers in this case.
     if marker_count < 2 || timestamps.len() < 2 {
         return true;
@@ -787,7 +786,7 @@ fn time_marker_labels_fit(timestamps: &[i64], marker_count: usize, width: usize)
             return false;
         };
         // krapslog prints an error instead of a label it cannot format.
-        let Some(time) = DateTime::from_timestamp(timestamp, 0) else {
+        let Some(time) = DateTime::from_timestamp(display_timestamp(timestamp), 0) else {
             continue;
         };
         let label_len = time.to_string().replace(" UTC", "").len();
@@ -1287,6 +1286,8 @@ fn extract_author_name(author: &str) -> Nested<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::convert::identity;
+
     use chrono::{DateTime, FixedOffset, Utc};
     use hashbrown::HashSet;
 
@@ -1364,13 +1365,16 @@ mod tests {
             let timestamps: Vec<i64> = (0..25).map(|i| first + i * 3600).collect();
             for marker_count in 0..=18 {
                 for width in 0..=100 {
-                    let krapslog_draws = std::panic::catch_unwind(|| {
+                    // Without overflow checks, krapslog can wrap the subtraction and draw
+                    // an upper label starting in column zero. That layout must still be
+                    // rejected because it panics with overflow checks enabled.
+                    let draws_safely = std::panic::catch_unwind(|| {
                         krapslog::build_time_markers(&timestamps, marker_count, width)
                     })
-                    .is_ok();
+                    .is_ok_and(|(header, _)| header.lines().all(|line| line.starts_with(' ')));
                     assert_eq!(
-                        time_marker_labels_fit(&timestamps, marker_count, width),
-                        krapslog_draws,
+                        time_marker_labels_fit(&timestamps, marker_count, width, identity),
+                        draws_safely,
                         "first timestamp {first}, {marker_count} markers, width {width}"
                     );
                 }
@@ -1379,7 +1383,23 @@ mod tests {
     }
 
     #[test]
-    fn timeline_hist_skips_labels_that_do_not_fit() {
+    fn time_marker_labels_fit_checks_the_displayed_year_and_left_edge() {
+        // Six detections give four markers. At widths 28 and 29 the first upper label
+        // would begin in column zero, even though the full text fits in the row.
+        let timestamps = [253_402_300_799; 6]; // 9999-12-31 23:59:59 UTC
+        for width in [28, 29] {
+            assert!(!time_marker_labels_fit(&timestamps, 4, width, identity));
+        }
+        assert!(time_marker_labels_fit(&timestamps, 4, 30, identity));
+
+        // A positive offset changes the year to +10000 and adds two characters.
+        let shift = |timestamp| timestamp + 3600;
+        assert!(!time_marker_labels_fit(&timestamps, 4, 30, shift));
+        assert!(time_marker_labels_fit(&timestamps, 4, 33, shift));
+    }
+
+    #[test]
+    fn timeline_hist_handles_narrow_terminals_and_first_drawable_width() {
         // #1915: with 18 markers and the UTC title, krapslog panicked at 34 to 44 columns. Below
         // 34 columns the title check already skipped the chart.
         let timestamps: Vec<i64> = (0..2500).map(|i| 1_640_217_600 + i * 60).collect();
@@ -1387,7 +1407,10 @@ mod tests {
             utc: true,
             ..Default::default()
         };
-        for length in 28..=44 {
+        // With three columns of margin on each side, the first safe width is 45.
+        assert!(!time_marker_labels_fit(&timestamps, 18, 38, identity));
+        assert!(time_marker_labels_fit(&timestamps, 18, 39, identity));
+        for length in 28..=45 {
             _print_timeline_hist(&timestamps, length, 3, &utc, &Utc);
         }
     }
