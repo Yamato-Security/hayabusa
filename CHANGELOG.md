@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+**Bug Fixes:**
+
+- Fixed a crash with `-T, --visualize-timeline` on terminals about 34 to 44 columns wide, which also stopped the results summary from being printed. When the chart's timestamp labels do not fit, Hayabusa now prints a short message instead of the chart and continues with the results summary. (#1995) (@YamatoSecurity)
+
 ## 4.5.2 [2026/12/08] - December Release
 
 **Enhancements:**
