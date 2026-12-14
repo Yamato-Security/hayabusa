@@ -1399,6 +1399,21 @@ mod tests {
     }
 
     #[test]
+    fn time_marker_labels_fit_skips_only_unformattable_labels() {
+        // krapslog omits the invalid first label. The first upper label (index 3)
+        // still starts in column zero, so the remaining markers must be checked.
+        let mut timestamps = [i64::MIN, 0, 1, 2, 3, 4];
+        assert!(!time_marker_labels_fit(&timestamps, 4, 28, identity));
+
+        // With both upper labels out of range, only the lower label at index 2 remains.
+        timestamps[3..].fill(i64::MAX);
+        assert!(time_marker_labels_fit(&timestamps, 4, 28, identity));
+        let (header, footer) = krapslog::build_time_markers(&timestamps, 4, 28);
+        assert!(header.trim().is_empty());
+        assert!(footer.contains("1970-01-01 00:00:01"));
+    }
+
+    #[test]
     fn timeline_hist_handles_narrow_terminals_and_first_drawable_width() {
         // #1915: with 18 markers and the UTC title, krapslog panicked at 34 to 44 columns. Below
         // 34 columns the title check already skipped the chart.
