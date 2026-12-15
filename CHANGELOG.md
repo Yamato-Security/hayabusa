@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Enhancements:**
+
+- Sped up scans of `.evtx` files and JSON logs. Hayabusa copied every event that passed the filters before rule matching, and it did this on the main thread while the other threads waited. It now passes each event on without copying it. Scans of large logs took about 3 to 7% less time in testing, and detection results are unchanged. (#1981) (@h4sec)
+
 **Bug Fixes:**
 
 - Fixed a crash with `-T, --visualize-timeline` on terminals about 34 to 44 columns wide, which also stopped the results summary from being printed. When the chart's timestamp labels do not fit, Hayabusa now prints a short message instead of the chart and continues with the results summary. (#1995) (@YamatoSecurity)
