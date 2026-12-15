@@ -193,12 +193,10 @@ pub fn extract_rule_gate(rule: &RuleNode) -> RuleGate {
         (ValueSet::Any, ValueSet::Any) => RuleGate::All,
         (ValueSet::OneOf(channels), ValueSet::Any) => RuleGate::ChannelOnly(channels),
         (ValueSet::Any, ValueSet::OneOf(event_ids)) => RuleGate::EventIdOnly(event_ids),
-        (ValueSet::OneOf(channels), ValueSet::OneOf(event_ids)) => {
-            RuleGate::ChannelAndEventId {
-                channels,
-                event_ids,
-            }
-        }
+        (ValueSet::OneOf(channels), ValueSet::OneOf(event_ids)) => RuleGate::ChannelAndEventId {
+            channels,
+            event_ids,
+        },
     }
 }
 
@@ -362,10 +360,7 @@ detection:
     condition: selection
 "#,
         );
-        assert_eq!(
-            gate,
-            RuleGate::EventIdOnly(vec!["11".into(), "12".into()])
-        );
+        assert_eq!(gate, RuleGate::EventIdOnly(vec!["11".into(), "12".into()]));
     }
 
     #[test]

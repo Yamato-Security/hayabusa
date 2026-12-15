@@ -34,7 +34,9 @@ use crate::detections::field_data_map::FieldDataMapKey;
 use crate::detections::message::{AlertMessage, DetectInfo, TAGS_CONFIG};
 use crate::detections::rule::correlation_parser::parse_correlation_rules;
 use crate::detections::rule::count::{AggRecordTimeInfo, get_sec_timeframe};
-use crate::detections::rule::{self, AggResult, CorrelationType, RuleGate, RuleNode, extract_rule_gate};
+use crate::detections::rule::{
+    self, AggResult, CorrelationType, RuleGate, RuleNode, extract_rule_gate,
+};
 use crate::detections::utils::{
     create_recordinfos, format_time, get_writable_color, write_color_buffer,
 };
@@ -180,12 +182,7 @@ impl BatchIndex {
                     slices.push(vec![idx]);
                     let mut bucket_eids = HashMap::new();
                     if has_eid {
-                        append_slice_index(
-                            &mut slices,
-                            &mut bucket_eids,
-                            eid_buf.as_str(),
-                            idx,
-                        );
+                        append_slice_index(&mut slices, &mut bucket_eids, eid_buf.as_str(), idx);
                     }
                     by_channel.insert(
                         CompactString::from(ch_buf.as_str()),
@@ -2695,7 +2692,11 @@ details: 'hit'
 
         let mut all_rules = loaded_rules;
         for (i, ys) in extra_yamls.iter().enumerate() {
-            let mut doc = YamlLoader::load_from_str(ys).unwrap().into_iter().next().unwrap();
+            let mut doc = YamlLoader::load_from_str(ys)
+                .unwrap()
+                .into_iter()
+                .next()
+                .unwrap();
             let mut rn = create_rule(
                 format!("synth_{i}.yml"),
                 std::mem::replace(&mut doc, Yaml::Null),
@@ -2776,6 +2777,9 @@ details: 'hit'
                 }
             }
         }
-        assert!(skipped_pairs > 0, "expected gate to skip non-matching pairs");
+        assert!(
+            skipped_pairs > 0,
+            "expected gate to skip non-matching pairs"
+        );
     }
 }
