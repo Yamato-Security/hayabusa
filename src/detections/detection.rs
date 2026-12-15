@@ -249,7 +249,7 @@ impl BatchIndex {
 }
 
 enum RuleExecution {
-    Skipped(RuleNode),
+    Skipped(Box<RuleNode>),
     Spawned(JoinHandle<(RuleNode, Vec<DetectInfo>)>),
 }
 
@@ -401,7 +401,7 @@ impl Detection {
             .map(|(rule, gate)| {
                 let candidates = batch_index.candidates_for(gate);
                 if matches!(candidates, CandidateRecords::None) {
-                    return RuleExecution::Skipped(rule);
+                    return RuleExecution::Skipped(Box::new(rule));
                 }
                 let records_cloned = Arc::clone(&records_arc);
                 let batch_cloned = Arc::clone(&batch_index);
@@ -423,7 +423,7 @@ impl Detection {
         let mut all_log_records = vec![];
         for exec in executions {
             match exec {
-                RuleExecution::Skipped(ret_rule) => rules.push(ret_rule),
+                RuleExecution::Skipped(ret_rule) => rules.push(*ret_rule),
                 RuleExecution::Spawned(handle) => {
                     let (ret_rule, log_records) = handle.await.unwrap();
                     rules.push(ret_rule);
