@@ -730,15 +730,14 @@ impl<W: Write> ResultWriter<W> {
 }
 
 /// Reports a failed write or flush of the search output file and exits with a nonzero status.
-/// `written_match_num` is the number of complete records the output accepted before the error;
-/// on-the-fly output creates one writer per record chunk, so its callers pass the running total
-/// of written matches. Records written before the failure stay in the file, so the message
-/// marks the output as incomplete. Exiting here also stops the caller from printing
-/// "Saved results".
-fn exit_on_output_error(output: Option<&Path>, written_match_num: u64, err: &io::Error) -> ! {
+/// `accepted_matches` counts the records the writer accepted before the error. On-the-fly output
+/// creates one writer per record chunk, so its callers pass the running total. Accepted records can
+/// still be in the write buffer when the error occurs, so the file holds at most this many
+/// complete matches. Exiting here also stops the caller from printing "Saved results".
+fn exit_on_output_error(output: Option<&Path>, accepted_matches: u64, err: &io::Error) -> ! {
     let path = output.map_or_else(|| "<stdout>".to_string(), |path| path.display().to_string());
     AlertMessage::alert(&format!(
-        "Failed to write search results to {path}: {err}. The output file is incomplete (matches written before the error: {written_match_num})."
+        "Failed to write search results to {path}: {err}. The output file is incomplete and holds at most {accepted_matches} complete matches."
     ))
     .ok();
     process::exit(1);
