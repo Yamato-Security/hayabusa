@@ -555,7 +555,9 @@ impl ResultWriter {
             // For JSON/JSONL file output, wrap the fields produced by output_json_str() in curly
             // braces.
             let file_wtr = self.file_wtr.as_mut().unwrap();
-            file_wtr.write_field("{").ok();
+            if !search_option.jsonl_output {
+                file_wtr.write_field("{").ok();
+            }
             let mut detail_infos: HashMap<CompactString, Vec<CompactString>> = HashMap::default();
             detail_infos.insert(
                 CompactString::from("#AllFieldInfo"),
@@ -607,8 +609,14 @@ impl ResultWriter {
                 false,
             );
 
-            file_wtr.write_field(output_json_str_ret).ok();
-            self.file_wtr.as_mut().unwrap().write_field("}").ok();
+            if search_option.jsonl_output {
+                file_wtr
+                    .write_record([format!("{{{output_json_str_ret}}}")])
+                    .ok();
+            } else {
+                file_wtr.write_field(output_json_str_ret).ok();
+                self.file_wtr.as_mut().unwrap().write_field("}").ok();
+            }
         } else {
             for (record_field_idx, record_field_data) in record_data.iter().enumerate() {
                 let newline_flag = record_field_idx == record_data.len() - 1;
