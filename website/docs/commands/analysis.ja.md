@@ -554,7 +554,7 @@ Output:
   -L, --jsonl-output           JSONL形式で検索結果を保存 (例: -L -o results.jsonl)
   -M, --multiline              CSV出力時にイベントフィールド情報を改行文字で区切る
   -o, --output <FILE>          検索結果をCSV形式で保存する (例: search.csv)
-  -S, --tab-separator          フィールドをタブ区切りにする
+  -S, --tab-separator          AllFieldInfo 列の各フィールドをタブで区切る（CSV出力のみ）
 
 Time Format:
       --european-time     ヨーロッパ形式で日付と時刻を出力する (例: 22-02-2022 22:00:00.123 +02:00)

@@ -11,23 +11,23 @@
 // PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language
 // governing rights and limitations under the RPL.
 
-//! Verify search JSONL record framing, including across input files.
+//! Verify search output formats and JSONL record framing across input files.
 mod common;
 
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output};
 
-fn search_jsonl(input: &Path, output: &Path, args: &[&str], count: usize) -> Vec<Value> {
+fn search(input: &Path, output: &Path, args: &[&str]) -> Output {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let (temp, binary) = common::isolated_package();
     for profile in ["config/default_profile.yaml", "config/profiles.yaml"] {
         fs::copy(root.join(profile), binary.parent().unwrap().join(profile)).unwrap();
     }
-    let result = Command::new(binary)
+    Command::new(binary)
         .current_dir(temp.path())
-        .args(["search", "-r", ".*", "-L", "-q", "-K", "-Q"])
+        .args(["search", "-r", ".*", "-q", "-K", "-Q"])
         .args(["--threads", "2", "-c"])
         .arg(root.join("rules/config"))
         .arg(if input.is_dir() { "-d" } else { "-f" })
@@ -36,7 +36,11 @@ fn search_jsonl(input: &Path, output: &Path, args: &[&str], count: usize) -> Vec
         .arg(output)
         .args(args)
         .output()
-        .unwrap();
+        .unwrap()
+}
+
+fn search_jsonl(input: &Path, output: &Path, args: &[&str], count: usize) -> Vec<Value> {
+    let result = search(input, output, args);
     assert!(
         result.status.success(),
         "{}",
@@ -58,9 +62,9 @@ fn search_jsonl_records() {
     let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_files/vhdx/Security.evtx");
     let temp = tempfile::tempdir().unwrap();
     for (name, args, count) in [
-        ("unsorted.jsonl", &[][..], 4),
-        ("sorted.jsonl", &["--sort"][..], 4),
-        ("empty.jsonl", &["-F", "EventID:999999"][..], 0),
+        ("unsorted.jsonl", &["-L"][..], 4),
+        ("sorted.jsonl", &["-L", "--sort"][..], 4),
+        ("empty.jsonl", &["-L", "-F", "EventID:999999"][..], 0),
     ] {
         search_jsonl(&input, &temp.path().join(name), args, count);
     }
@@ -76,10 +80,50 @@ fn search_jsonl_across_input_files() {
         fs::copy(&fixture, inputs.join(name)).unwrap();
     }
     let output = temp.path().join("out.jsonl");
-    let records = search_jsonl(&inputs, &output, &["-F", "EventID:4698"], 2);
+    let records = search_jsonl(&inputs, &output, &["-L", "-F", "EventID:4698"], 2);
     for (record, name) in records.iter().zip(["a.evtx", "b.evtx"]) {
         assert_eq!(record["Record ID"], 352964);
         let file = Path::new(record["EvtxFile"].as_str().unwrap());
         assert_eq!(file.file_name().unwrap(), name);
     }
+}
+
+#[test]
+fn search_rejects_tab_separated_json_before_clobbering_output() {
+    let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_files/vhdx/Security.evtx");
+    let temp = tempfile::tempdir().unwrap();
+    let output = temp.path().join("existing.txt");
+    fs::write(&output, "keep this export").unwrap();
+
+    for (short, long) in [("-J", "--json-output"), ("-L", "--jsonl-output")] {
+        for args in [["-C", "-S", short], ["--clobber", long, "--tab-separator"]] {
+            let result = search(&input, &output, &args);
+            let error = String::from_utf8_lossy(&result.stderr);
+            assert_eq!(result.status.code(), Some(2), "{args:?}: {error}");
+            assert!(
+                error.contains("--tab-separator") && error.contains(long),
+                "{error}"
+            );
+            assert_eq!(fs::read_to_string(&output).unwrap(), "keep this export");
+        }
+    }
+}
+
+#[test]
+fn search_csv_still_separates_fields_with_tabs() {
+    let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_files/vhdx/Security.evtx");
+    let temp = tempfile::tempdir().unwrap();
+    let output = temp.path().join("results.csv");
+    let result = search(&input, &output, &["-S"]);
+    assert!(result.status.success(), "{result:?}");
+    let mut csv = csv::Reader::from_path(output).unwrap();
+    let fields = csv
+        .headers()
+        .unwrap()
+        .iter()
+        .position(|name| name == "AllFieldInfo")
+        .unwrap();
+    let first = csv.records().next().unwrap().unwrap();
+    assert!(first[fields].contains('\t'));
+    assert!(!first[fields].contains(" ¦ "));
 }

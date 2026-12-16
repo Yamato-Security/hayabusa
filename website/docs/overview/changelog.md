@@ -8,6 +8,7 @@
 **Bug Fixes:**
 
 - Fixed a crash with `-T, --visualize-timeline` on terminals about 34 to 44 columns wide, which also stopped the results summary from being printed. When the chart's timestamp labels do not fit, Hayabusa now prints a short message instead of the chart and continues with the results summary. (#1995) (@YamatoSecurity)
+- `search` now rejects `-S, --tab-separator` with JSON (`-J`) or JSONL (`-L`) output. Previously, combining these options merged all `AllFieldInfo` fields into one property. Use `-S` only for CSV output. (#2000) (@YamatoSecurity)
 
 ## 4.5.2 [2026/12/08] - December Release
 

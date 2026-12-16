@@ -551,7 +551,7 @@ Output:
   -L, --jsonl-output           Save the search results in JSONL format (ex: -L -o results.jsonl)
   -M, --multiline              CSV output အတွက် event field အချက်အလက်များကို newline character များဖြင့် ပိုင်းခြားရန်
   -o, --output <FILE>          Save the search results in CSV format (ex: search.csv)
-  -S, --tab-separator          Separate event field information by tabs
+  -S, --tab-separator          AllFieldInfo ကော်လံရှိ အကွက်များကို တက်ဘ်ဖြင့် ခွဲခြားရန် (CSV အတွက်သာ)
 
 Time Format:
       --european-time     Output timestamp in European time format (ex: 22-02-2022 22:00:00.123 +02:00)

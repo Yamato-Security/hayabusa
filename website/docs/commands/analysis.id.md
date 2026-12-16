@@ -551,7 +551,7 @@ Output:
   -L, --jsonl-output           Save the search results in JSONL format (ex: -L -o results.jsonl)
   -M, --multiline              Pisahkan informasi field event dengan karakter baris baru untuk output CSV
   -o, --output <FILE>          Save the search results in CSV format (ex: search.csv)
-  -S, --tab-separator          Separate event field information by tabs
+  -S, --tab-separator          Pisahkan bidang di kolom AllFieldInfo dengan tab (khusus CSV)
 
 Time Format:
       --european-time     Output timestamp in European time format (ex: 22-02-2022 22:00:00.123 +02:00)

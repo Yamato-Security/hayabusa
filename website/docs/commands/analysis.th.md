@@ -551,7 +551,7 @@ Output:
   -L, --jsonl-output           บันทึกผลการค้นหาในรูปแบบ JSONL (ex: -L -o results.jsonl)
   -M, --multiline              แยกข้อมูลฟิลด์เหตุการณ์ด้วยอักขระขึ้นบรรทัดใหม่สำหรับผลลัพธ์ CSV
   -o, --output <FILE>          บันทึกผลการค้นหาในรูปแบบ CSV (ex: search.csv)
-  -S, --tab-separator          แยกข้อมูลฟิลด์เหตุการณ์ด้วยแท็บ
+  -S, --tab-separator          คั่นฟิลด์ในคอลัมน์ AllFieldInfo ด้วยแท็บ (เฉพาะ CSV)
 
 Time Format:
       --european-time     แสดงเวลาในรูปแบบเวลายุโรป (ex: 22-02-2022 22:00:00.123 +02:00)

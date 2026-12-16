@@ -551,7 +551,7 @@ Output:
   -L, --jsonl-output           Die Suchergebnisse im JSONL-Format speichern (ex: -L -o results.jsonl)
   -M, --multiline              Ereignisfeldinformationen für die CSV-Ausgabe durch Zeilenumbrüche trennen
   -o, --output <FILE>          Die Suchergebnisse im CSV-Format speichern (ex: search.csv)
-  -S, --tab-separator          Ereignisfeldinformationen durch Tabulatoren trennen
+  -S, --tab-separator          Felder in der Spalte AllFieldInfo mit Tabulatoren trennen (nur CSV)
 
 Time Format:
       --european-time     Zeitstempel im europäischen Zeitformat ausgeben (ex: 22-02-2022 22:00:00.123 +02:00)

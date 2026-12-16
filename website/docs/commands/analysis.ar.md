@@ -551,7 +551,7 @@ Output:
   -L, --jsonl-output           حفظ نتائج البحث بتنسيق JSONL (ex: -L -o results.jsonl)
   -M, --multiline              فصل معلومات حقول الأحداث بأحرف سطر جديد لإخراج CSV
   -o, --output <FILE>          حفظ نتائج البحث بتنسيق CSV (ex: search.csv)
-  -S, --tab-separator          فصل معلومات حقول الأحداث بعلامات جدولة (tabs)
+  -S, --tab-separator          فصل الحقول في عمود AllFieldInfo بعلامات جدولة (CSV فقط)
 
 Time Format:
       --european-time     إخراج الطابع الزمني بتنسيق الوقت الأوروبي (ex: 22-02-2022 22:00:00.123 +02:00)

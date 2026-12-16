@@ -551,7 +551,7 @@ Output:
   -L, --jsonl-output           Save the search results in JSONL format (ex: -L -o results.jsonl)
   -M, --multiline              CSV 출력 시 이벤트 필드 정보를 개행 문자로 구분
   -o, --output <FILE>          Save the search results in CSV format (ex: search.csv)
-  -S, --tab-separator          Separate event field information by tabs
+  -S, --tab-separator          AllFieldInfo 열의 필드를 탭으로 구분 (CSV 출력 전용)
 
 Time Format:
       --european-time     Output timestamp in European time format (ex: 22-02-2022 22:00:00.123 +02:00)

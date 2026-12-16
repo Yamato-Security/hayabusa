@@ -551,7 +551,7 @@ Output:
   -L, --jsonl-output           Arama sonuçlarını JSONL biçiminde kaydet (ex: -L -o results.jsonl)
   -M, --multiline              CSV çıktısı için olay alanı bilgilerini yeni satır karakterleriyle ayır
   -o, --output <FILE>          Arama sonuçlarını CSV biçiminde kaydet (ex: search.csv)
-  -S, --tab-separator          Olay alanı bilgilerini sekmelerle ayır
+  -S, --tab-separator          AllFieldInfo sütunundaki alanları sekmelerle ayır (yalnızca CSV)
 
 Time Format:
       --european-time     Zaman damgasını Avrupa saat biçiminde çıktı ver (ex: 22-02-2022 22:00:00.123 +02:00)

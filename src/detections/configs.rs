@@ -1306,6 +1306,7 @@ impl TimeFormatOptions {
 
 #[derive(Args, Clone, Debug, Default)]
 #[clap(group(ArgGroup::new("search_input_filtering").args(["keywords", "regex"]).required(true)))]
+#[clap(group(ArgGroup::new("search_output_format").args(["multiline", "tab_separator", "json_output", "jsonl_output"])))]
 pub struct SearchOption {
     #[clap(flatten)]
     pub common_options: CommonOptions,
@@ -1413,22 +1414,22 @@ pub struct SearchOption {
     pub verbose: bool,
 
     /// Separate event field information by newline characters for CSV output
-    #[arg(help_heading = Some("Output"), short = 'M', long="multiline", conflicts_with = "tab_separator", display_order = 390)]
+    #[arg(help_heading = Some("Output"), short = 'M', long="multiline", display_order = 390)]
     pub multiline: bool,
 
-    /// Separate event field information by tabs
-    #[arg(help_heading = Some("Output"), short = 'S', long="tab-separator", requires = "output", conflicts_with = "multiline", display_order = 490)]
+    /// Separate fields in the AllFieldInfo column with tabs (CSV only)
+    #[arg(help_heading = Some("Output"), short = 'S', long="tab-separator", requires = "output", display_order = 490)]
     pub tab_separator: bool,
 
     #[clap(flatten)]
     pub clobber_opt: ClobberOption,
 
     /// Save the search results in JSON format (ex: -J -o results.json)
-    #[arg(help_heading = Some("Output"), short = 'J', long = "json-output", conflicts_with_all = ["jsonl_output", "multiline"], requires = "output", display_order = 100)]
+    #[arg(help_heading = Some("Output"), short = 'J', long = "json-output", requires = "output", display_order = 100)]
     pub json_output: bool,
 
     /// Save the search results in JSONL format (ex: -L -o results.jsonl)
-    #[arg(help_heading = Some("Output"), short = 'L', long = "jsonl-output", conflicts_with_all = ["jsonl_output", "multiline"], requires = "output", display_order = 100)]
+    #[arg(help_heading = Some("Output"), short = 'L', long = "jsonl-output", requires = "output", display_order = 100)]
     pub jsonl_output: bool,
 
     #[clap(flatten)]
