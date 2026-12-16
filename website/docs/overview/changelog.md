@@ -5,9 +5,16 @@
 
 ## Unreleased
 
+**Enhancements:**
+
+- Sped up scans of `.evtx` files and JSON logs. Hayabusa copied every event that passed the filters before rule matching, and it did this on the main thread while the other threads waited. It now passes each event on without copying it. Scans of large logs took about 3 to 7% less time in testing, and detection results are unchanged. (#1981) (@h4sec)
+- Sped up scans by running each rule only on events it can match. Most rules look for certain event IDs in one event log, but Hayabusa ran every rule on every event. It now works out from each rule's condition which channels and event IDs the rule can match, and skips the other events. In testing, scans took up to about 50% less time depending on the logs, and detection results are unchanged. (#1980) (@h4sec)
+
 **Bug Fixes:**
 
 - Fixed a crash with `-T, --visualize-timeline` on terminals about 34 to 44 columns wide, which also stopped the results summary from being printed. When the chart's timestamp labels do not fit, Hayabusa now prints a short message instead of the chart and continues with the results summary. (#1995) (@YamatoSecurity)
+- Fixed the `-L, --jsonl-output` option of the `search` command. Each result was written over several lines, and results from different files or batches could run together on one line, so JSONL tools could not read the output. Each result is now a complete JSON object on its own line. (#1998) (@AEP20)
+- `search` now rejects `-S, --tab-separator` with JSON (`-J`) or JSONL (`-L`) output. Previously, combining these options merged all `AllFieldInfo` fields into one property. Use `-S` only for CSV output. (#2000) (@YamatoSecurity)
 
 ## 4.5.2 [2026/12/08] - December Release
 

@@ -551,7 +551,7 @@ Output:
   -L, --jsonl-output           खोज परिणामों को JSONL प्रारूप में सहेजें (ex: -L -o results.jsonl)
   -M, --multiline              CSV आउटपुट के लिए इवेंट फ़ील्ड जानकारी को न्यूलाइन वर्णों द्वारा अलग करें
   -o, --output <FILE>          खोज परिणामों को CSV प्रारूप में सहेजें (ex: search.csv)
-  -S, --tab-separator          इवेंट फ़ील्ड जानकारी को टैब द्वारा अलग करें
+  -S, --tab-separator          AllFieldInfo कॉलम के फ़ील्ड को टैब से अलग करें (केवल CSV)
 
 Time Format:
       --european-time     यूरोपीय समय प्रारूप में टाइमस्टैम्प आउटपुट करें (ex: 22-02-2022 22:00:00.123 +02:00)

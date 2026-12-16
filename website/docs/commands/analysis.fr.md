@@ -551,7 +551,7 @@ Output:
   -L, --jsonl-output           Save the search results in JSONL format (ex: -L -o results.jsonl)
   -M, --multiline              Séparer les informations des champs d'événement par des caractères de saut de ligne pour la sortie CSV
   -o, --output <FILE>          Save the search results in CSV format (ex: search.csv)
-  -S, --tab-separator          Separate event field information by tabs
+  -S, --tab-separator          Séparer les champs de la colonne AllFieldInfo par des tabulations (CSV uniquement)
 
 Time Format:
       --european-time     Output timestamp in European time format (ex: 22-02-2022 22:00:00.123 +02:00)

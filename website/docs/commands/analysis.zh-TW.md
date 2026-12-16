@@ -551,7 +551,7 @@ Output:
   -L, --jsonl-output           以 JSONL 格式儲存搜尋結果 (ex: -L -o results.jsonl)
   -M, --multiline              在 CSV 輸出中以換行字元分隔事件欄位資訊
   -o, --output <FILE>          以 CSV 格式儲存搜尋結果 (ex: search.csv)
-  -S, --tab-separator          以定位字元分隔事件欄位資訊
+  -S, --tab-separator          以定位字元分隔 AllFieldInfo 欄中的各個欄位（僅限 CSV 輸出）
 
 Time Format:
       --european-time     以歐洲時間格式輸出時間戳記 (ex: 22-02-2022 22:00:00.123 +02:00)
