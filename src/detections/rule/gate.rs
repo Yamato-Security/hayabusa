@@ -12,12 +12,13 @@
 // governing rights and limitations under the RPL.
 
 use compact_str::CompactString;
+use indexmap::IndexSet;
 
 use super::RuleNode;
 use super::selectionnodes::{LogicalOp, NarySelectionNode, RefSelectionNode};
 use crate::detections::rule::selectionnodes::{LeafSelectionNode, SelectionNode};
 
-/// Sound per-rule log-source prefilter derived directly from the compiled [`SelectionNode`] AST.
+/// Sound per-rule log-source prefilter derived directly from the compiled `SelectionNode` AST.
 ///
 /// Whenever `rule.detection.select(record)` returns `true`, the record's `(Channel, EventID)` pair
 /// (each ASCII-lowercased to match `fast_match::eq_ignore_case` and `EventID` integer matching) is
@@ -42,12 +43,14 @@ pub enum RuleGate {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum ValueSet {
     Any,
-    OneOf(Vec<CompactString>),
+    // Deduplicate as we combine selections without repeatedly scanning long lists.
+    // Preserve the rule's first-seen order when producing the gate vectors.
+    OneOf(IndexSet<CompactString>),
 }
 
 impl ValueSet {
     fn empty() -> Self {
-        ValueSet::OneOf(Vec::new())
+        ValueSet::OneOf(IndexSet::new())
     }
 
     fn is_empty(&self) -> bool {
@@ -57,14 +60,9 @@ impl ValueSet {
     fn intersect(self, other: Self) -> Self {
         match (self, other) {
             (ValueSet::Any, x) | (x, ValueSet::Any) => x,
-            (ValueSet::OneOf(a), ValueSet::OneOf(b)) => {
-                let mut out = Vec::with_capacity(a.len().min(b.len()));
-                for item in a {
-                    if b.contains(&item) && !out.contains(&item) {
-                        out.push(item);
-                    }
-                }
-                ValueSet::OneOf(out)
+            (ValueSet::OneOf(mut a), ValueSet::OneOf(b)) => {
+                a.retain(|value| b.contains(value));
+                ValueSet::OneOf(a)
             }
         }
     }
@@ -73,11 +71,7 @@ impl ValueSet {
         match (self, other) {
             (ValueSet::Any, _) | (_, ValueSet::Any) => ValueSet::Any,
             (ValueSet::OneOf(mut a), ValueSet::OneOf(b)) => {
-                for item in b {
-                    if !a.contains(&item) {
-                        a.push(item);
-                    }
-                }
+                a.extend(b);
                 ValueSet::OneOf(a)
             }
         }
@@ -134,12 +128,12 @@ fn extract_node(node: &dyn SelectionNode) -> Constraint {
     if let Some(leaf) = node.downcast_ref::<LeafSelectionNode>() {
         return match leaf.exact_channel_or_event_id() {
             Some(("Channel", val)) => Constraint {
-                channel: ValueSet::OneOf(vec![val]),
+                channel: ValueSet::OneOf(IndexSet::from([val])),
                 event_id: ValueSet::Any,
             },
             Some(("EventID", val)) => Constraint {
                 channel: ValueSet::Any,
-                event_id: ValueSet::OneOf(vec![val]),
+                event_id: ValueSet::OneOf(IndexSet::from([val])),
             },
             _ => Constraint::any(),
         };
@@ -191,11 +185,15 @@ pub fn extract_rule_gate(rule: &RuleNode) -> RuleGate {
         (ValueSet::OneOf(c), _) if c.is_empty() => RuleGate::Never,
         (_, ValueSet::OneOf(e)) if e.is_empty() => RuleGate::Never,
         (ValueSet::Any, ValueSet::Any) => RuleGate::All,
-        (ValueSet::OneOf(channels), ValueSet::Any) => RuleGate::ChannelOnly(channels),
-        (ValueSet::Any, ValueSet::OneOf(event_ids)) => RuleGate::EventIdOnly(event_ids),
+        (ValueSet::OneOf(channels), ValueSet::Any) => {
+            RuleGate::ChannelOnly(channels.into_iter().collect())
+        }
+        (ValueSet::Any, ValueSet::OneOf(event_ids)) => {
+            RuleGate::EventIdOnly(event_ids.into_iter().collect())
+        }
         (ValueSet::OneOf(channels), ValueSet::OneOf(event_ids)) => RuleGate::ChannelAndEventId {
-            channels,
-            event_ids,
+            channels: channels.into_iter().collect(),
+            event_ids: event_ids.into_iter().collect(),
         },
     }
 }
@@ -263,6 +261,30 @@ detection:
                 ],
                 event_ids: vec!["104".into(), "1102".into()],
             }
+        );
+    }
+
+    #[test]
+    fn large_event_id_lists_keep_first_seen_order_across_union_and_intersection() {
+        // The two selections repeat IDs in different orders.
+        let ids = (1..=1024)
+            .map(|id| id.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let gate = gate_from_yaml(&format!(
+            r#"
+title: Test
+detection:
+    first:
+        EventID: [1024, 42, {ids}, 42]
+    second:
+        EventID: [5000, 17, 42, 17, 1024, 1]
+    condition: first and second
+"#
+        ));
+        assert_eq!(
+            gate,
+            RuleGate::EventIdOnly(vec!["1024".into(), "42".into(), "1".into(), "17".into()])
         );
     }
 

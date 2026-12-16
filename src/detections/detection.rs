@@ -2612,6 +2612,96 @@ mod tests {
         }
     }
 
+    fn gate_record(config: &StoredStatic, channel: &str, event_id: u32) -> super::EvtxRecordInfo {
+        utils::create_rec_info(
+            serde_json::json!({"Event": {"System": {
+                "Channel": channel,
+                "EventID": event_id,
+                "Computer": "host",
+                "TimeCreated_attributes": {"SystemTime": "2026-01-01T00:00:00Z"}
+            }}}),
+            "gate.evtx".to_string(),
+            &nested::Nested::from_iter(["Channel", "EventID"]),
+            &false,
+            &false,
+            &config.eventkey_alias,
+        )
+    }
+
+    #[test]
+    fn merged_candidates_follow_record_order_without_duplicates() {
+        use super::{BatchIndex, CandidateRecords, RuleGate};
+
+        let config = create_dummy_stored_static();
+        let records = [
+            gate_record(&config, "Security", 4624),
+            gate_record(&config, "System", 4625),
+            gate_record(&config, "SECURITY", 4625),
+            gate_record(&config, "Security", 4688),
+            gate_record(&config, "Security", 4624),
+        ];
+        let index = BatchIndex::build(&records, true);
+        // Deliberately request the same slice twice and in a different order from the log.
+        let ids = vec!["4625".into(), "4624".into(), "4625".into()];
+        for (gate, expected) in [
+            (RuleGate::EventIdOnly(ids.clone()), vec![0, 1, 2, 4]),
+            (
+                RuleGate::ChannelAndEventId {
+                    channels: vec!["security".into()],
+                    event_ids: ids,
+                },
+                vec![0, 2, 4],
+            ),
+            (
+                RuleGate::ChannelOnly(vec!["system".into(), "security".into()]),
+                vec![0, 1, 2, 3, 4],
+            ),
+        ] {
+            let CandidateRecords::Merged(indices) = index.candidates_for(&gate) else {
+                panic!("expected merged candidates for {gate:?}");
+            };
+            assert_eq!(indices, expected, "{gate:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn count_survives_a_batch_without_candidates() {
+        use std::sync::Arc;
+
+        let config = Arc::new(create_dummy_stored_static());
+        let yaml = YamlLoader::load_from_str(
+            r#"
+title: Count across batches
+detection:
+    selection:
+        Channel: Security
+        EventID: [4624, 4625, 4624]
+    condition: selection | count() >= 2
+"#,
+        )
+        .unwrap()
+        .remove(0);
+        let mut rule = create_rule("count.yml".into(), yaml);
+        rule.init(&config).unwrap();
+        let mut detection = Detection::new(vec![rule]);
+
+        // The middle batch skips this rule. Its accumulated state must survive the skip.
+        for id in [4624, 4688, 4625] {
+            let batch = vec![gate_record(&config, "Security", id)];
+            (detection, _) = detection.execute_rules(batch, Arc::clone(&config)).await;
+            if id != 4625 {
+                assert!(
+                    detection.rules[0]
+                        .judge_satisfy_aggcondition(&config)
+                        .is_empty()
+                );
+            }
+        }
+        let results = detection.rules[0].judge_satisfy_aggcondition(&config);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].data, 2);
+    }
+
     #[test]
     fn test_shadow_equivalence_real_rules_and_edge_cases() {
         use super::{BatchIndex, CandidateRecords};
