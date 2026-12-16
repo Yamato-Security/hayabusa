@@ -59,6 +59,19 @@ impl DefaultMatcher {
         pipe.get_eqfield()
     }
 
+    /// Returns the unescaped exact literal if this matcher is a plain, un-negated exact match
+    /// (ASCII case-insensitive equality via `FastMatch::Exact`). Any pipe modifier, negation,
+    /// wildcard, or regex fallback returns `None`.
+    pub(in crate::detections::rule) fn exact_literal(&self) -> Option<&str> {
+        if self.neg_match || !self.pipes.is_empty() {
+            return None;
+        }
+        match self.fast_match.as_deref() {
+            Some([FastMatch::Exact(literal)]) => Some(literal.as_str()),
+            _ => None,
+        }
+    }
+
     /// Returns true if the value matches any of this matcher's compiled regexes.
     /// Note that Regex::is_match() performs a substring search, so any anchoring must be
     /// expressed in the pattern itself.

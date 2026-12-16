@@ -17,9 +17,11 @@ mod condition_parser;
 pub mod correlation_parser;
 pub(crate) mod count;
 mod fast_match;
+pub mod gate;
 mod matchers;
 mod rulenode;
 mod selectionnodes;
 
 pub use count::AggResult;
+pub use gate::{RuleGate, extract_rule_gate};
 pub use rulenode::*;

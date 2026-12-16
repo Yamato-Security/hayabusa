@@ -34,7 +34,9 @@ use crate::detections::field_data_map::FieldDataMapKey;
 use crate::detections::message::{AlertMessage, DetectInfo, TAGS_CONFIG};
 use crate::detections::rule::correlation_parser::parse_correlation_rules;
 use crate::detections::rule::count::{AggRecordTimeInfo, get_sec_timeframe};
-use crate::detections::rule::{self, AggResult, CorrelationType, RuleNode};
+use crate::detections::rule::{
+    self, AggResult, CorrelationType, RuleGate, RuleNode, extract_rule_gate,
+};
 use crate::detections::utils::{
     create_recordinfos, format_time, get_writable_color, write_color_buffer,
 };
@@ -70,15 +72,213 @@ impl EvtxRecordInfo {
     }
 }
 
+struct ChannelBucket {
+    all_slice: usize,
+    by_event_id: HashMap<CompactString, usize>,
+}
+
+struct BatchIndex {
+    slices: Vec<Vec<usize>>,
+    by_channel: HashMap<CompactString, ChannelBucket>,
+    by_event_id: HashMap<CompactString, usize>,
+}
+
+#[derive(Clone, Debug)]
+enum CandidateRecords {
+    None,
+    All,
+    SingleSlice(usize),
+    Merged(Vec<usize>),
+}
+
+enum SliceCollector {
+    Empty,
+    One(usize),
+    Many(Vec<usize>),
+}
+
+impl SliceCollector {
+    fn push(&mut self, slice_id: usize) {
+        match self {
+            SliceCollector::Empty => *self = SliceCollector::One(slice_id),
+            SliceCollector::One(prev) => {
+                let first = *prev;
+                *self = SliceCollector::Many(vec![first, slice_id]);
+            }
+            SliceCollector::Many(ids) => ids.push(slice_id),
+        }
+    }
+
+    fn finish(self, slices: &[Vec<usize>]) -> CandidateRecords {
+        match self {
+            SliceCollector::Empty => CandidateRecords::None,
+            SliceCollector::One(id) => CandidateRecords::SingleSlice(id),
+            SliceCollector::Many(ids) => {
+                let cap: usize = ids.iter().map(|&id| slices[id].len()).sum();
+                let mut merged = Vec::with_capacity(cap);
+                for id in ids {
+                    merged.extend_from_slice(&slices[id]);
+                }
+                // Slices may come from multiple EventIDs within the same batch; restore strict
+                // ascending batch record order and remove duplicates (if a rule gate lists duplicates).
+                merged.sort_unstable();
+                merged.dedup();
+                CandidateRecords::Merged(merged)
+            }
+        }
+    }
+}
+
+fn append_slice_index(
+    slices: &mut Vec<Vec<usize>>,
+    map: &mut HashMap<CompactString, usize>,
+    key_lower: &str,
+    record_idx: usize,
+) {
+    if let Some(&slice_idx) = map.get(key_lower) {
+        slices[slice_idx].push(record_idx);
+    } else {
+        let slice_idx = slices.len();
+        slices.push(vec![record_idx]);
+        map.insert(CompactString::from(key_lower), slice_idx);
+    }
+}
+
+impl BatchIndex {
+    fn build(records: &[EvtxRecordInfo], build_event_id_index: bool) -> Self {
+        let mut slices: Vec<Vec<usize>> = Vec::new();
+        let mut by_channel: HashMap<CompactString, ChannelBucket> = HashMap::new();
+        let mut by_event_id: HashMap<CompactString, usize> = HashMap::new();
+
+        let mut ch_buf = String::with_capacity(64);
+        let mut eid_buf = String::with_capacity(16);
+
+        for (idx, rec) in records.iter().enumerate() {
+            let has_eid = if let Some(eid_raw) = rec.get_value("EventID") {
+                eid_buf.clear();
+                eid_buf.push_str(eid_raw);
+                eid_buf.make_ascii_lowercase();
+                true
+            } else {
+                false
+            };
+
+            if let Some(ch_raw) = rec.get_value("Channel") {
+                ch_buf.clear();
+                ch_buf.push_str(ch_raw);
+                ch_buf.make_ascii_lowercase();
+                if let Some(bucket) = by_channel.get_mut(ch_buf.as_str()) {
+                    slices[bucket.all_slice].push(idx);
+                    if has_eid {
+                        append_slice_index(
+                            &mut slices,
+                            &mut bucket.by_event_id,
+                            eid_buf.as_str(),
+                            idx,
+                        );
+                    }
+                } else {
+                    let all_slice = slices.len();
+                    slices.push(vec![idx]);
+                    let mut bucket_eids = HashMap::new();
+                    if has_eid {
+                        append_slice_index(&mut slices, &mut bucket_eids, eid_buf.as_str(), idx);
+                    }
+                    by_channel.insert(
+                        CompactString::from(ch_buf.as_str()),
+                        ChannelBucket {
+                            all_slice,
+                            by_event_id: bucket_eids,
+                        },
+                    );
+                }
+            }
+
+            if build_event_id_index && has_eid {
+                append_slice_index(&mut slices, &mut by_event_id, eid_buf.as_str(), idx);
+            }
+        }
+
+        BatchIndex {
+            slices,
+            by_channel,
+            by_event_id,
+        }
+    }
+
+    fn candidates_for(&self, gate: &RuleGate) -> CandidateRecords {
+        match gate {
+            RuleGate::Never => CandidateRecords::None,
+            RuleGate::All => CandidateRecords::All,
+            RuleGate::ChannelOnly(channels) => {
+                let mut collector = SliceCollector::Empty;
+                for ch in channels {
+                    if let Some(bucket) = self.by_channel.get(ch.as_str()) {
+                        collector.push(bucket.all_slice);
+                    }
+                }
+                collector.finish(&self.slices)
+            }
+            RuleGate::EventIdOnly(event_ids) => {
+                let mut collector = SliceCollector::Empty;
+                for eid in event_ids {
+                    if let Some(&slice_id) = self.by_event_id.get(eid.as_str()) {
+                        collector.push(slice_id);
+                    }
+                }
+                collector.finish(&self.slices)
+            }
+            RuleGate::ChannelAndEventId {
+                channels,
+                event_ids,
+            } => {
+                let mut collector = SliceCollector::Empty;
+                for ch in channels {
+                    if let Some(bucket) = self.by_channel.get(ch.as_str()) {
+                        for eid in event_ids {
+                            if let Some(&slice_id) = bucket.by_event_id.get(eid.as_str()) {
+                                collector.push(slice_id);
+                            }
+                        }
+                    }
+                }
+                collector.finish(&self.slices)
+            }
+        }
+    }
+}
+
+enum RuleExecution {
+    Skipped(Box<RuleNode>),
+    Spawned(JoinHandle<(RuleNode, Vec<DetectInfo>)>),
+}
+
 /// Holds all loaded detection rules and runs them against event records.
 #[derive(Debug)]
 pub struct Detection {
     rules: Vec<RuleNode>,
+    rule_gates: Vec<RuleGate>,
+    has_event_id_only_gates: bool,
 }
 
 impl Detection {
     pub fn new(rule_nodes: Vec<RuleNode>) -> Detection {
-        Detection { rules: rule_nodes }
+        let mut has_event_id_only_gates = false;
+        let rule_gates = rule_nodes
+            .iter()
+            .map(|rule| {
+                let gate = extract_rule_gate(rule);
+                if matches!(gate, RuleGate::EventIdOnly(_)) {
+                    has_event_id_only_gates = true;
+                }
+                gate
+            })
+            .collect();
+        Detection {
+            rules: rule_nodes,
+            rule_gates,
+            has_event_id_only_gates,
+        }
     }
 
     pub fn start(
@@ -185,43 +385,56 @@ impl Detection {
         ret
     }
 
-    // Execute all rules against all event records; each rule runs in its own async task.
+    // Execute all rules against candidate event records admitted by each rule's AST log-source gate;
+    // each active rule runs in its own async task.
     async fn execute_rules(
         mut self,
         records: Vec<EvtxRecordInfo>,
         stored_static: Arc<StoredStatic>,
     ) -> (Self, Vec<DetectInfo>) {
+        let batch_index = Arc::new(BatchIndex::build(&records, self.has_event_id_only_gates));
         let records_arc = Arc::new(records);
-        // Spawn an async task for each rule and start executing them.
         let rules = self.rules;
-        let handles: Vec<JoinHandle<(RuleNode, Vec<DetectInfo>)>> =
-            rules
-                .into_iter()
-                .map(|rule| {
-                    let records_cloned = Arc::clone(&records_arc);
-                    let stored_static_cloned = Arc::clone(&stored_static);
-                    spawn(async move {
-                        Detection::execute_rule(rule, records_cloned, stored_static_cloned)
-                    })
-                })
-                .collect();
+        let executions: Vec<RuleExecution> = rules
+            .into_iter()
+            .zip(&self.rule_gates)
+            .map(|(rule, gate)| {
+                let candidates = batch_index.candidates_for(gate);
+                if matches!(candidates, CandidateRecords::None) {
+                    return RuleExecution::Skipped(Box::new(rule));
+                }
+                let records_cloned = Arc::clone(&records_arc);
+                let batch_cloned = Arc::clone(&batch_index);
+                let stored_static_cloned = Arc::clone(&stored_static);
+                RuleExecution::Spawned(spawn(async move {
+                    Detection::execute_rule(
+                        rule,
+                        records_cloned,
+                        batch_cloned,
+                        candidates,
+                        stored_static_cloned,
+                    )
+                }))
+            })
+            .collect();
 
-        // Wait for all tasks to complete execution.
-        let mut rules = vec![];
+        // Wait for all tasks to complete execution, preserving exact rule and record ordering.
+        let mut rules = Vec::with_capacity(executions.len());
         let mut all_log_records = vec![];
-        for handle in handles {
-            let (ret_rule, log_records) = handle.await.unwrap();
-            rules.push(ret_rule);
-            for log_record in log_records {
-                all_log_records.push(log_record);
+        for exec in executions {
+            match exec {
+                RuleExecution::Skipped(ret_rule) => rules.push(*ret_rule),
+                RuleExecution::Spawned(handle) => {
+                    let (ret_rule, log_records) = handle.await.unwrap();
+                    rules.push(ret_rule);
+                    for log_record in log_records {
+                        all_log_records.push(log_record);
+                    }
+                }
             }
         }
 
-        // rules.into_iter() at the top of this function moved every rule out of self.rules and
-        // into execute_rule(), so self.rules no longer has ownership. Returning an object whose
-        // member variable has been moved out of is a compile error (E0382), so ownership is given
-        // back to self.rules here. This is why Detection::execute_rule returns the rule it
-        // received as an argument.
+        // Ownership is returned to self.rules after moving items into spawned/skipped tasks.
         self.rules = rules;
 
         (self, all_log_records)
@@ -361,46 +574,66 @@ impl Detection {
         ret
     }
 
-    // Execute one rule against multiple event records.
+    // Execute one rule against its admitted candidate event records.
     fn execute_rule(
         mut rule: RuleNode,
         records: Arc<Vec<EvtxRecordInfo>>,
+        batch_index: Arc<BatchIndex>,
+        candidates: CandidateRecords,
         stored_static: Arc<StoredStatic>,
     ) -> (RuleNode, Vec<DetectInfo>) {
         let agg_condition = rule.has_agg_condition();
-        let stored_static = stored_static.as_ref();
+        let stored_static_ref = stored_static.as_ref();
+        let all_records = records.as_ref();
         let mut ret = vec![];
-        for record_info in records.as_ref() {
+
+        let mut eval_one = |record_info: &EvtxRecordInfo| {
             let result = rule.select(
                 record_info,
-                stored_static.verbose_flag,
-                stored_static.quiet_errors_flag,
-                stored_static.json_input_flag,
-                &stored_static.eventkey_alias,
-                &stored_static.error_log_stack,
+                stored_static_ref.verbose_flag,
+                stored_static_ref.quiet_errors_flag,
+                stored_static_ref.json_input_flag,
+                &stored_static_ref.eventkey_alias,
+                &stored_static_ref.error_log_stack,
             );
             if !result {
-                continue;
+                return;
             }
 
-            if stored_static.pivot_keyword_list_flag {
+            if stored_static_ref.pivot_keyword_list_flag {
                 insert_pivot_keyword(
                     &record_info.record,
-                    &stored_static.eventkey_alias,
-                    &stored_static.pivot_keyword,
+                    &stored_static_ref.eventkey_alias,
+                    &stored_static_ref.pivot_keyword,
                 );
-                continue;
+                return;
             }
 
-            // If the rule has no aggregation condition, output the detection as-is. Rules with an
-            // aggregation condition count matches inside rule.select() and their messages are
-            // created later by add_aggcondition_msg().
             if !agg_condition {
                 ret.push(Detection::create_log_record(
                     &rule,
                     record_info,
-                    stored_static,
+                    stored_static_ref,
                 ));
+            }
+        };
+
+        match candidates {
+            CandidateRecords::None => {}
+            CandidateRecords::All => {
+                for record_info in all_records {
+                    eval_one(record_info);
+                }
+            }
+            CandidateRecords::SingleSlice(slice_id) => {
+                for &idx in &batch_index.slices[slice_id] {
+                    eval_one(&all_records[idx]);
+                }
+            }
+            CandidateRecords::Merged(indices) => {
+                for idx in indices {
+                    eval_one(&all_records[idx]);
+                }
             }
         }
 
@@ -2377,5 +2610,266 @@ mod tests {
                     )));
             }
         }
+    }
+
+    fn gate_record(config: &StoredStatic, channel: &str, event_id: u32) -> super::EvtxRecordInfo {
+        utils::create_rec_info(
+            serde_json::json!({"Event": {"System": {
+                "Channel": channel,
+                "EventID": event_id,
+                "Computer": "host",
+                "TimeCreated_attributes": {"SystemTime": "2026-01-01T00:00:00Z"}
+            }}}),
+            "gate.evtx".to_string(),
+            &nested::Nested::from_iter(["Channel", "EventID"]),
+            &false,
+            &false,
+            &config.eventkey_alias,
+        )
+    }
+
+    #[test]
+    fn merged_candidates_follow_record_order_without_duplicates() {
+        use super::{BatchIndex, CandidateRecords, RuleGate};
+
+        let config = create_dummy_stored_static();
+        let records = [
+            gate_record(&config, "Security", 4624),
+            gate_record(&config, "System", 4625),
+            gate_record(&config, "SECURITY", 4625),
+            gate_record(&config, "Security", 4688),
+            gate_record(&config, "Security", 4624),
+        ];
+        let index = BatchIndex::build(&records, true);
+        // Deliberately request the same slice twice and in a different order from the log.
+        let ids = vec!["4625".into(), "4624".into(), "4625".into()];
+        for (gate, expected) in [
+            (RuleGate::EventIdOnly(ids.clone()), vec![0, 1, 2, 4]),
+            (
+                RuleGate::ChannelAndEventId {
+                    channels: vec!["security".into()],
+                    event_ids: ids,
+                },
+                vec![0, 2, 4],
+            ),
+            (
+                RuleGate::ChannelOnly(vec!["system".into(), "security".into()]),
+                vec![0, 1, 2, 3, 4],
+            ),
+        ] {
+            let CandidateRecords::Merged(indices) = index.candidates_for(&gate) else {
+                panic!("expected merged candidates for {gate:?}");
+            };
+            assert_eq!(indices, expected, "{gate:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn count_survives_a_batch_without_candidates() {
+        use std::sync::Arc;
+
+        let config = Arc::new(create_dummy_stored_static());
+        let yaml = YamlLoader::load_from_str(
+            r#"
+title: Count across batches
+detection:
+    selection:
+        Channel: Security
+        EventID: [4624, 4625, 4624]
+    condition: selection | count() >= 2
+"#,
+        )
+        .unwrap()
+        .remove(0);
+        let mut rule = create_rule("count.yml".into(), yaml);
+        rule.init(&config).unwrap();
+        let mut detection = Detection::new(vec![rule]);
+
+        // The middle batch skips this rule. Its accumulated state must survive the skip.
+        for id in [4624, 4688, 4625] {
+            let batch = vec![gate_record(&config, "Security", id)];
+            (detection, _) = detection.execute_rules(batch, Arc::clone(&config)).await;
+            if id != 4625 {
+                assert!(
+                    detection.rules[0]
+                        .judge_satisfy_aggcondition(&config)
+                        .is_empty()
+                );
+            }
+        }
+        let results = detection.rules[0].judge_satisfy_aggcondition(&config);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].data, 2);
+    }
+
+    #[test]
+    fn test_shadow_equivalence_real_rules_and_edge_cases() {
+        use super::{BatchIndex, CandidateRecords};
+        use crate::detections::utils;
+        use crate::options::htmlreport;
+        use nested::Nested;
+        use std::collections::HashSet;
+        use std::sync::Arc;
+
+        let stored_static = Arc::new(create_dummy_stored_static());
+        let mut html_reporter = htmlreport::HtmlReporter::new();
+        let exclude = filter::RuleExclude::default();
+        let rules_dir = Path::new("rules/sigma/builtin/security");
+        let loaded_rules = if rules_dir.exists() {
+            Detection::parse_rule_files(
+                "informational",
+                "",
+                rules_dir,
+                &exclude,
+                stored_static.as_ref(),
+                &mut html_reporter,
+            )
+        } else {
+            vec![]
+        };
+
+        // Add synthetic rules covering every AST gate construct and edge case.
+        let extra_yamls = [
+            r#"
+title: Plain Sec 4688
+level: medium
+status: stable
+detection:
+    selection:
+        Channel: Security
+        EventID: 4688
+    condition: selection
+details: 'hit'
+"#,
+            r#"
+title: Wildcard Channel EventIdOnly
+level: medium
+status: stable
+detection:
+    selection:
+        Channel: 'Microsoft-Windows-Security-Mitigations*'
+        EventID: [11, 12]
+    condition: selection
+details: 'hit'
+"#,
+            r#"
+title: Or With Unconstrained Opts Out
+level: medium
+status: stable
+detection:
+    s1:
+        Channel: System
+        EventID: 7045
+    s2:
+        Image|contains: 'whoami'
+    condition: s1 or s2
+details: 'hit'
+"#,
+            r#"
+title: Case Insensitive Channel and Not Filter
+level: medium
+status: stable
+detection:
+    sel:
+        Channel: 'mIcRoSoFt-wInDoWs-sYsMoN/oPeRaTiOnAl'
+        EventID: ['1', '3']
+    filter:
+        Channel: Application
+    condition: sel and not filter
+details: 'hit'
+"#,
+        ];
+
+        let mut all_rules = loaded_rules;
+        for (i, ys) in extra_yamls.iter().enumerate() {
+            let mut doc = YamlLoader::load_from_str(ys)
+                .unwrap()
+                .into_iter()
+                .next()
+                .unwrap();
+            let mut rn = create_rule(
+                format!("synth_{i}.yml"),
+                std::mem::replace(&mut doc, Yaml::Null),
+            );
+            rn.init(stored_static.as_ref()).unwrap();
+            all_rules.push(rn);
+        }
+
+        let record_jsons = [
+            r#"{"Event":{"System":{"Channel":"Security","EventID":"4688","Computer":"DC1","EventRecordID":"1","TimeCreated_attributes":{"SystemTime":"2026-01-01T00:00:01Z"}},"EventData":{"NewProcessName":"C:\\Windows\\System32\\cmd.exe","CommandLine":"cmd.exe"}}}"#,
+            r#"{"Event":{"System":{"Channel":"SECURITY","EventID":"4624","Computer":"DC1","EventRecordID":"2","TimeCreated_attributes":{"SystemTime":"2026-01-01T00:00:02Z"}},"EventData":{"LogonType":"10","TargetUserName":"admin"}}}"#,
+            r#"{"Event":{"System":{"Channel":"Microsoft-Windows-Security-Mitigations/KernelMode","EventID":"12","Computer":"WK1","EventRecordID":"3","TimeCreated_attributes":{"SystemTime":"2026-01-01T00:00:03Z"}},"EventData":{}}}"#,
+            r#"{"Event":{"System":{"Channel":"Microsoft-Windows-Sysmon/Operational","EventID":"1","Computer":"WK1","EventRecordID":"4","TimeCreated_attributes":{"SystemTime":"2026-01-01T00:00:04Z"}},"EventData":{"Image":"C:\\Tools\\whoami.exe"}}}"#,
+            r#"{"Event":{"System":{"Channel":"System","EventID":"104","Computer":"WK2","EventRecordID":"5","TimeCreated_attributes":{"SystemTime":"2026-01-01T00:00:05Z"}},"EventData":{}}}"#,
+            r#"{"Event":{"System":{"EventID":"11","Computer":"WK2","EventRecordID":"6","TimeCreated_attributes":{"SystemTime":"2026-01-01T00:00:06Z"}},"EventData":{"Image":"C:\\Temp\\whoami.exe"}}}"#,
+        ];
+
+        let mut all_keys: HashSet<String> = HashSet::from([
+            "Channel".to_string(),
+            "EventID".to_string(),
+            "Computer".to_string(),
+            "EventRecordID".to_string(),
+        ]);
+        for r in &all_rules {
+            for k in detections::rule::get_detection_keys(r).iter() {
+                all_keys.insert(k.to_string());
+            }
+        }
+        let mut key_nested = Nested::<String>::new();
+        for k in &all_keys {
+            key_nested.push(k.as_str());
+        }
+
+        let mut records = Vec::new();
+        for rj in &record_jsons {
+            let val: Value = serde_json::from_str(rj).unwrap();
+            records.push(utils::create_rec_info(
+                val,
+                "shadow.evtx".to_string(),
+                &key_nested,
+                &false,
+                &false,
+                &stored_static.eventkey_alias,
+            ));
+        }
+
+        let detection = Detection::new(all_rules);
+        let batch_index = BatchIndex::build(&records, detection.has_event_id_only_gates);
+
+        // Shadow proof: for every rule AND every record skipped by its RuleGate, verify that
+        // evaluating the rule directly produces `false` (zero false negatives).
+        let mut skipped_pairs = 0usize;
+        for (r_idx, rule) in detection.rules.iter().enumerate() {
+            let gate = &detection.rule_gates[r_idx];
+            let candidates = batch_index.candidates_for(gate);
+            let mut admitted: HashSet<usize> = HashSet::new();
+            match &candidates {
+                CandidateRecords::None => {}
+                CandidateRecords::All => admitted.extend(0..records.len()),
+                CandidateRecords::SingleSlice(sid) => {
+                    admitted.extend(batch_index.slices[*sid].iter().copied());
+                }
+                CandidateRecords::Merged(idxs) => {
+                    admitted.extend(idxs.iter().copied());
+                }
+            }
+            for (rec_idx, rec) in records.iter().enumerate() {
+                if !admitted.contains(&rec_idx) {
+                    skipped_pairs += 1;
+                    assert!(
+                        !rule.detection.select(rec, &stored_static.eventkey_alias),
+                        "Shadow mismatch: rule {} was gated out on record {} ({:?}, {:?}) yet matched!",
+                        rule.rule_path,
+                        rec_idx,
+                        rec.get_value("Channel"),
+                        rec.get_value("EventID"),
+                    );
+                }
+            }
+        }
+        assert!(
+            skipped_pairs > 0,
+            "expected gate to skip non-matching pairs"
+        );
     }
 }
