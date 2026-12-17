@@ -672,9 +672,30 @@ struct SaclCandidate {
 pub struct WizardCounts {
     pub by_status: RuleCounts,
     sacl: Vec<SaclCandidate>,
+    placeholders: Option<std::collections::HashMap<String, Vec<String>>>,
 }
 
 impl WizardCounts {
+    // Match the loader's handling of |expand before counting a rule. Most
+    // files have no placeholders, so avoid a second YAML traversal for them.
+    fn parse_documents(&mut self, source: &str) -> Result<Vec<Yaml>, yaml_rust2::ScanError> {
+        let mut docs = YamlLoader::load_from_str(source)?;
+        if source.contains("|expand") {
+            let values = self.placeholders.get_or_insert_with(|| {
+                read_expand_files(CURRENT_EXE_PATH.join("config/expand")).unwrap_or_default()
+            });
+            docs.retain_mut(|doc| {
+                let (mut found, mut enabled) = (false, false);
+                let expanded = process_yaml(doc, values, &mut found, &mut enabled);
+                if enabled {
+                    *doc = expanded;
+                }
+                !found || enabled
+            });
+        }
+        Ok(docs)
+    }
+
     pub fn eligible_sacl_rules(&self, stored_static: &StoredStatic) -> usize {
         let Some(options) = &stored_static.output_option else {
             return 0;
@@ -731,8 +752,7 @@ pub fn count_wizard_rules<P: AsRef<Path>>(
     if metadata.is_err() {
         return;
     }
-    let mut yaml_docs = vec![];
-    if metadata.unwrap().file_type().is_file() {
+    let yaml_docs = if metadata.unwrap().file_type().is_file() {
         // Ignore files with extensions other than yml
         if path
             .as_ref()
@@ -746,7 +766,6 @@ pub fn count_wizard_rules<P: AsRef<Path>>(
 
         // Do not abort the whole loading process when an individual rule file cannot be read;
         // just skip that file.
-        let mut is_encoded = false;
         let read_content = if path
             .as_ref()
             .to_path_buf()
@@ -754,7 +773,6 @@ pub fn count_wizard_rules<P: AsRef<Path>>(
             .unwrap_or_else(|| OsStr::new(""))
             == "encoded_rules.yml"
         {
-            is_encoded = true;
             ParseYaml::read_encoded_file(&path.as_ref().to_path_buf())
         } else {
             ParseYaml::read_file(&path.as_ref().to_path_buf())
@@ -766,30 +784,16 @@ pub fn count_wizard_rules<P: AsRef<Path>>(
         };
 
         // Likewise, skip files that fail to parse as YAML instead of aborting the whole load.
-        let yaml_contents = match YamlLoader::load_from_str(&read_content) {
+        match counts.parse_documents(&read_content) {
             Ok(contents) => contents,
             Err(_) => return,
-        };
-
-        yaml_docs.extend(yaml_contents.into_iter().map(|yaml_content| {
-            // encoded_rules.yml bundles many rules in one file; each document records its
-            // original file path in the `rulefile` key.
-            let filepath = if is_encoded {
-                yaml_content["rulefile"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_string()
-            } else {
-                format!("{}", path.as_ref().to_path_buf().display())
-            };
-            (filepath, yaml_content)
-        }));
+        }
     } else {
         let entries = fs::read_dir(path);
         if entries.is_err() {
             return;
         }
-        yaml_docs = entries
+        entries
             .unwrap()
             .try_fold(vec![], |mut ret, entry| {
                 let entry = entry?;
@@ -832,7 +836,7 @@ pub fn count_wizard_rules<P: AsRef<Path>>(
                 };
 
                 // Likewise, skip files that fail to parse as YAML instead of aborting the whole load.
-                let yaml_contents = match YamlLoader::load_from_str(&read_content) {
+                let yaml_contents = match counts.parse_documents(&read_content) {
                     Ok(contents) => contents,
                     Err(e) => {
                         let errmsg =
@@ -851,16 +855,12 @@ pub fn count_wizard_rules<P: AsRef<Path>>(
                     }
                 };
 
-                let yaml_contents = yaml_contents.into_iter().map(|yaml_content| {
-                    let filepath = format!("{}", entry.path().display());
-                    (filepath, yaml_content)
-                });
                 ret.extend(yaml_contents);
                 io::Result::Ok(ret)
             })
-            .unwrap_or_default();
-    }
-    yaml_docs.into_iter().for_each(|(_filepath, yaml_doc)| {
+            .unwrap_or_default()
+    };
+    yaml_docs.into_iter().for_each(|yaml_doc| {
         let empty = vec![];
         let rule_id = &yaml_doc["id"].as_str();
         let rule_tags_vec = yaml_doc["tags"].as_vec().unwrap_or(&empty);
@@ -1338,6 +1338,41 @@ mod tests {
                 .iter()
                 .all(|(filepath, _)| !filepath.contains("noisy1"))
         );
+    }
+
+    #[test]
+    fn unresolved_placeholders_do_not_offer_unloadable_sacl_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("registry.yml");
+        let rule = r#"title: Registry fixture
+id: ed436b01-a7ee-4655-bf97-16b41ba8ce5c
+ruletype: Sigma
+level: high
+status: test
+date: 2026-12-17
+author: Yamato Security
+logsource: {service: security}
+detection:
+    selection:
+        Channel: Security
+        EventID: 4657
+        ObjectName|expand: '%sacl_fixture_key%'
+"#;
+        std::fs::write(&path, rule).unwrap();
+        let settings = create_dummy_stored_static();
+        let mut counts = yaml::WizardCounts::default();
+        yaml::count_wizard_rules(dir.path(), &RuleExclude::new(), &settings, &mut counts);
+        assert_eq!(counts.eligible_sacl_rules(&settings), 0);
+
+        let mut configured = yaml::WizardCounts {
+            placeholders: Some(std::collections::HashMap::from([(
+                "%sacl_fixture_key%".into(),
+                vec![r"\REGISTRY\MACHINE\Software\Fixture".into()],
+            )])),
+            ..Default::default()
+        };
+        yaml::count_wizard_rules(&path, &RuleExclude::new(), &settings, &mut configured);
+        assert_eq!(configured.eligible_sacl_rules(&settings), 1);
     }
 
     #[test]

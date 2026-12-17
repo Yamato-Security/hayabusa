@@ -58,32 +58,63 @@ detection:
         .unwrap();
     }
     let cwd = temp.path();
-    fs::write(cwd.join("events.jsonl"),r#"{"@timestamp":"2026-12-17T00:00:01.000Z","Hostname":"host","Channel":"Security","EventID":4657,"Level":4,"SubjectUserName":"registry-user"}
+    fs::write(
+        cwd.join("events.jsonl"),
+        r#"{"@timestamp":"2026-12-17T00:00:01.000Z","Hostname":"host","Channel":"Security","EventID":4657,"Level":4,"SubjectUserName":"registry-user"}
 {"@timestamp":"2026-12-17T00:00:02.000Z","Hostname":"host","Channel":"Security","EventID":4663,"Level":4,"SubjectUserName":"file-user","ObjectType":"File"}
 {"@timestamp":"2026-12-17T00:00:03.000Z","Hostname":"host","Channel":"Security","EventID":4663,"Level":4,"SubjectUserName":"process-user","ObjectType":"Process"}
-"#).unwrap();
+"#,
+    )
+    .unwrap();
+
+    let scan = |command: &str| {
+        let mut cmd = Command::new(&binary);
+        cmd.current_dir(cwd)
+            .args([
+                command,
+                "-w",
+                "-J",
+                "-f",
+                "events.jsonl",
+                "-K",
+                "-q",
+                "-Q",
+                "--threads",
+                "1",
+                "-c",
+            ])
+            .arg(root.join("rules/config"));
+        cmd
+    };
+
+    // Selecting only a SACL-dependent rule should explain how to enable it.
+    let filtered = scan("dfir-timeline")
+        .arg("-r")
+        .arg(rules.join("Registry.yml"))
+        .output()
+        .unwrap();
+    assert!(!filtered.status.success());
+    let output = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&filtered.stdout),
+        String::from_utf8_lossy(&filtered.stderr)
+    );
+    let output = console::strip_ansi_codes(&output);
+    assert!(
+        output.contains("SACL rules: 1 (Disabled, enable with -w -L)"),
+        "{output}"
+    );
+    assert!(
+        output.contains("No rules were loaded. Check your rule filters"),
+        "{output}"
+    );
 
     for (command, flag) in [
         ("dfir-timeline", "--enable-sacl-rules"),
         ("pivot-keywords-list", "-L"),
     ] {
         for enabled in [false, true] {
-            let mut cmd = Command::new(&binary);
-            cmd.current_dir(cwd)
-                .args([
-                    command,
-                    "-w",
-                    "-J",
-                    "-f",
-                    "events.jsonl",
-                    "-K",
-                    "-q",
-                    "-Q",
-                    "--threads",
-                    "1",
-                    "-c",
-                ])
-                .arg(root.join("rules/config"));
+            let mut cmd = scan(command);
             if enabled {
                 cmd.arg(flag);
             }
