@@ -12,7 +12,7 @@
 // governing rights and limitations under the RPL.
 
 use crate::detections::configs::{OutputOption, SearchOption};
-use crate::detections::field_data_map::FieldDataMapKey;
+use crate::detections::field_data_map::{FieldDataMap, FieldDataMapKey};
 use crate::detections::message::{self, DetectInfo};
 use crate::detections::utils::{format_time, get_writable_color};
 use crate::results::ResultOutputState;
@@ -312,6 +312,7 @@ impl EventSearch {
                 record,
                 &stored_static.eventkey_alias,
                 stored_static.output_option.as_ref().unwrap(),
+                &stored_static.field_data_map,
             );
         // Look up the field-name abbreviation table for this record's provider and event ID.
         let target_allfieldinfo_abbr_table = allfield_replace_table.get(
@@ -718,6 +719,7 @@ fn extract_search_event_info(
     record: &EvtxRecordInfo,
     eventkey_alias: &EventKeyAliasConfig,
     output_option: &OutputOption,
+    field_data_map: &Option<FieldDataMap>,
 ) -> (
     CompactString,
     CompactString,
@@ -767,7 +769,18 @@ fn extract_search_event_info(
         _ => CompactString::new("-"),
     };
 
-    let datainfo = utils::create_recordinfos(&record.record, &FieldDataMapKey::default(), &None);
+    // Map only matched records, using the original channel and field names before
+    // display abbreviations. Keywords, regexes and -F still see the raw event.
+    let map_key = FieldDataMapKey {
+        channel: channel.to_lowercase(),
+        event_id: eventid.into(),
+    };
+    // Most event types have no mappings. Skip per-field lookups for those events.
+    let mappings = match field_data_map {
+        Some(map) if map.contains_key(&map_key) => field_data_map,
+        _ => &None,
+    };
+    let datainfo = utils::create_recordinfos(&record.record, &map_key, mappings);
     let allfieldinfo = if !datainfo.is_empty() {
         datainfo.join(" ¦ ").into()
     } else {
@@ -778,7 +791,7 @@ fn extract_search_event_info(
         timestamp,
         hostname,
         channel,
-        eventid.into(),
+        map_key.event_id,
         recordid,
         allfieldinfo,
     )

@@ -551,6 +551,7 @@ Output:
   -J, --json-output            Arama sonuçlarını JSON biçiminde kaydet (ex: -J -o results.json)
   -L, --jsonl-output           Arama sonuçlarını JSONL biçiminde kaydet (ex: -L -o results.jsonl)
   -M, --multiline              CSV çıktısı için olay alanı bilgilerini yeni satır karakterleriyle ayır
+      --no-field-data-mapping  Alan verisi eşlemesini devre dışı bırak
   -o, --output <FILE>          Arama sonuçlarını CSV biçiminde kaydet (ex: search.csv)
   -S, --tab-separator          AllFieldInfo sütunundaki alanları sekmelerle ayır (yalnızca CSV)
 
@@ -604,3 +605,5 @@ hayabusa.exe search -d ../hayabusa-sample-evtx -r ".*" -F WorkstationName:"kali"
 ### `search` komut yapılandırma dosyaları
 
 `./rules/config/channel_abbreviations.txt`: Kanal adlarının ve kısaltmalarının eşleştirmeleri.
+
+`search`, `AllFieldInfo` alanını daha okunaklı hale getirmek için varsayılan olarak `./rules/config/data_mapping/*.yaml` dosyalarını kullanır. Örneğin, 4741 numaralı güvenlik olayında `DisplayName` değeri `%%1793` ise `<value not set>` olarak gösterilir. Özgün kodları görmek için `--no-field-data-mapping` kullanın. Anahtar sözcükler, düzenli ifadeler ve `-F` filtreleri her zaman özgün değerlerle karşılaştırılır.

@@ -561,6 +561,7 @@ impl StoredStatic {
         };
         let no_field_data_mapping_flag = match action {
             Some(Action::DfirTimeline(opt)) => opt.output_options.no_field,
+            Some(Action::Search(opt)) => opt.no_field,
             _ => false,
         };
         let field_data_map = if no_field_data_mapping_flag || !load_rules_config {
@@ -1416,6 +1417,10 @@ pub struct SearchOption {
     /// Separate event field information by newline characters for CSV output
     #[arg(help_heading = Some("Output"), short = 'M', long="multiline", display_order = 390)]
     pub multiline: bool,
+
+    /// Disable field data mapping
+    #[arg(help_heading = Some("Output"), long = "no-field-data-mapping", display_order = 400)]
+    pub no_field: bool,
 
     /// Separate fields in the AllFieldInfo column with tabs (CSV only)
     #[arg(help_heading = Some("Output"), short = 'S', long="tab-separator", requires = "output", display_order = 490)]
@@ -2634,6 +2639,7 @@ fn extract_search_options(config: &Config) -> Option<SearchOption> {
             disable_abbreviations_opt: option.disable_abbreviations_opt.clone(),
             time_range: option.time_range.clone(),
             sort_events: option.sort_events,
+            no_field: option.no_field,
             tab_separator: option.tab_separator,
             validate_checksums: option.validate_checksums,
         }),
@@ -2743,6 +2749,7 @@ fn extract_output_options(config: &Config) -> Option<OutputOption> {
                 exclude_computer: None,
             },
             clobber_opt: option.clobber_opt.clone(),
+            no_field: option.no_field,
             no_wizard: true,
             ..Default::default()
         }),

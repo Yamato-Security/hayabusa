@@ -551,6 +551,7 @@ Output:
   -J, --json-output            Save the search results in JSON format (ex: -J -o results.json)
   -L, --jsonl-output           Save the search results in JSONL format (ex: -L -o results.jsonl)
   -M, --multiline              CSV output အတွက် event field အချက်အလက်များကို newline character များဖြင့် ပိုင်းခြားရန်
+      --no-field-data-mapping  အကွက်ဒေတာ ချိတ်ဆက်ဖော်ပြမှုကို ပိတ်ရန်
   -o, --output <FILE>          Save the search results in CSV format (ex: search.csv)
   -S, --tab-separator          AllFieldInfo ကော်လံရှိ အကွက်များကို တက်ဘ်ဖြင့် ခွဲခြားရန် (CSV အတွက်သာ)
 
@@ -604,3 +605,5 @@ hayabusa.exe search -d ../hayabusa-sample-evtx -r ".*" -F WorkstationName:"kali"
 ### `search` command config file များ
 
 `./rules/config/channel_abbreviations.txt`: channel အမည်များနှင့် ၎င်းတို့၏ အတိုကောက်များ၏ mapping များ။
+
+မူလသတ်မှတ်ချက်အရ `search` သည် `AllFieldInfo` ကို ဖတ်ရလွယ်စေရန် `./rules/config/data_mapping/*.yaml` ကို အသုံးပြုသည်။ ဥပမာ Security ဖြစ်ရပ် 4741 တွင် `DisplayName` ၏ တန်ဖိုးသည် `%%1793` ဖြစ်ပါက `<value not set>` ဟု ပြသည်။ မူရင်းကုဒ်များကို ကြည့်ရန် `--no-field-data-mapping` ကို သုံးပါ။ ရှာဖွေစကားလုံးများ၊ ပုံမှန်အသုံးအနှုန်းများနှင့် `-F` စစ်ထုတ်မှုများသည် မူရင်းတန်ဖိုးများကိုသာ တိုက်စစ်သည်။

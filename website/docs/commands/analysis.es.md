@@ -551,6 +551,7 @@ Output:
   -J, --json-output            Guardar los resultados de la búsqueda en formato JSON (ex: -J -o results.json)
   -L, --jsonl-output           Guardar los resultados de la búsqueda en formato JSONL (ex: -L -o results.jsonl)
   -M, --multiline              Separar la información de los campos de eventos con saltos de línea para la salida CSV
+      --no-field-data-mapping  Desactivar la asignación de datos de campos
   -o, --output <FILE>          Guardar los resultados de la búsqueda en formato CSV (ex: search.csv)
   -S, --tab-separator          Separar los campos de la columna AllFieldInfo con tabulaciones (solo CSV)
 
@@ -604,3 +605,5 @@ hayabusa.exe search -d ../hayabusa-sample-evtx -r ".*" -F WorkstationName:"kali"
 ### Archivos de configuración del comando `search`
 
 `./rules/config/channel_abbreviations.txt`: Asignaciones de nombres de canales y sus abreviaturas.
+
+De forma predeterminada, `search` utiliza `./rules/config/data_mapping/*.yaml` para facilitar la lectura de `AllFieldInfo`. En el evento de seguridad 4741, si `DisplayName` contiene `%%1793`, se muestra `<value not set>`. Utilice `--no-field-data-mapping` para ver los códigos originales. Las palabras clave, las expresiones regulares y los filtros `-F` siempre se aplican a los valores originales.

@@ -19,20 +19,27 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
-fn search(input: &Path, output: &Path, args: &[&str]) -> Output {
+fn search_command(input: &Path) -> (tempfile::TempDir, Command) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let (temp, binary) = common::isolated_package();
     for profile in ["config/default_profile.yaml", "config/profiles.yaml"] {
         fs::copy(root.join(profile), binary.parent().unwrap().join(profile)).unwrap();
     }
-    Command::new(binary)
+    let mut command = Command::new(binary);
+    command
         .current_dir(temp.path())
-        .args(["search", "-r", ".*", "-q", "-K", "-Q"])
+        .args(["search", "-q", "-K", "-Q"])
         .args(["--threads", "2", "-c"])
         .arg(root.join("rules/config"))
         .arg(if input.is_dir() { "-d" } else { "-f" })
-        .arg(input)
-        .arg("-o")
+        .arg(input);
+    (temp, command)
+}
+
+fn search(input: &Path, output: &Path, args: &[&str]) -> Output {
+    let (_temp, mut command) = search_command(input);
+    command
+        .args(["-r", ".*", "-o"])
         .arg(output)
         .args(args)
         .output()
@@ -114,7 +121,7 @@ fn search_csv_still_separates_fields_with_tabs() {
     let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_files/vhdx/Security.evtx");
     let temp = tempfile::tempdir().unwrap();
     let output = temp.path().join("results.csv");
-    let result = search(&input, &output, &["-S"]);
+    let result = search(&input, &output, &["-S", "-F", "TokenElevationType: %%1937"]);
     assert!(result.status.success(), "{result:?}");
     let mut csv = csv::Reader::from_path(output).unwrap();
     let fields = csv
@@ -124,6 +131,52 @@ fn search_csv_still_separates_fields_with_tabs() {
         .position(|name| name == "AllFieldInfo")
         .unwrap();
     let first = csv.records().next().unwrap().unwrap();
+    assert!(first[fields].contains("TokenElevationType: ELEVATED_TOKEN"));
     assert!(first[fields].contains('\t'));
     assert!(!first[fields].contains(" ¦ "));
+}
+
+#[test]
+fn search_maps_output_after_matching_raw_keyword_and_filter() {
+    let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_files/vhdx/Security.evtx");
+    let (_temp, mut command) = search_command(&input);
+    let result = command
+        .args(["-k", "%%1937", "-F", "TokenElevationType: %%1937"])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    assert!(stdout.contains("ELEVATED_TOKEN"));
+    assert!(!stdout.contains("%%1937"));
+}
+
+#[test]
+fn search_field_mapping_is_optional_and_independent_of_abbreviations() {
+    let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_files/vhdx/Security.evtx");
+    let temp = tempfile::tempdir().unwrap();
+    let mut args = vec!["-L", "--sort", "-F", "TokenElevationType: %%1937"];
+    let mapped = search_jsonl(&input, &temp.path().join("mapped.jsonl"), &args, 1);
+    let fields = &mapped[0]["AllFieldInfo"];
+    assert_eq!(fields["TokenElevationType"], "ELEVATED_TOKEN");
+    assert_eq!(fields["PID"], 5556);
+
+    args.push("--no-field-data-mapping");
+    let raw = search_jsonl(&input, &temp.path().join("raw.jsonl"), &args, 1);
+    assert_eq!(raw[0]["Record ID"], mapped[0]["Record ID"]);
+    assert_eq!(raw[0]["AllFieldInfo"]["TokenElevationType"], "%%1937");
+    assert_eq!(raw[0]["AllFieldInfo"]["PID"], "0x15b4");
+
+    let json = temp.path().join("unabbreviated.json");
+    let result = search(
+        &input,
+        &json,
+        &["-J", "-b", "-F", "TokenElevationType: %%1937"],
+    );
+    assert!(result.status.success(), "{result:?}");
+    let record: Value = serde_json::from_slice(&fs::read(json).unwrap()).unwrap();
+    assert_eq!(record["AllFieldInfo"]["NewProcessId"], 5556);
+    assert_eq!(
+        record["AllFieldInfo"]["TokenElevationType"],
+        "ELEVATED_TOKEN"
+    );
 }

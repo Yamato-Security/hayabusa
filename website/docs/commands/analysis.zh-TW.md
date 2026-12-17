@@ -551,6 +551,7 @@ Output:
   -J, --json-output            以 JSON 格式儲存搜尋結果 (ex: -J -o results.json)
   -L, --jsonl-output           以 JSONL 格式儲存搜尋結果 (ex: -L -o results.jsonl)
   -M, --multiline              在 CSV 輸出中以換行字元分隔事件欄位資訊
+      --no-field-data-mapping  停用欄位資料對應
   -o, --output <FILE>          以 CSV 格式儲存搜尋結果 (ex: search.csv)
   -S, --tab-separator          以定位字元分隔 AllFieldInfo 欄中的各個欄位（僅限 CSV 輸出）
 
@@ -604,3 +605,5 @@ hayabusa.exe search -d ../hayabusa-sample-evtx -r ".*" -F WorkstationName:"kali"
 ### `search` 命令設定檔
 
 `./rules/config/channel_abbreviations.txt`：頻道名稱與其縮寫的對應。
+
+`search` 預設使用 `./rules/config/data_mapping/*.yaml` 讓 `AllFieldInfo` 更容易閱讀。例如，安全性事件 4741 的 `DisplayName` 值若為 `%%1793`，便會顯示為 `<value not set>`。使用 `--no-field-data-mapping` 可顯示原始代碼。關鍵字、正規表示式和 `-F` 篩選條件一律比對原始值。

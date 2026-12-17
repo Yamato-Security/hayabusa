@@ -551,6 +551,7 @@ Output:
   -J, --json-output            Save the search results in JSON format (ex: -J -o results.json)
   -L, --jsonl-output           Save the search results in JSONL format (ex: -L -o results.jsonl)
   -M, --multiline              Pisahkan informasi field event dengan karakter baris baru untuk output CSV
+      --no-field-data-mapping  Nonaktifkan pemetaan data bidang
   -o, --output <FILE>          Save the search results in CSV format (ex: search.csv)
   -S, --tab-separator          Pisahkan bidang di kolom AllFieldInfo dengan tab (khusus CSV)
 
@@ -604,3 +605,5 @@ hayabusa.exe search -d ../hayabusa-sample-evtx -r ".*" -F WorkstationName:"kali"
 ### File konfigurasi perintah `search`
 
 `./rules/config/channel_abbreviations.txt`: Pemetaan nama channel dan singkatannya.
+
+Secara default, `search` menggunakan `./rules/config/data_mapping/*.yaml` agar `AllFieldInfo` lebih mudah dibaca. Pada peristiwa keamanan 4741, jika `DisplayName` berisi `%%1793`, nilai yang ditampilkan adalah `<value not set>`. Gunakan `--no-field-data-mapping` untuk melihat kode asli. Kata kunci, ekspresi reguler, dan filter `-F` selalu dicocokkan dengan nilai asli.
