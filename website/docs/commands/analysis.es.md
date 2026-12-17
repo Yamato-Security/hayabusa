@@ -450,7 +450,7 @@ General Options:
   -C, --clobber                        Sobrescribir los archivos al guardar
   -h, --help                           Mostrar el menú de ayuda
   -J, --json-input                     Escanear registros en formato JSON en lugar de .evtx (.json o .jsonl)
-  -w, --no-wizard                      No hacer preguntas. Escanear todos los eventos y alertas
+  -w, --no-wizard                      Omitir el asistente y usar los filtros de reglas seleccionados
   -Q, --quiet-errors                   Modo de errores silencioso: no guardar los registros de errores
   -x, --recover-records                Extraer registros evtx del slack space (default: disabled)
   -c, --rules-config <DIR>             Especificar un directorio de configuración de reglas personalizado (default: ./rules/config)
@@ -462,6 +462,7 @@ Filtering:
   -E, --eid-filter                      Escanear solo los EID comunes para mayor velocidad (./rules/config/target_event_IDs.txt)
   -D, --enable-deprecated-rules         Habilitar reglas con estado deprecated
   -n, --enable-noisy-rules              Habilitar reglas marcadas como noisy (./rules/config/noisy_rules.txt)
+  -L, --enable-sacl-rules               Habilitar reglas Sigma que requieren SACL de archivos o del Registro (con -w)
   -u, --enable-unsupported-rules        Habilitar reglas con estado unsupported
   -e, --exact-level <LEVEL>             Cargar solo reglas con un nivel específico (informational, low, medium, high, critical)
       --exclude-computer <COMPUTER...>  No escanear los nombres de equipo especificados (ex: ComputerA) (ex: ComputerA,ComputerB)

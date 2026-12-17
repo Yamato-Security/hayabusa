@@ -2,11 +2,10 @@
 
 ## Scan Wizard
 
-The `dfir-timeline` command now have a scan wizard enabled by default.
-This is intended to help users easily choose which detection rules they want to enable according to their needs and preferences.
-The sets of detections rules to load are based off of the official lists in the Sigma project.
+The `dfir-timeline` and `pivot-keywords-list` commands start the scan wizard by default.
+Choose a preset and then select optional rule groups. The presets are based on the Sigma project's official rule packages.
 Details are explained in [this blog post](https://blog.sigmahq.io/introducing-sigma-rule-packages-releases-76043ce42e81).
-You can easily turn off the wizard and use Hayabusa in its traditional way by adding the `-w, --no-wizard` option.
+Use `-w, --no-wizard` to skip the questions and select rule filters on the command line.
 
 ### Core Rules
 
@@ -45,6 +44,15 @@ The `Threat Hunting (TH)` rule set enables rules that have a tag of `detection.t
 These rules may detect unknown malicious activity, however, will typicially have more false positives.
 When these rules are not enabled, it is the same as using the `--exclude-tag detection.threat_hunting` option.
 When running Hayabusa traditionally without the wizard, these rules will be included by default.
+
+### File and registry SACLs
+
+By default, even the two **All** presets skip Sigma rules that require a system access control list (SACL) on a file or registry key. If the source system audited these objects, choose **Yes** when the wizard asks about SACLs. Pressing Enter selects **No**. For scripted scans, use `-w -L` (`--no-wizard --enable-sacl-rules`). This controls which rules Hayabusa loads. It leaves Windows audit settings unchanged. The `-A` channel option does not enable these rules.
+
+```shell
+hayabusa dfir-timeline -f Security.evtx -w -L
+hayabusa pivot-keywords-list -f Security.evtx -w -L
+```
 
 ## Channel-based event log and rules filtering
 
@@ -105,7 +113,7 @@ General Options:
   -C, --clobber                        Overwrite files when saving
   -h, --help                           Show the help menu
   -J, --json-input                     Scan JSON formatted logs instead of .evtx (.json or .jsonl)
-  -w, --no-wizard                      Do not ask questions. Scan for all events and alerts
+  -w, --no-wizard                      Skip the scan wizard and use the selected rule filters
   -Q, --quiet-errors                   Quiet errors mode: do not save error logs
   -x, --recover-records                Carve evtx records from slack space (default: disabled)
   -r, --rules <DIR/FILE>               Specify a custom rule directory or file (default: ./rules)
@@ -120,6 +128,7 @@ Filtering:
   -A, --enable-all-rules                Enable all rules regardless of loaded evtx files (disable channel filter for rules)
   -D, --enable-deprecated-rules         Enable rules with a status of deprecated
   -n, --enable-noisy-rules              Enable rules set to noisy (./rules/config/noisy_rules.txt)
+  -L, --enable-sacl-rules               Enable Sigma rules that require file or registry SACLs (use with -w)
   -u, --enable-unsupported-rules        Enable rules with a status of unsupported
   -e, --exact-level <LEVEL>             Only load rules with a specific level (informational, low, medium, high, critical)
       --exclude-category <CATEGORY...>  Do not load rules with specified logsource categories (ex: process_creation,pipe_created)

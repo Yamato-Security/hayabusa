@@ -450,7 +450,7 @@ General Options:
   -C, --clobber                        Dateien beim Speichern überschreiben
   -h, --help                           Das Hilfemenü anzeigen
   -J, --json-input                     JSON-formatierte Protokolle anstelle von .evtx durchsuchen (.json oder .jsonl)
-  -w, --no-wizard                      Keine Fragen stellen. Nach allen Ereignissen und Alarmen suchen
+  -w, --no-wizard                      Scan-Assistent überspringen und ausgewählte Regelfilter verwenden
   -Q, --quiet-errors                   Modus für stille Fehler: keine Fehlerprotokolle speichern
   -x, --recover-records                evtx-Einträge aus dem Slack-Speicher extrahieren (default: disabled)
   -c, --rules-config <DIR>             Benutzerdefiniertes Regelkonfigurationsverzeichnis angeben (default: ./rules/config)
@@ -462,6 +462,7 @@ Filtering:
   -E, --eid-filter                      Nur gängige EIDs für höhere Geschwindigkeit durchsuchen (./rules/config/target_event_IDs.txt)
   -D, --enable-deprecated-rules         Regeln mit dem Status deprecated aktivieren
   -n, --enable-noisy-rules              Als noisy eingestufte Regeln aktivieren (./rules/config/noisy_rules.txt)
+  -L, --enable-sacl-rules               Sigma-Regeln aktivieren, die Datei- oder Registrierungs-SACLs erfordern (mit -w)
   -u, --enable-unsupported-rules        Regeln mit dem Status unsupported aktivieren
   -e, --exact-level <LEVEL>             Nur Regeln mit einer bestimmten Stufe laden (informational, low, medium, high, critical)
       --exclude-computer <COMPUTER...>  Angegebene Computernamen nicht durchsuchen (ex: ComputerA) (ex: ComputerA,ComputerB)

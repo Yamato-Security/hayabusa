@@ -9,6 +9,7 @@
 
 - Sped up scans of `.evtx` files and JSON logs. Hayabusa copied every event that passed the filters before rule matching, and it did this on the main thread while the other threads waited. It now passes each event on without copying it. Scans of large logs took about 3 to 7% less time in testing, and detection results are unchanged. (#1981) (@h4sec)
 - Sped up scans by running each rule only on events it can match. Most rules look for certain event IDs in one event log, but Hayabusa ran every rule on every event. It now works out from each rule's condition which channels and event IDs the rule can match, and skips the other events. In testing, scans took up to about 50% less time depending on the logs, and detection results are unchanged. (#1980) (@h4sec)
+- `dfir-timeline` and `pivot-keywords-list` now skip Sigma rules that require file or registry SACLs by default. To include these rules, choose **Yes** in the scan wizard or use `-w -L` (`--no-wizard --enable-sacl-rules`). (#2003) (@YamatoSecurity)
 
 **Bug Fixes:**
 

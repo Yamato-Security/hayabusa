@@ -450,7 +450,7 @@ General Options:
   -C, --clobber                        儲存時覆寫檔案
   -h, --help                           顯示說明選單
   -J, --json-input                     掃描 JSON 格式的記錄而非 .evtx（.json 或 .jsonl）
-  -w, --no-wizard                      不詢問問題。掃描所有事件與警示
+  -w, --no-wizard                      略過掃描精靈並使用所選的規則篩選條件
   -Q, --quiet-errors                   安靜錯誤模式：不儲存錯誤記錄
   -x, --recover-records                從閒置空間（slack space）雕取 evtx 記錄 (default: disabled)
   -c, --rules-config <DIR>             指定自訂規則設定目錄 (default: ./rules/config)
@@ -462,6 +462,7 @@ Filtering:
   -E, --eid-filter                      僅掃描常見的 EID 以加快速度 (./rules/config/target_event_IDs.txt)
   -D, --enable-deprecated-rules         啟用狀態為 deprecated 的規則
   -n, --enable-noisy-rules              啟用設定為 noisy 的規則 (./rules/config/noisy_rules.txt)
+  -L, --enable-sacl-rules               啟用需要檔案或登錄機碼 SACL 的 Sigma 規則（搭配 -w 使用）
   -u, --enable-unsupported-rules        啟用狀態為 unsupported 的規則
   -e, --exact-level <LEVEL>             僅載入具有特定等級的規則 (informational, low, medium, high, critical)
       --exclude-computer <COMPUTER...>  不掃描指定的電腦名稱 (ex: ComputerA) (ex: ComputerA,ComputerB)

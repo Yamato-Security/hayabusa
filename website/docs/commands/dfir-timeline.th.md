@@ -46,6 +46,15 @@
 เมื่อกฎเหล่านี้ไม่ถูกเปิดใช้งาน จะเหมือนกับการใช้ตัวเลือก `--exclude-tag detection.threat_hunting`
 เมื่อรัน Hayabusa ในรูปแบบดั้งเดิมโดยไม่ใช้ตัวช่วย กฎเหล่านี้จะถูกรวมเข้ามาเป็นค่าเริ่มต้น
 
+### SACL ของไฟล์และคีย์รีจิสทรี
+
+ตามค่าเริ่มต้น แม้จะเลือก **All** ตัวใดตัวหนึ่งจากสองตัวเลือก Hayabusa ก็จะข้ามกฎ Sigma ที่ต้องกำหนดรายการควบคุมการเข้าถึงระบบ (SACL) ให้กับไฟล์หรือคีย์รีจิสทรี หากระบบต้นทางเปิดการตรวจสอบการเข้าถึงวัตถุเหล่านี้ไว้ ให้เลือก **Yes** เมื่อตัวช่วยถามเกี่ยวกับ SACL การกด Enter จะเลือก **No** สำหรับสคริปต์ให้ใช้ `-w -L` (`--no-wizard --enable-sacl-rules`) ตัวเลือกนี้มีผลเฉพาะกับกฎที่โหลด โดยไม่เปลี่ยนการตั้งค่าการตรวจสอบของ Windows ตัวเลือกช่องบันทึก `-A` ไม่ได้เปิดใช้กฎเหล่านี้
+
+```shell
+hayabusa dfir-timeline -f Security.evtx -w -L
+hayabusa pivot-keywords-list -f Security.evtx -w -L
+```
+
 ## การกรองบันทึกเหตุการณ์และกฎตามช่อง (Channel)
 
 ตั้งแต่ Hayabusa v2.16.0 เป็นต้นไป เราได้เปิดใช้งานตัวกรองตามช่อง (Channel) เมื่อโหลดไฟล์ `.evtx` และกฎ `.yml`
@@ -106,7 +115,7 @@ General Options:
   -C, --clobber                        Overwrite files when saving
   -h, --help                           Show the help menu
   -J, --json-input                     Scan JSON formatted logs instead of .evtx (.json or .jsonl)
-  -w, --no-wizard                      Do not ask questions. Scan for all events and alerts
+  -w, --no-wizard                      Skip the scan wizard and use the selected rule filters
   -Q, --quiet-errors                   Quiet errors mode: do not save error logs
   -x, --recover-records                Carve evtx records from slack space (default: disabled)
   -r, --rules <DIR/FILE>               Specify a custom rule directory or file (default: ./rules)
@@ -121,6 +130,7 @@ Filtering:
   -A, --enable-all-rules                Enable all rules regardless of loaded evtx files (disable channel filter for rules)
   -D, --enable-deprecated-rules         Enable rules with a status of deprecated
   -n, --enable-noisy-rules              Enable rules set to noisy (./rules/config/noisy_rules.txt)
+  -L, --enable-sacl-rules               Enable Sigma rules that require file or registry SACLs (use with -w)
   -u, --enable-unsupported-rules        Enable rules with a status of unsupported
   -e, --exact-level <LEVEL>             Only load rules with a specific level (informational, low, medium, high, critical)
       --exclude-category <CATEGORY...>  Do not load rules with specified logsource categories (ex: process_creation,pipe_created)

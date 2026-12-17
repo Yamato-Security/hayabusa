@@ -450,7 +450,7 @@ General Options:
   -C, --clobber                        เขียนทับไฟล์เมื่อบันทึก
   -h, --help                           แสดงเมนูช่วยเหลือ
   -J, --json-input                     สแกนบันทึกรูปแบบ JSON แทน .evtx (.json หรือ .jsonl)
-  -w, --no-wizard                      ไม่ถามคำถาม สแกนหาเหตุการณ์และการแจ้งเตือนทั้งหมด
+  -w, --no-wizard                      ข้ามตัวช่วยและใช้ตัวกรองกฎที่เลือก
   -Q, --quiet-errors                   โหมดเงียบข้อผิดพลาด: ไม่บันทึกล็อกข้อผิดพลาด
   -x, --recover-records                กู้คืนเรคคอร์ด evtx จาก slack space (ค่าเริ่มต้น: ปิดใช้งาน)
   -c, --rules-config <DIR>             ระบุไดเรกทอรีการกำหนดค่ากฎแบบกำหนดเอง (ค่าเริ่มต้น: ./rules/config)
@@ -462,6 +462,7 @@ Filtering:
   -E, --eid-filter                      สแกนเฉพาะ EID ทั่วไปเพื่อความเร็วที่สูงขึ้น (./rules/config/target_event_IDs.txt)
   -D, --enable-deprecated-rules         เปิดใช้งานกฎที่มีสถานะ deprecated
   -n, --enable-noisy-rules              เปิดใช้งานกฎที่ตั้งค่าเป็น noisy (./rules/config/noisy_rules.txt)
+  -L, --enable-sacl-rules               เปิดใช้กฎ Sigma ที่ต้องใช้ SACL ของไฟล์หรือรีจิสทรี (ใช้กับ -w)
   -u, --enable-unsupported-rules        เปิดใช้งานกฎที่มีสถานะ unsupported
   -e, --exact-level <LEVEL>             โหลดเฉพาะกฎที่มีระดับที่ระบุ (informational, low, medium, high, critical)
       --exclude-computer <COMPUTER...>  ไม่สแกนชื่อคอมพิวเตอร์ที่ระบุ (ex: ComputerA) (ex: ComputerA,ComputerB)

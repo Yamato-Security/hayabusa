@@ -16,6 +16,7 @@ extern crate yaml_rust2;
 
 use crate::detections::configs::{self, Action, CURRENT_EXE_PATH, StoredStatic};
 use crate::detections::message::AlertMessage;
+use crate::detections::rule::sacl::requires_sacl;
 use crate::detections::utils;
 use crate::filter::RuleExclude;
 use crate::level::LEVEL;
@@ -46,7 +47,7 @@ pub struct ParseYaml {
     pub files: Vec<(String, Yaml)>,
     /// Number of loaded rules per `ruletype` value ("Other" when the key is missing).
     pub rule_type_cnt: HashMap<CompactString, u128>,
-    /// Number of rules that were not loaded, keyed by the reason ("excluded" or "noisy").
+    /// Rule counts by filter ("excluded", "noisy" or "SACL").
     pub rule_load_cnt: HashMap<CompactString, u128>,
     /// Number of rules per `status` value, including deprecated/unsupported rules that were
     /// counted but then skipped.
@@ -620,6 +621,21 @@ impl ParseYaml {
                 }
             }
 
+            // Apply the opt-in only to scans, after the other filters. The number
+            // reported here is the number of rules this switch can actually add.
+            // Rule updates and level tuning must still see the entire pack.
+            if matches!(
+                stored_static.config.action.as_ref(),
+                Some(Action::DfirTimeline(_) | Action::PivotKeywordsList(_))
+            ) && let Some(options) = &stored_static.output_option
+                && requires_sacl(&yaml_doc)
+            {
+                bump_rule_load_cnt("SACL");
+                if !options.enable_sacl_rules {
+                    return None;
+                }
+            }
+
             self.rule_type_cnt.insert(
                 yaml_doc["ruletype"].as_str().unwrap_or("Other").into(),
                 self.rule_type_cnt
@@ -641,6 +657,69 @@ impl ParseYaml {
     }
 }
 
+pub type RuleCounts = HashMap<CompactString, HashMap<CompactString, HashMap<CompactString, i128>>>;
+
+/// The wizard chooses level, status, tags and noisy rules before offering the
+/// SACL opt-in. Preserve only the metadata needed for that final count.
+struct SaclCandidate {
+    level: usize,
+    status: CompactString,
+    noisy: bool,
+    tags: Vec<CompactString>,
+}
+
+#[derive(Default)]
+pub struct WizardCounts {
+    pub by_status: RuleCounts,
+    sacl: Vec<SaclCandidate>,
+    placeholders: Option<std::collections::HashMap<String, Vec<String>>>,
+}
+
+impl WizardCounts {
+    // Match the loader's handling of |expand before counting a rule. Most
+    // files have no placeholders, so avoid a second YAML traversal for them.
+    fn parse_documents(&mut self, source: &str) -> Result<Vec<Yaml>, yaml_rust2::ScanError> {
+        let mut docs = YamlLoader::load_from_str(source)?;
+        if source.contains("|expand") {
+            let values = self.placeholders.get_or_insert_with(|| {
+                read_expand_files(CURRENT_EXE_PATH.join("config/expand")).unwrap_or_default()
+            });
+            docs.retain_mut(|doc| {
+                let (mut found, mut enabled) = (false, false);
+                let expanded = process_yaml(doc, values, &mut found, &mut enabled);
+                if enabled {
+                    *doc = expanded;
+                }
+                !found || enabled
+            });
+        }
+        Ok(docs)
+    }
+
+    pub fn eligible_sacl_rules(&self, stored_static: &StoredStatic) -> usize {
+        let Some(options) = &stored_static.output_option else {
+            return 0;
+        };
+        let statuses = &stored_static.include_status;
+        let min_level = LEVEL::from(&options.min_level).index();
+        self.sacl
+            .iter()
+            .filter(|rule| {
+                rule.level >= min_level
+                    && (statuses.contains("*") || statuses.contains(&rule.status))
+                    && (rule.status != "deprecated" || options.enable_deprecated_rules)
+                    && (rule.status != "unsupported" || options.enable_unsupported_rules)
+                    && (!rule.noisy || options.enable_noisy_rules)
+                    && !options.exclude_tag.as_ref().is_some_and(|excluded| {
+                        excluded
+                            .iter()
+                            .any(|tag| rule.tags.iter().any(|t| t == tag))
+                    })
+            })
+            .count()
+    }
+}
+
 /// Count rules hierarchically by status/level/tags for display in the scan wizard.
 /// The returned map is keyed by status ("excluded"/"noisy" for filtered rules), then by
 /// uppercased level, then by tag bucket ("detection.emerging_threats",
@@ -651,17 +730,29 @@ pub fn count_rules<P: AsRef<Path>>(
     path: P,
     exclude_ids: &RuleExclude,
     stored_static: &StoredStatic,
-    result_container: &mut HashMap<
-        CompactString,
-        HashMap<CompactString, HashMap<CompactString, i128>>,
-    >,
-) -> HashMap<CompactString, HashMap<CompactString, HashMap<CompactString, i128>>> {
+    result_container: &mut RuleCounts,
+) -> RuleCounts {
+    let mut counts = WizardCounts {
+        by_status: std::mem::take(result_container),
+        ..Default::default()
+    };
+    count_wizard_rules(path, exclude_ids, stored_static, &mut counts);
+    *result_container = counts.by_status;
+    result_container.clone()
+}
+
+/// Count the wizard options in a single pass, including overlapping SACL rules.
+pub fn count_wizard_rules<P: AsRef<Path>>(
+    path: P,
+    exclude_ids: &RuleExclude,
+    stored_static: &StoredStatic,
+    counts: &mut WizardCounts,
+) {
     let metadata = fs::metadata(path.as_ref());
     if metadata.is_err() {
-        return HashMap::default();
+        return;
     }
-    let mut yaml_docs = vec![];
-    if metadata.unwrap().file_type().is_file() {
+    let yaml_docs = if metadata.unwrap().file_type().is_file() {
         // Ignore files with extensions other than yml
         if path
             .as_ref()
@@ -670,12 +761,11 @@ pub fn count_rules<P: AsRef<Path>>(
             .unwrap_or_else(|| OsStr::new(""))
             != "yml"
         {
-            return HashMap::default();
+            return;
         }
 
         // Do not abort the whole loading process when an individual rule file cannot be read;
         // just skip that file.
-        let mut is_encoded = false;
         let read_content = if path
             .as_ref()
             .to_path_buf()
@@ -683,7 +773,6 @@ pub fn count_rules<P: AsRef<Path>>(
             .unwrap_or_else(|| OsStr::new(""))
             == "encoded_rules.yml"
         {
-            is_encoded = true;
             ParseYaml::read_encoded_file(&path.as_ref().to_path_buf())
         } else {
             ParseYaml::read_file(&path.as_ref().to_path_buf())
@@ -691,40 +780,26 @@ pub fn count_rules<P: AsRef<Path>>(
 
         let read_content = match read_content {
             Ok(content) => content,
-            Err(_) => return HashMap::default(),
+            Err(_) => return,
         };
 
         // Likewise, skip files that fail to parse as YAML instead of aborting the whole load.
-        let yaml_contents = match YamlLoader::load_from_str(&read_content) {
+        match counts.parse_documents(&read_content) {
             Ok(contents) => contents,
-            Err(_) => return HashMap::default(),
-        };
-
-        yaml_docs.extend(yaml_contents.into_iter().map(|yaml_content| {
-            // encoded_rules.yml bundles many rules in one file; each document records its
-            // original file path in the `rulefile` key.
-            let filepath = if is_encoded {
-                yaml_content["rulefile"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_string()
-            } else {
-                format!("{}", path.as_ref().to_path_buf().display())
-            };
-            (filepath, yaml_content)
-        }));
+            Err(_) => return,
+        }
     } else {
         let entries = fs::read_dir(path);
         if entries.is_err() {
-            return HashMap::default();
+            return;
         }
-        yaml_docs = entries
+        entries
             .unwrap()
             .try_fold(vec![], |mut ret, entry| {
                 let entry = entry?;
                 // Recurse into subdirectories.
                 if entry.file_type()?.is_dir() {
-                    count_rules(entry.path(), exclude_ids, stored_static, result_container);
+                    count_wizard_rules(entry.path(), exclude_ids, stored_static, counts);
                     return io::Result::Ok(ret);
                 }
                 // Ignore non-file entries.
@@ -761,7 +836,7 @@ pub fn count_rules<P: AsRef<Path>>(
                 };
 
                 // Likewise, skip files that fail to parse as YAML instead of aborting the whole load.
-                let yaml_contents = match YamlLoader::load_from_str(&read_content) {
+                let yaml_contents = match counts.parse_documents(&read_content) {
                     Ok(contents) => contents,
                     Err(e) => {
                         let errmsg =
@@ -780,16 +855,12 @@ pub fn count_rules<P: AsRef<Path>>(
                     }
                 };
 
-                let yaml_contents = yaml_contents.into_iter().map(|yaml_content| {
-                    let filepath = format!("{}", entry.path().display());
-                    (filepath, yaml_content)
-                });
                 ret.extend(yaml_contents);
                 io::Result::Ok(ret)
             })
-            .unwrap_or_default();
-    }
-    yaml_docs.into_iter().for_each(|(_filepath, yaml_doc)| {
+            .unwrap_or_default()
+    };
+    yaml_docs.into_iter().for_each(|yaml_doc| {
         let empty = vec![];
         let rule_id = &yaml_doc["id"].as_str();
         let rule_tags_vec = yaml_doc["tags"].as_vec().unwrap_or(&empty);
@@ -808,21 +879,36 @@ pub fn count_rules<P: AsRef<Path>>(
         };
         // Rules whose ID is listed in exclude_rules.txt / noisy_rules.txt are counted under
         // "excluded"/"noisy" instead of their own status.
-        if rule_id.is_some()
-            && let Some(source_path) = exclude_ids
-                .excluded_rule_sources
-                .get(&rule_id.unwrap_or(&String::default()).to_string())
+        let filter = rule_id
+            .and_then(|id| exclude_ids.excluded_rule_sources.get(id))
+            .map(|path| {
+                if utils::contains_str(path, "exclude_rule") {
+                    "excluded"
+                } else {
+                    "noisy"
+                }
+            });
+        if filter != Some("excluded")
+            && rule_id.is_some_and(|id| stored_static.target_ruleids.is_target(id, true))
+            && requires_sacl(&yaml_doc)
+            && check_hayabusa_rule_fmt(&yaml_doc).is_ok()
         {
-            // `source_path` is the path of the list file that the rule ID came from
-            // (exclude_rules.txt or noisy_rules.txt).
-            let entry_key = if utils::contains_str(source_path, "exclude_rule") {
-                "excluded"
-            } else {
-                "noisy"
-            };
+            counts.sacl.push(SaclCandidate {
+                level: LEVEL::from(yaml_doc["level"].as_str().unwrap_or_default()).index(),
+                status: yaml_doc["status"].as_str().unwrap_or_default().into(),
+                noisy: filter == Some("noisy"),
+                tags: included_target_tag_vec
+                    .iter()
+                    .copied()
+                    .map(CompactString::from)
+                    .collect(),
+            });
+        }
+        if let Some(entry_key) = filter {
             // Test rules (ID: 000...0) are exempted from the excluded/noisy rule counts.
             if rule_id.unwrap_or_default() != TEST_RULE_ID {
-                let counter = result_container
+                let counter = counts
+                    .by_status
                     .entry(entry_key.into())
                     .or_insert(HashMap::new());
                 *counter
@@ -849,7 +935,8 @@ pub fn count_rules<P: AsRef<Path>>(
         if let Some(status) = yaml_doc["status"].as_str() {
             // The wizard's initial count only categorizes rules by status, level and wizard
             // tags; none of the other load-time filters are applied here.
-            let counter = result_container
+            let counter = counts
+                .by_status
                 .entry(status.into())
                 .or_insert(HashMap::new());
             if included_target_tag_vec.is_empty() {
@@ -897,7 +984,6 @@ pub fn count_rules<P: AsRef<Path>>(
             }
         }
     });
-    result_container.to_owned()
 }
 
 /// Validates that a rule contains every key required by the Hayabusa rule format (correlation
@@ -1252,6 +1338,128 @@ mod tests {
                 .iter()
                 .all(|(filepath, _)| !filepath.contains("noisy1"))
         );
+    }
+
+    #[test]
+    fn unresolved_placeholders_do_not_offer_unloadable_sacl_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("registry.yml");
+        let rule = r#"title: Registry fixture
+id: ed436b01-a7ee-4655-bf97-16b41ba8ce5c
+ruletype: Sigma
+level: high
+status: test
+date: 2026-12-17
+author: Yamato Security
+logsource: {service: security}
+detection:
+    selection:
+        Channel: Security
+        EventID: 4657
+        ObjectName|expand: '%sacl_fixture_key%'
+"#;
+        std::fs::write(&path, rule).unwrap();
+        let settings = create_dummy_stored_static();
+        let mut counts = yaml::WizardCounts::default();
+        yaml::count_wizard_rules(dir.path(), &RuleExclude::new(), &settings, &mut counts);
+        assert_eq!(counts.eligible_sacl_rules(&settings), 0);
+
+        let mut configured = yaml::WizardCounts {
+            placeholders: Some(std::collections::HashMap::from([(
+                "%sacl_fixture_key%".into(),
+                vec![r"\REGISTRY\MACHINE\Software\Fixture".into()],
+            )])),
+            ..Default::default()
+        };
+        yaml::count_wizard_rules(&path, &RuleExclude::new(), &settings, &mut configured);
+        assert_eq!(configured.eligible_sacl_rules(&settings), 1);
+    }
+
+    #[test]
+    fn wizard_and_loader_apply_other_filters_before_the_sacl_opt_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("encoded_rules.yml");
+        let mut exclude = RuleExclude::new();
+        let mut rules = String::new();
+        for (index, (level, status, tags, list)) in [
+            ("high", "test", "[]", ""),
+            ("high", "test", "[detection.threat_hunting]", ""),
+            ("high", "test", "[]", "noisy_rules.txt"),
+            ("high", "deprecated", "[]", ""),
+            ("high", "unsupported", "[]", ""),
+            ("high", "test", "[]", "exclude_rules.txt"),
+            ("low", "test", "[]", ""),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let id = format!("b380a64e-3f64-4672-b58e-328a366c24d{index}");
+            rules.push_str(&format!(
+                r#"---
+rulefile: fixture-{index}.yml
+title: Fixture {index}
+id: {id}
+ruletype: Sigma
+level: {level}
+status: {status}
+tags: {tags}
+date: 2026-12-17
+author: Yamato Security
+logsource: {{service: security}}
+detection:
+    selection: {{Channel: Security, EventID: 4657}}
+"#
+            ));
+            if !list.is_empty() {
+                exclude.excluded_rule_sources.insert(id, list.into());
+            }
+        }
+        std::fs::write(&path, rules.bytes().map(|b| b ^ 0xaa).collect::<Vec<_>>()).unwrap();
+        let mut settings = create_dummy_stored_static();
+        let mut counts = yaml::WizardCounts::default();
+        yaml::count_wizard_rules(&path, &exclude, &settings, &mut counts);
+
+        let check = |settings: &StoredStatic, expected: usize| {
+            let options = settings.output_option.as_ref().unwrap();
+            assert_eq!(counts.eligible_sacl_rules(settings), expected);
+            let mut loader = ParseYaml::new(settings);
+            loader
+                .read_dir(&path, &options.min_level, "", &exclude, settings)
+                .unwrap();
+            assert_eq!(loader.rule_load_cnt["SACL"], expected as u128);
+            assert_eq!(
+                loader.files.len(),
+                if options.enable_sacl_rules {
+                    expected
+                } else {
+                    0
+                }
+            );
+        };
+        check(&settings, 3);
+        let options = settings.output_option.as_mut().unwrap();
+        options.min_level = "high".into();
+        options.exclude_tag = Some(vec!["detection.threat_hunting".into()]);
+        check(&settings, 1);
+        let options = settings.output_option.as_mut().unwrap();
+        options.enable_noisy_rules = true;
+        options.enable_deprecated_rules = true;
+        options.enable_unsupported_rules = true;
+        check(&settings, 4);
+        settings.output_option.as_mut().unwrap().enable_sacl_rules = true;
+        check(&settings, 4);
+        settings.include_status = HashSet::from_iter([CompactString::from("test")]);
+        check(&settings, 2);
+
+        // Rule maintenance should see these rules even without an opt-in.
+        settings.config.action = Some(Action::UpdateRules(Default::default()));
+        settings.output_option.as_mut().unwrap().enable_sacl_rules = false;
+        let mut loader = ParseYaml::new(&settings);
+        loader
+            .read_dir(&path, "high", "", &exclude, &settings)
+            .unwrap();
+        assert_eq!(loader.files.len(), 2);
+        assert!(!loader.rule_load_cnt.contains_key("SACL"));
     }
 
     #[test]

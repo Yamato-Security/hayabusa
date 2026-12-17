@@ -450,7 +450,7 @@ General Options:
   -C, --clobber                        الكتابة فوق الملفات عند الحفظ
   -h, --help                           عرض قائمة المساعدة
   -J, --json-input                     فحص السجلات بتنسيق JSON بدلاً من ملفات .evtx (.json أو .jsonl)
-  -w, --no-wizard                      عدم طرح الأسئلة. فحص جميع الأحداث والتنبيهات
+  -w, --no-wizard                      تخطّي المعالج واستخدام عوامل تصفية القواعد المحددة
   -Q, --quiet-errors                   وضع كتم الأخطاء: عدم حفظ سجلات الأخطاء
   -x, --recover-records                استخراج سجلات evtx من المساحة المتبقية (default: disabled)
   -c, --rules-config <DIR>             تحديد دليل تهيئة قواعد مخصص (default: ./rules/config)
@@ -462,6 +462,7 @@ Filtering:
   -E, --eid-filter                      فحص معرّفات الأحداث الشائعة فقط لسرعة أكبر (./rules/config/target_event_IDs.txt)
   -D, --enable-deprecated-rules         تفعيل القواعد ذات الحالة المهملة (deprecated)
   -n, --enable-noisy-rules              تفعيل القواعد المصنّفة كمزعجة (noisy) (./rules/config/noisy_rules.txt)
+  -L, --enable-sacl-rules               تفعيل قواعد Sigma التي تتطلب SACL للملفات أو السجل (مع ‎-w)
   -u, --enable-unsupported-rules        تفعيل القواعد ذات الحالة غير المدعومة (unsupported)
   -e, --exact-level <LEVEL>             تحميل القواعد ذات مستوى محدد فقط (informational, low, medium, high, critical)
       --exclude-computer <COMPUTER...>  عدم فحص أسماء أجهزة الكمبيوتر المحددة (ex: ComputerA) (ex: ComputerA,ComputerB)

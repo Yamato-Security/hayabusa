@@ -1525,7 +1525,7 @@ pub struct PivotKeywordOption {
     pub common_options: CommonOptions,
 
     /// Enable rules with a status of deprecated
-    #[arg(help_heading = Some("Filtering"), short = 'D', long = "enable-deprecated-rules", requires = "no_wizard", display_order = 310)]
+    #[arg(help_heading = Some("Filtering"), short = 'D', long = "enable-deprecated-rules", requires = "no_wizard", display_order = 309)]
     pub enable_deprecated_rules: bool,
 
     /// Enable rules with a status of unsupported
@@ -1575,8 +1575,12 @@ pub struct PivotKeywordOption {
     pub exact_level: Option<String>,
 
     /// Enable rules set to noisy (./rules/config/noisy_rules.txt)
-    #[arg(help_heading = Some("Filtering"), short = 'n', long = "enable-noisy-rules", requires = "no_wizard", display_order = 311)]
+    #[arg(help_heading = Some("Filtering"), short = 'n', long = "enable-noisy-rules", requires = "no_wizard", display_order = 310)]
     pub enable_noisy_rules: bool,
+
+    /// Enable Sigma rules that require file or registry SACLs (use with -w)
+    #[arg(help_heading = Some("Filtering"), short = 'L', long = "enable-sacl-rules", requires = "no_wizard", display_order = 311)]
+    pub enable_sacl_rules: bool,
 
     #[clap(flatten)]
     pub time_range: TimeRangeOption,
@@ -1599,7 +1603,7 @@ pub struct PivotKeywordOption {
     #[clap(flatten)]
     pub clobber_opt: ClobberOption,
 
-    /// Do not ask questions. Scan for all events and alerts.
+    /// Skip the scan wizard and use the selected rule filters
     #[arg(help_heading = Some("General Options"), short = 'w', long = "no-wizard", display_order = 400)]
     pub no_wizard: bool,
 }
@@ -1668,7 +1672,7 @@ pub struct OutputOption {
     pub common_options: CommonOptions,
 
     /// Enable rules with a status of deprecated
-    #[arg(help_heading = Some("Filtering"), short = 'D', long = "enable-deprecated-rules", requires = "no_wizard", display_order = 310)]
+    #[arg(help_heading = Some("Filtering"), short = 'D', long = "enable-deprecated-rules", requires = "no_wizard", display_order = 309)]
     pub enable_deprecated_rules: bool,
 
     /// Enable rules with a status of unsupported
@@ -1721,8 +1725,12 @@ pub struct OutputOption {
     pub exact_level: Option<String>,
 
     /// Enable rules set to noisy (./rules/config/noisy_rules.txt)
-    #[arg(help_heading = Some("Filtering"), short = 'n', long = "enable-noisy-rules", requires = "no_wizard", display_order = 311)]
+    #[arg(help_heading = Some("Filtering"), short = 'n', long = "enable-noisy-rules", requires = "no_wizard", display_order = 310)]
     pub enable_noisy_rules: bool,
+
+    /// Enable Sigma rules that require file or registry SACLs (use with -w)
+    #[arg(help_heading = Some("Filtering"), short = 'L', long = "enable-sacl-rules", requires = "no_wizard", display_order = 311)]
+    pub enable_sacl_rules: bool,
 
     #[clap(flatten)]
     pub time_range: TimeRangeOption,
@@ -1793,7 +1801,7 @@ pub struct OutputOption {
     #[arg(help_heading = Some("Output"), short = 'X', long = "remove-duplicate-detections", requires = "sort_events", display_order = 441)]
     pub remove_duplicate_detections: bool,
 
-    /// Do not ask questions. Scan for all events and alerts.
+    /// Skip the scan wizard and use the selected rule filters
     #[arg(help_heading = Some("General Options"), short = 'w', long = "no-wizard", display_order = 400)]
     pub no_wizard: bool,
 
@@ -2643,6 +2651,7 @@ fn extract_output_options(config: &Config) -> Option<OutputOption> {
             input_args: option.input_args.clone(),
             enable_deprecated_rules: option.enable_deprecated_rules,
             enable_noisy_rules: option.enable_noisy_rules,
+            enable_sacl_rules: option.enable_sacl_rules,
             exclude_status: option.exclude_status.clone(),
             min_level: option.min_level.clone(),
             exact_level: option.exact_level.clone(),
