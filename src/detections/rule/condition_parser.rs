@@ -146,7 +146,18 @@ impl ConditionCompiler {
         name_to_node: &SelectionMap,
     ) -> Result<Box<dyn SelectionNode>, String> {
         let node_keys: Vec<String> = name_to_node.keys().cloned().collect();
-        let condition_str = Self::convert_condition(condition_str, &node_keys);
+        self.parse_condition(condition_str, &node_keys)
+            .and_then(|parsed| parsed.into_selection_node(name_to_node))
+            .map_err(|msg| format!("A condition parse error has occurred. {msg}"))
+    }
+
+    /// Parse the same condition for both rule selection and matcher compilation.
+    pub(super) fn parse_condition(
+        &self,
+        condition_str: &str,
+        node_keys: &[String],
+    ) -> Result<ConditionToken, String> {
+        let condition_str = Self::convert_condition(condition_str, node_keys);
         // The aggregation part after a pipe (e.g. "| count() >= 1") is parsed elsewhere
         // (see aggregation_parser.rs), so strip it here.
         let captured = self::RE_PIPE.captures(condition_str.as_str());
@@ -157,12 +168,7 @@ impl ConditionCompiler {
             condition_str.to_string()
         };
 
-        let result = self.compile_condition_body(&replaced_condition, name_to_node);
-        if let Result::Err(msg) = result {
-            Result::Err(format!("A condition parse error has occurred. {msg}"))
-        } else {
-            result
-        }
+        self.parse(self.tokenize(&replaced_condition)?.into_iter())
     }
 
     /// Expands the Sigma "all of selection*" and "1 of selection*" syntax into plain and/or
@@ -189,19 +195,6 @@ impl ConditionCompiler {
                 converted_str.replace(match_str, format!("({replaced_condition})").as_str())
         }
         converted_str
-    }
-
-    /// Creates a SelectionNode from the given Condition.
-    fn compile_condition_body(
-        &self,
-        condition_str: &str,
-        name_to_node: &SelectionMap,
-    ) -> Result<Box<dyn SelectionNode>, String> {
-        let tokens = self.tokenize(condition_str)?;
-
-        let parsed = self.parse(tokens.into_iter())?;
-
-        parsed.into_selection_node(name_to_node)
     }
 
     /// Executes syntactic analysis.

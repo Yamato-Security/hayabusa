@@ -46,6 +46,15 @@
 이 룰들이 활성화되지 않은 경우, `--exclude-tag detection.threat_hunting` 옵션을 사용하는 것과 동일합니다.
 마법사 없이 Hayabusa를 기존 방식으로 실행하면 이 룰들은 기본적으로 포함됩니다.
 
+### 파일 및 레지스트리 SACL
+
+기본적으로 두 **All** 옵션을 선택해도 파일이나 레지스트리 키에 시스템 액세스 제어 목록(SACL)을 설정해야 하는 Sigma 규칙은 건너뜁니다. 원본 시스템에서 해당 개체에 대한 액세스를 감사했다면 마법사의 SACL 질문에 **Yes**를 선택하세요. Enter를 누르면 **No**가 선택됩니다. 스크립트에서는 `-w -L`(`--no-wizard --enable-sacl-rules`)을 사용하세요. 이 옵션은 불러오는 규칙만 바꾸며 Windows 감사 설정은 그대로 유지합니다. 채널 옵션 `-A`로는 이 규칙이 활성화되지 않습니다.
+
+```shell
+hayabusa dfir-timeline -f Security.evtx -w -L
+hayabusa pivot-keywords-list -f Security.evtx -w -L
+```
+
 ## Channel 기반 이벤트 로그 및 룰 필터링
 
 Hayabusa v2.16.0부터, `.evtx` 파일과 `.yml` 룰을 로드할 때 Channel 기반 필터를 활성화합니다.
@@ -106,7 +115,7 @@ General Options:
   -C, --clobber                        Overwrite files when saving
   -h, --help                           Show the help menu
   -J, --json-input                     Scan JSON formatted logs instead of .evtx (.json or .jsonl)
-  -w, --no-wizard                      Do not ask questions. Scan for all events and alerts
+  -w, --no-wizard                      Skip the scan wizard and use the selected rule filters
   -Q, --quiet-errors                   Quiet errors mode: do not save error logs
   -x, --recover-records                Carve evtx records from slack space (default: disabled)
   -r, --rules <DIR/FILE>               Specify a custom rule directory or file (default: ./rules)
@@ -121,6 +130,7 @@ Filtering:
   -A, --enable-all-rules                Enable all rules regardless of loaded evtx files (disable channel filter for rules)
   -D, --enable-deprecated-rules         Enable rules with a status of deprecated
   -n, --enable-noisy-rules              Enable rules set to noisy (./rules/config/noisy_rules.txt)
+  -L, --enable-sacl-rules               Enable Sigma rules that require file or registry SACLs (use with -w)
   -u, --enable-unsupported-rules        Enable rules with a status of unsupported
   -e, --exact-level <LEVEL>             Only load rules with a specific level (informational, low, medium, high, critical)
       --exclude-category <CATEGORY...>  Do not load rules with specified logsource categories (ex: process_creation,pipe_created)

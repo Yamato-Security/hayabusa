@@ -20,6 +20,7 @@ mod fast_match;
 pub mod gate;
 mod matchers;
 mod rulenode;
+pub(crate) mod sacl;
 mod selectionnodes;
 
 pub use count::AggResult;

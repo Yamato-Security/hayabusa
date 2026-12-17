@@ -450,7 +450,7 @@ General Options:
   -C, --clobber                        Kaydederken dosyaların üzerine yaz
   -h, --help                           Yardım menüsünü göster
   -J, --json-input                     .evtx yerine JSON biçimli günlükleri tara (.json veya .jsonl)
-  -w, --no-wizard                      Soru sorma. Tüm olayları ve uyarıları tara
+  -w, --no-wizard                      Sihirbazı atla ve seçili kural filtrelerini kullan
   -Q, --quiet-errors                   Sessiz hata modu: hata günlüklerini kaydetme
   -x, --recover-records                Slack alanından evtx kayıtlarını kurtar (default: disabled)
   -c, --rules-config <DIR>             Özel kural yapılandırma dizinini belirt (default: ./rules/config)
@@ -462,6 +462,7 @@ Filtering:
   -E, --eid-filter                      Daha yüksek hız için yalnızca yaygın EID'leri tara (./rules/config/target_event_IDs.txt)
   -D, --enable-deprecated-rules         Durumu deprecated olan kuralları etkinleştir
   -n, --enable-noisy-rules              noisy olarak ayarlanmış kuralları etkinleştir (./rules/config/noisy_rules.txt)
+  -L, --enable-sacl-rules               Dosya veya kayıt defteri SACL'si gerektiren Sigma kurallarını etkinleştir (-w ile)
   -u, --enable-unsupported-rules        Durumu unsupported olan kuralları etkinleştir
   -e, --exact-level <LEVEL>             Yalnızca belirli bir seviyedeki kuralları yükle (informational, low, medium, high, critical)
       --exclude-computer <COMPUTER...>  Belirtilen bilgisayar adlarını tarama (ex: ComputerA) (ex: ComputerA,ComputerB)

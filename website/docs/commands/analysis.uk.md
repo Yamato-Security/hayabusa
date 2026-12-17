@@ -450,7 +450,7 @@ General Options:
   -C, --clobber                        Перезаписувати файли під час збереження
   -h, --help                           Показати меню довідки
   -J, --json-input                     Сканувати журнали у форматі JSON замість .evtx (.json або .jsonl)
-  -w, --no-wizard                      Не ставити запитань. Сканувати всі події та сповіщення
+  -w, --no-wizard                      Пропустити майстер і використати вибрані фільтри правил
   -Q, --quiet-errors                   Режим тихих помилок: не зберігати журнали помилок
   -x, --recover-records                Вирізати записи evtx зі slack-простору (default: disabled)
   -c, --rules-config <DIR>             Вказати власний каталог конфігурації правил (default: ./rules/config)
@@ -462,6 +462,7 @@ Filtering:
   -E, --eid-filter                      Сканувати лише поширені EID для більшої швидкості (./rules/config/target_event_IDs.txt)
   -D, --enable-deprecated-rules         Увімкнути правила зі статусом deprecated
   -n, --enable-noisy-rules              Увімкнути правила, позначені як noisy (./rules/config/noisy_rules.txt)
+  -L, --enable-sacl-rules               Увімкнути правила Sigma, які потребують SACL файлів або реєстру (разом із -w)
   -u, --enable-unsupported-rules        Увімкнути правила зі статусом unsupported
   -e, --exact-level <LEVEL>             Завантажувати лише правила з певним рівнем (informational, low, medium, high, critical)
       --exclude-computer <COMPUTER...>  Не сканувати вказані імена комп'ютерів (ex: ComputerA) (ex: ComputerA,ComputerB)

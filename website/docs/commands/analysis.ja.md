@@ -453,7 +453,7 @@ General Options:
   -C, --clobber                        結果ファイルを上書きする
   -h, --help                           ヘルプメニューを表示する
   -J, --json-input                     .evtxファイルの代わりにJSON形式のログファイル(.jsonまたは.jsonl)をスキャンする
-  -w, --no-wizard                      質問はしない。すべてのイベントとアラートをスキャンする
+  -w, --no-wizard                      ウィザードを省略し、指定したルールフィルターを使用する
   -Q, --quiet-errors                   Quiet errorsモード: エラーログを保存しない
   -x, --recover-records                空ページからevtxレコードをカービングする (デフォルト: 無効)
   -c, --rules-config <DIR>             ルールフォルダのコンフィグディレクトリ (デフォルト: ./rules/config)
@@ -465,6 +465,7 @@ Filtering:
   -E, --eid-filter                      速度を上げるため主なEIDだけスキャンする (コンフィグファイル: ./rules/config/target_event_IDs.txt)
   -D, --enable-deprecated-rules         ステータスがdeprecatedのルールを有効にする
   -n, --enable-noisy-rules              Noisyルールを有効にする
+  -L, --enable-sacl-rules               ファイルやレジストリのSACLが必要なSigmaルールを有効にする（-w と併用）
   -u, --enable-unsupported-rules        ステータスがunsupportedのルールを有効にする
   -e, --exact-level <LEVEL>             特定のレベルだけスキャンする (informational, low, medium, high, critical)
       --exclude-computer <COMPUTER...>  特定のコンピュータ名をスキャンしない (例: ComputerA) (例: ComputerA,ComputerB)

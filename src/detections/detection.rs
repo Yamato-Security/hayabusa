@@ -1533,16 +1533,11 @@ impl Detection {
 
         sorted_ld_rc.into_iter().for_each(|(key, value)| {
             if value != &0_u128 {
-                let disable_flag = if key.as_str() == "noisy"
-                    && !stored_static
-                        .output_option
-                        .as_ref()
-                        .unwrap()
-                        .enable_noisy_rules
-                {
-                    " (Disabled)"
-                } else {
-                    ""
+                let options = stored_static.output_option.as_ref().unwrap();
+                let disable_flag = match key.as_str() {
+                    "noisy" if !options.enable_noisy_rules => " (Disabled)",
+                    "SACL" if !options.enable_sacl_rules => " (Disabled, enable with -w -L)",
+                    _ => "",
                 };
                 // Change the first character to uppercase, assuming that the titles use ASCII characters.
                 let key = format!("{} rules: ", make_ascii_titlecase(key));
@@ -1598,7 +1593,11 @@ impl Detection {
         sorted_st_rc.sort_by(|a, b| a.0.cmp(b.0));
         sorted_st_rc.into_iter().for_each(|(key, value)| {
             if value != &0_u128 {
-                let rate = (*value as f64) / (total_loaded_rule_cnt as f64) * 100.0;
+                let rate = if total_loaded_rule_cnt == 0 {
+                    0.0
+                } else {
+                    (*value as f64) / (total_loaded_rule_cnt as f64) * 100.0
+                };
                 let disabled_flag = if is_filtered_rule_flag(key) {
                     " (Disabled)"
                 } else {

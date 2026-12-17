@@ -286,10 +286,7 @@ struct WizardCountFilter<'a> {
 /// above `filter.min_level`, based on `rule_counter_wizard_map` (keyed as status -> level -> tag
 /// -> count). Promoted from the closure that was embedded in `analysis_files`'s scan wizard.
 fn calculate_wizard_rule_count(
-    rule_counter_wizard_map: &HashMap<
-        CompactString,
-        HashMap<CompactString, HashMap<CompactString, i128>>,
-    >,
+    rule_counter_wizard_map: &yaml::RuleCounts,
     filter: WizardCountFilter,
 ) -> HashMap<CompactString, i128> {
     let WizardCountFilter {
@@ -1907,7 +1904,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
 
     /// Show the interactive rule-set wizard (Core / Core+ / Core++ / All) when it is enabled
     /// for the current action, prompt for emerging-threats / threat-hunting / deprecated /
-    /// unsupported / noisy / sysmon rule inclusion, and apply the choices to `stored_static`.
+    /// unsupported / noisy / sysmon / SACL rule inclusion, and apply the choices to `stored_static`.
     /// Returns the selected rule-set label for the HTML report, or `None` when it did not run.
     fn run_scan_wizard(&mut self, stored_static: &mut StoredStatic) -> Option<String> {
         let mut status_append_output = None;
@@ -1917,12 +1914,12 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         ) && !stored_static.output_option.as_ref().unwrap().no_wizard;
         if need_wizard {
             self.checkpoint.lap_checkpoint("Rule Parse Processing Time");
-            let mut rule_counter_wizard_map = HashMap::new();
-            yaml::count_rules(
+            let mut counts = yaml::WizardCounts::default();
+            yaml::count_wizard_rules(
                 &stored_static.output_option.as_ref().unwrap().rules,
                 &filter::exclude_ids(stored_static),
                 stored_static,
-                &mut rule_counter_wizard_map,
+                &mut counts,
             );
             println!();
             write_color_buffer(
@@ -1959,7 +1956,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 .iter()
                 .map(|(_, (status, min_level))| {
                     calculate_wizard_rule_count(
-                        &rule_counter_wizard_map,
+                        &counts.by_status,
                         WizardCountFilter {
                             exclude_noisytarget_flag: false,
                             exclude_noisy_status: [
@@ -2074,7 +2071,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 selections_status[selected_index].1.1.into();
 
             let exclude_noisy_cnt = calculate_wizard_rule_count(
-                &rule_counter_wizard_map,
+                &counts.by_status,
                 WizardCountFilter {
                     exclude_noisytarget_flag: true,
                     exclude_noisy_status: ["excluded", "noisy", "deprecated", "unsupported"]
@@ -2096,7 +2093,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             let mut output_option = stored_static.output_option.clone().unwrap();
             let exclude_tags = output_option.exclude_tag.get_or_insert_with(Vec::new);
             let tags_cnt = calculate_wizard_rule_count(
-                &rule_counter_wizard_map,
+                &counts.by_status,
                 WizardCountFilter {
                     exclude_noisytarget_flag: false,
                     exclude_noisy_status: [].to_vec(),
@@ -2232,6 +2229,22 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             if !exclude_tags.is_empty() {
                 stored_static.output_option.as_mut().unwrap().exclude_tag =
                     Some(exclude_tags.to_owned());
+            }
+
+            let sacl_count = counts.eligible_sacl_rules(stored_static);
+            if sacl_count > 0 {
+                let prompt = format!(
+                    "Include Sigma rules that require file or registry SACLs? ({} {})",
+                    sacl_count.to_formatted_string(&Locale::en),
+                    if sacl_count == 1 { "rule" } else { "rules" }
+                );
+                let options = stored_static.output_option.as_mut().unwrap();
+                options.enable_sacl_rules = Confirm::with_theme(&color_theme)
+                    .with_prompt(prompt)
+                    .default(false)
+                    .show_default(true)
+                    .interact()
+                    .unwrap();
             }
         } else if stored_static.include_status.is_empty() {
             stored_static.include_status.insert("*".into());
@@ -2388,9 +2401,9 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             self.checkpoint.set_checkpoint(Local::now());
             if rule_files.is_empty() {
                 AlertMessage::alert(
-                        "No rules were loaded. Please download the latest rules with the update-rules command.\r\n",
-                    )
-                    .ok();
+                    "No rules were loaded. Check your rule filters or run update-rules to download the latest rules.\r\n",
+                )
+                .ok();
                 self.failed.set(true);
                 return;
             }

@@ -46,6 +46,15 @@
 未啟用這些規則時，等同於使用 `--exclude-tag detection.threat_hunting` 選項。
 以傳統方式不使用精靈執行 Hayabusa 時，這些規則會預設包含在內。
 
+### 檔案與登錄機碼的 SACL
+
+即使選擇兩個 **All** 選項中的任一個，Hayabusa 預設仍會略過需要在檔案或登錄機碼上設定系統存取控制清單（SACL）的 Sigma 規則。若來源系統曾稽核這些物件的存取行為，請在精靈詢問 SACL 時選擇 **Yes**。按 Enter 會選擇 **No**。在指令碼中請使用 `-w -L`（`--no-wizard --enable-sacl-rules`）。此選項只影響載入的規則，Windows 的稽核設定會保持不變。頻道選項 `-A` 不會啟用這些規則。
+
+```shell
+hayabusa dfir-timeline -f Security.evtx -w -L
+hayabusa pivot-keywords-list -f Security.evtx -w -L
+```
+
 ## 以 Channel 為基礎的事件記錄與規則過濾
 
 自 Hayabusa v2.16.0 起，我們在載入 `.evtx` 檔案與 `.yml` 規則時啟用以 Channel 為基礎的過濾器。
@@ -106,7 +115,7 @@ General Options:
   -C, --clobber                        Overwrite files when saving
   -h, --help                           Show the help menu
   -J, --json-input                     Scan JSON formatted logs instead of .evtx (.json or .jsonl)
-  -w, --no-wizard                      Do not ask questions. Scan for all events and alerts
+  -w, --no-wizard                      Skip the scan wizard and use the selected rule filters
   -Q, --quiet-errors                   Quiet errors mode: do not save error logs
   -x, --recover-records                Carve evtx records from slack space (default: disabled)
   -r, --rules <DIR/FILE>               Specify a custom rule directory or file (default: ./rules)
@@ -121,6 +130,7 @@ Filtering:
   -A, --enable-all-rules                Enable all rules regardless of loaded evtx files (disable channel filter for rules)
   -D, --enable-deprecated-rules         Enable rules with a status of deprecated
   -n, --enable-noisy-rules              Enable rules set to noisy (./rules/config/noisy_rules.txt)
+  -L, --enable-sacl-rules               Enable Sigma rules that require file or registry SACLs (use with -w)
   -u, --enable-unsupported-rules        Enable rules with a status of unsupported
   -e, --exact-level <LEVEL>             Only load rules with a specific level (informational, low, medium, high, critical)
       --exclude-category <CATEGORY...>  Do not load rules with specified logsource categories (ex: process_creation,pipe_created)

@@ -450,7 +450,7 @@ General Options:
   -C, --clobber                        सहेजते समय फ़ाइलों को अधिलेखित करें
   -h, --help                           सहायता मेनू दिखाएं
   -J, --json-input                     .evtx के बजाय JSON प्रारूपित लॉग स्कैन करें (.json या .jsonl)
-  -w, --no-wizard                      प्रश्न न पूछें। सभी इवेंट्स और अलर्ट के लिए स्कैन करें
+  -w, --no-wizard                      विज़ार्ड छोड़ें और चुने गए नियम फ़िल्टर का उपयोग करें
   -Q, --quiet-errors                   शांत त्रुटि मोड: त्रुटि लॉग न सहेजें
   -x, --recover-records                स्लैक स्पेस से evtx रिकॉर्ड कार्व करें (default: disabled)
   -c, --rules-config <DIR>             कस्टम नियम कॉन्फ़िग डायरेक्टरी निर्दिष्ट करें (default: ./rules/config)
@@ -462,6 +462,7 @@ Filtering:
   -E, --eid-filter                      तेज़ गति के लिए केवल सामान्य EID स्कैन करें (./rules/config/target_event_IDs.txt)
   -D, --enable-deprecated-rules         deprecated स्थिति वाले नियम सक्षम करें
   -n, --enable-noisy-rules              noisy पर सेट किए गए नियम सक्षम करें (./rules/config/noisy_rules.txt)
+  -L, --enable-sacl-rules               फ़ाइल या रजिस्ट्री की SACL की ज़रूरत वाले Sigma नियम चालू करें (-w के साथ)
   -u, --enable-unsupported-rules        unsupported स्थिति वाले नियम सक्षम करें
   -e, --exact-level <LEVEL>             केवल एक विशिष्ट स्तर वाले नियम लोड करें (informational, low, medium, high, critical)
       --exclude-computer <COMPUTER...>  निर्दिष्ट कंप्यूटर नामों को स्कैन न करें (ex: ComputerA) (ex: ComputerA,ComputerB)
