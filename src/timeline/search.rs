@@ -35,7 +35,8 @@ use itertools::Itertools;
 use num_format::{Locale, ToFormattedString};
 use regex::Regex;
 use std::fs::{File, OpenOptions};
-use std::io::BufWriter;
+use std::io::{self, BufWriter, Write};
+use std::path::Path;
 use termcolor::{BufferWriter, Color, ColorChoice};
 use wildmatch::WildMatch;
 
@@ -244,12 +245,25 @@ impl EventSearch {
                 continue;
             }
 
-            self.emit_hit(
+            if let Err(err) = self.emit_hit(
                 record,
                 &mut wtr,
                 search_option,
                 stored_static,
                 &allfield_replace_table,
+            ) {
+                exit_on_output_error(
+                    search_option.output.as_deref(),
+                    self.search_result_cnt,
+                    &err,
+                );
+            }
+        }
+        if let Err(err) = wtr.flush() {
+            exit_on_output_error(
+                search_option.output.as_deref(),
+                self.search_result_cnt,
+                &err,
             );
         }
     }
@@ -285,12 +299,25 @@ impl EventSearch {
                 continue;
             }
 
-            self.emit_hit(
+            if let Err(err) = self.emit_hit(
                 record,
                 &mut wtr,
                 search_option,
                 stored_static,
                 &allfield_replace_table,
+            ) {
+                exit_on_output_error(
+                    search_option.output.as_deref(),
+                    self.search_result_cnt,
+                    &err,
+                );
+            }
+        }
+        if let Err(err) = wtr.flush() {
+            exit_on_output_error(
+                search_option.output.as_deref(),
+                self.search_result_cnt,
+                &err,
             );
         }
     }
@@ -306,7 +333,7 @@ impl EventSearch {
         search_option: &SearchOption,
         stored_static: &StoredStatic,
         allfield_replace_table: &HashMap<CompactString, HashMap<CompactString, CompactString>>,
-    ) {
+    ) -> io::Result<()> {
         let (timestamp, hostname, channel, eventid, recordid, allfieldinfo) =
             extract_search_event_info(
                 record,
@@ -367,9 +394,10 @@ impl EventSearch {
                 search_option,
                 stored_static,
                 self.search_result_cnt == 0,
-            );
+            )?;
             self.search_result_cnt += 1;
         }
+        Ok(())
     }
 
     /// Replaces full field names in the given AllFieldInfo string with their abbreviations from
@@ -398,17 +426,18 @@ impl EventSearch {
 }
 
 /// Writes search results either to the terminal (colored) or to a CSV/JSON/JSONL file, depending
-/// on the search options.
-pub struct ResultWriter {
+/// on the search options. `W` is the file the records are written to; it is a type parameter so
+/// tests can substitute a writer that fails on write or flush.
+pub struct ResultWriter<W: Write = File> {
     // Terminal writer; Some only when no output file was specified.
     pub display_writer: Option<BufferWriter>,
     // File writer; Some only when an output file was specified.
-    pub file_wtr: Option<Writer<BufWriter<File>>>,
+    pub file_wtr: Option<Writer<BufWriter<W>>>,
     written_record_num: u64,
 }
 
-impl ResultWriter {
-    pub fn new(search_option: &SearchOption) -> ResultWriter {
+impl ResultWriter<File> {
+    pub fn new(search_option: &SearchOption) -> ResultWriter<File> {
         let mut file_wtr = Option::None;
         if let Some(path) = &search_option.output {
             // Create the file if it does not exist, and append to it if it does.
@@ -432,7 +461,11 @@ impl ResultWriter {
                     }
                 }
                 Err(err) => {
-                    AlertMessage::alert(&format!("Failed to open file. {err}")).ok();
+                    AlertMessage::alert(&format!(
+                        "Failed to open search results file {}: {err}",
+                        path.display()
+                    ))
+                    .ok();
                     process::exit(1)
                 }
             }
@@ -450,10 +483,12 @@ impl ResultWriter {
             written_record_num: 0,
         }
     }
+}
 
+impl<W: Write> ResultWriter<W> {
     /// Writes the output header: the CSV header row for file output, or the column names for
     /// terminal output. JSON/JSONL output has no header.
-    fn write_header(&mut self, search_option: &SearchOption) {
+    fn write_header(&mut self, search_option: &SearchOption) -> io::Result<()> {
         if search_option.output.is_some()
             && !search_option.json_output
             && !search_option.jsonl_output
@@ -461,8 +496,7 @@ impl ResultWriter {
             self.file_wtr
                 .as_mut()
                 .unwrap()
-                .write_record(OUTPUT_HEADERS)
-                .ok();
+                .write_record(OUTPUT_HEADERS)?;
         } else if search_option.output.is_none() {
             write_color_buffer(
                 self.display_writer.as_mut().unwrap(),
@@ -472,11 +506,23 @@ impl ResultWriter {
             )
             .ok();
         }
+        Ok(())
+    }
+
+    /// Flushes buffered records to the output file. The `csv::Writer` and `BufWriter` drop
+    /// implementations flush as well, but discard any error, so the final flush has to be
+    /// requested explicitly to detect a failed write.
+    pub fn flush(&mut self) -> io::Result<()> {
+        if let Some(wtr) = self.file_wtr.as_mut() {
+            wtr.flush()?;
+        }
+        Ok(())
     }
 
     /// Writes one search hit in the configured format: CSV or JSON/JSONL when writing to a file,
     /// or a colored " · "-separated line when writing to the terminal. The header is written
-    /// first when is_write_header is true (i.e. for the first hit).
+    /// first when is_write_header is true (i.e. for the first hit). File write errors are
+    /// returned so the caller can report them instead of reporting success.
     pub fn write_record(
         &mut self,
         (timestamp, hostname, channel, event_id, record_id, all_field_info, evtx_file): (
@@ -491,11 +537,10 @@ impl ResultWriter {
         search_option: &SearchOption,
         stored_static: &StoredStatic,
         is_write_header: bool,
-    ) {
+    ) -> io::Result<()> {
         if is_write_header {
-            self.write_header(search_option);
+            self.write_header(search_option)?;
         }
-        self.written_record_num += 1;
 
         let event_title = if let Some(event_info) = stored_static
             .event_timeline_config
@@ -545,11 +590,7 @@ impl ResultWriter {
             && !search_option.json_output
             && !search_option.jsonl_output
         {
-            self.file_wtr
-                .as_mut()
-                .unwrap()
-                .write_record(&record_data)
-                .ok();
+            self.file_wtr.as_mut().unwrap().write_record(&record_data)?;
         } else if search_option.output.is_some()
             && (search_option.json_output || search_option.jsonl_output)
         {
@@ -557,7 +598,7 @@ impl ResultWriter {
             // braces.
             let file_wtr = self.file_wtr.as_mut().unwrap();
             if !search_option.jsonl_output {
-                file_wtr.write_field("{").ok();
+                file_wtr.write_field("{")?;
             }
             let mut detail_infos: HashMap<CompactString, Vec<CompactString>> = HashMap::default();
             detail_infos.insert(
@@ -611,12 +652,10 @@ impl ResultWriter {
             );
 
             if search_option.jsonl_output {
-                file_wtr
-                    .write_record([format!("{{{output_json_str_ret}}}")])
-                    .ok();
+                file_wtr.write_record([format!("{{{output_json_str_ret}}}")])?;
             } else {
-                file_wtr.write_field(output_json_str_ret).ok();
-                self.file_wtr.as_mut().unwrap().write_field("}").ok();
+                file_wtr.write_field(output_json_str_ret)?;
+                self.file_wtr.as_mut().unwrap().write_field("}")?;
             }
         } else {
             for (record_field_idx, record_field_data) in record_data.iter().enumerate() {
@@ -686,7 +725,23 @@ impl ResultWriter {
         if search_option.output.is_none() {
             println!();
         }
+        self.written_record_num += 1;
+        Ok(())
     }
+}
+
+/// Reports a failed write or flush of the search output file and exits with a nonzero status.
+/// `accepted_matches` counts the records the writer accepted before the error. On-the-fly output
+/// creates one writer per record chunk, so its callers pass the running total. Accepted records can
+/// still be in the write buffer when the error occurs, so the file holds at most this many
+/// complete matches. Exiting here also stops the caller from printing "Saved results".
+fn exit_on_output_error(output: Option<&Path>, accepted_matches: u64, err: &io::Error) -> ! {
+    let path = output.map_or_else(|| "<stdout>".to_string(), |path| path.display().to_string());
+    AlertMessage::alert(&format!(
+        "Failed to write search results to {path}: {err}. The output file is incomplete and holds at most {accepted_matches} complete matches."
+    ))
+    .ok();
+    process::exit(1);
 }
 
 /// Parses the filter conditions ("FieldName:value" strings with wildcard support) into a map from
@@ -821,7 +876,7 @@ pub fn search_result_dsp_msg(
         for (timestamp, hostname, channel, event_id, record_id, all_field_info, evtx_file) in
             hit_records
         {
-            wtr.write_record(
+            if let Err(err) = wtr.write_record(
                 (
                     timestamp,
                     hostname,
@@ -834,9 +889,22 @@ pub fn search_result_dsp_msg(
                 search_option,
                 stored_static,
                 is_firstline,
-            );
+            ) {
+                exit_on_output_error(
+                    search_option.output.as_deref(),
+                    wtr.written_record_num,
+                    &err,
+                );
+            }
             is_firstline = false;
         }
+    }
+    if let Err(err) = wtr.flush() {
+        exit_on_output_error(
+            search_option.output.as_deref(),
+            wtr.written_record_num,
+            &err,
+        );
     }
 
     // If the sort_events option is false, the search results have already been output on the fly.
@@ -869,4 +937,193 @@ pub fn search_result_dsp_msg(
         true,
     )
     .ok();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ResultWriter;
+    use crate::detections::configs::{Action, ClobberOption, Config, SearchOption, StoredStatic};
+    use compact_str::CompactString;
+    use csv::{QuoteStyle, WriterBuilder};
+    use std::io::{self, BufWriter, Write};
+    use std::path::PathBuf;
+
+    /// Output format exercised by the writer tests.
+    #[derive(Clone, Copy, Debug)]
+    enum Format {
+        Csv,
+        Json,
+        Jsonl,
+    }
+
+    /// In-memory writer that fails on demand, standing in for a full disk or a truncated output
+    /// file (`ulimit -f` on Linux) in a way that works on every platform.
+    struct FailingWriter {
+        // Number of bytes accepted across all writes before writes start failing.
+        write_limit: usize,
+        // When true, every write succeeds and only `flush` fails.
+        fail_on_flush: bool,
+        written: usize,
+    }
+
+    impl FailingWriter {
+        fn with_write_limit(write_limit: usize) -> Self {
+            FailingWriter {
+                write_limit,
+                fail_on_flush: false,
+                written: 0,
+            }
+        }
+
+        fn failing_on_flush() -> Self {
+            FailingWriter {
+                write_limit: usize::MAX,
+                fail_on_flush: true,
+                written: 0,
+            }
+        }
+    }
+
+    impl Write for FailingWriter {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            let remaining = self.write_limit.saturating_sub(self.written);
+            if remaining == 0 {
+                // A zero-byte write: `write_all` (used by the csv writer and `BufWriter`)
+                // fails with "failed to write whole buffer", like a short write to a full disk.
+                return Ok(0);
+            }
+            let n = remaining.min(buf.len());
+            self.written += n;
+            Ok(n)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            if self.fail_on_flush {
+                return Err(io::Error::other("simulated flush failure"));
+            }
+            Ok(())
+        }
+    }
+
+    fn test_search_option(format: Format) -> SearchOption {
+        let mut option = SearchOption {
+            output: Some(PathBuf::from("results.out")),
+            clobber_opt: ClobberOption { clobber: true },
+            ..Default::default()
+        };
+        match format {
+            Format::Csv => {}
+            Format::Json => option.json_output = true,
+            Format::Jsonl => option.jsonl_output = true,
+        }
+        option
+    }
+
+    fn test_stored_static() -> StoredStatic {
+        StoredStatic::create_static_data(Config {
+            action: Some(Action::Search(test_search_option(Format::Csv))),
+            debug: false,
+        })
+    }
+
+    fn test_result_writer(
+        writer: FailingWriter,
+        search_option: &SearchOption,
+    ) -> ResultWriter<FailingWriter> {
+        let mut builder = WriterBuilder::new();
+        if search_option.json_output || search_option.jsonl_output {
+            builder
+                .delimiter(b'\n')
+                .double_quote(false)
+                .quote_style(QuoteStyle::Never);
+        } else {
+            builder.delimiter(b',').quote_style(QuoteStyle::NonNumeric);
+        }
+        ResultWriter {
+            display_writer: None,
+            file_wtr: Some(builder.from_writer(BufWriter::new(writer))),
+            written_record_num: 0,
+        }
+    }
+
+    type SearchRecord = (
+        CompactString,
+        CompactString,
+        CompactString,
+        CompactString,
+        CompactString,
+        CompactString,
+        CompactString,
+    );
+
+    fn record(record_id: usize) -> SearchRecord {
+        (
+            CompactString::new("2024-01-01 00:00:00.000 +00:00"),
+            CompactString::new("host1"),
+            CompactString::new("Security"),
+            CompactString::new("4624"),
+            CompactString::new(record_id.to_string()),
+            CompactString::new("TargetUserName: user ¦ IpAddress: 10.0.0.1"),
+            CompactString::new("Security.evtx"),
+        )
+    }
+
+    /// A write error part-way through the output (a short write) must be returned from
+    /// `write_record` instead of being discarded, for CSV, JSON and JSONL output.
+    #[test]
+    fn write_record_reports_short_write() {
+        let stored_static = test_stored_static();
+        for format in [Format::Csv, Format::Json, Format::Jsonl] {
+            let search_option = test_search_option(format);
+            let mut wtr = test_result_writer(FailingWriter::with_write_limit(64), &search_option);
+            let mut failure = None;
+            for record_id in 0..1000 {
+                if let Err(err) = wtr.write_record(
+                    record(record_id),
+                    &search_option,
+                    &stored_static,
+                    record_id == 0,
+                ) {
+                    failure = Some(err);
+                    break;
+                }
+            }
+            let err = failure
+                .unwrap_or_else(|| panic!("{format:?}: short write was reported as success"));
+            // The csv writer wraps the underlying `write_all` short-write error
+            // ("failed to write whole buffer") in an `io::Error`, keeping the message.
+            assert!(
+                err.to_string().contains("failed to write whole buffer"),
+                "{format:?}: {err}"
+            );
+        }
+    }
+
+    /// A write error that only surfaces when buffered data is flushed must be returned from
+    /// `flush`; dropping the writer would silently discard it.
+    #[test]
+    fn flush_reports_error_after_buffered_writes() {
+        let stored_static = test_stored_static();
+        for format in [Format::Csv, Format::Json, Format::Jsonl] {
+            let search_option = test_search_option(format);
+            let mut wtr = test_result_writer(FailingWriter::failing_on_flush(), &search_option);
+            for record_id in 0..3 {
+                wtr.write_record(
+                    record(record_id),
+                    &search_option,
+                    &stored_static,
+                    record_id == 0,
+                )
+                .unwrap_or_else(|err| panic!("{format:?}: buffered write failed: {err}"));
+            }
+            let err = wtr.flush().expect_err(&format!(
+                "{format:?}: flush failure was reported as success"
+            ));
+            assert_eq!(err.kind(), io::ErrorKind::Other, "{format:?}: {err}");
+            assert!(
+                err.to_string().contains("simulated flush failure"),
+                "{format:?}: {err}"
+            );
+        }
+    }
 }
