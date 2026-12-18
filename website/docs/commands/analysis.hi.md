@@ -551,6 +551,7 @@ Output:
   -J, --json-output            खोज परिणामों को JSON प्रारूप में सहेजें (ex: -J -o results.json)
   -L, --jsonl-output           खोज परिणामों को JSONL प्रारूप में सहेजें (ex: -L -o results.jsonl)
   -M, --multiline              CSV आउटपुट के लिए इवेंट फ़ील्ड जानकारी को न्यूलाइन वर्णों द्वारा अलग करें
+      --no-field-data-mapping  फ़ील्ड डेटा मैपिंग बंद करें
   -o, --output <FILE>          खोज परिणामों को CSV प्रारूप में सहेजें (ex: search.csv)
   -S, --tab-separator          AllFieldInfo कॉलम के फ़ील्ड को टैब से अलग करें (केवल CSV)
 
@@ -604,3 +605,5 @@ hayabusa.exe search -d ../hayabusa-sample-evtx -r ".*" -F WorkstationName:"kali"
 ### `search` कमांड कॉन्फ़िग फ़ाइलें
 
 `./rules/config/channel_abbreviations.txt`: चैनल नामों और उनके संक्षिप्त रूपों की मैपिंग।
+
+डिफ़ॉल्ट रूप से `search`, `AllFieldInfo` को पढ़ना आसान बनाने के लिए `./rules/config/data_mapping/*.yaml` का उपयोग करता है। उदाहरण के लिए, सुरक्षा इवेंट 4741 में `DisplayName` का मान `%%1793` होने पर `<value not set>` दिखता है। मूल कोड देखने के लिए `--no-field-data-mapping` का उपयोग करें। कीवर्ड, रेगुलर एक्सप्रेशन और `-F` फ़िल्टर हमेशा मूल मानों से मिलान करते हैं।

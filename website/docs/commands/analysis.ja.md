@@ -554,6 +554,7 @@ Output:
   -J, --json-output            JSON形式で検索結果を保存する (例: -J -o results.json)
   -L, --jsonl-output           JSONL形式で検索結果を保存 (例: -L -o results.jsonl)
   -M, --multiline              CSV出力時にイベントフィールド情報を改行文字で区切る
+      --no-field-data-mapping  フィールドデータのマッピングを無効にする
   -o, --output <FILE>          検索結果をCSV形式で保存する (例: search.csv)
   -S, --tab-separator          AllFieldInfo 列の各フィールドをタブで区切る（CSV出力のみ）
 
@@ -607,3 +608,5 @@ hayabusa.exe search -d ../hayabusa-sample-evtx -r ".*" -F WorkstationName:"kali"
 ### `search`の設定ファイル
 
 `./rules/config/channel_abbreviations.txt`: チャンネル名とその略称のマッピング。
+
+`search` はデフォルトで `./rules/config/data_mapping/*.yaml` を使い、`AllFieldInfo` の値を読みやすく変換する。例えば、セキュリティイベント 4741 の `DisplayName` が `%%1793` の場合、`<value not set>` と表示する。元のコードを表示するには `--no-field-data-mapping` を指定する。キーワード、正規表現、`-F` フィルターは常に変換前の値を検索する。

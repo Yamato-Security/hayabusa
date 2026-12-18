@@ -551,6 +551,7 @@ Output:
   -J, --json-output            Save the search results in JSON format (ex: -J -o results.json)
   -L, --jsonl-output           Save the search results in JSONL format (ex: -L -o results.jsonl)
   -M, --multiline              CSV 출력 시 이벤트 필드 정보를 개행 문자로 구분
+      --no-field-data-mapping  필드 데이터 매핑 비활성화
   -o, --output <FILE>          Save the search results in CSV format (ex: search.csv)
   -S, --tab-separator          AllFieldInfo 열의 필드를 탭으로 구분 (CSV 출력 전용)
 
@@ -604,3 +605,5 @@ hayabusa.exe search -d ../hayabusa-sample-evtx -r ".*" -F WorkstationName:"kali"
 ### `search` 명령어 설정 파일
 
 `./rules/config/channel_abbreviations.txt`: 채널 이름과 그 약어의 매핑.
+
+`search`는 기본적으로 `./rules/config/data_mapping/*.yaml`을 사용해 `AllFieldInfo` 값을 읽기 쉽게 표시합니다. 예를 들어 보안 이벤트 4741의 `DisplayName` 값이 `%%1793`이면 `<value not set>`으로 표시합니다. 원래 코드를 보려면 `--no-field-data-mapping`을 사용합니다. 키워드, 정규식 및 `-F` 필터는 항상 원본 값과 비교합니다.

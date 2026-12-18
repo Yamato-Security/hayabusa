@@ -551,6 +551,7 @@ Output:
   -J, --json-output            حفظ نتائج البحث بتنسيق JSON (ex: -J -o results.json)
   -L, --jsonl-output           حفظ نتائج البحث بتنسيق JSONL (ex: -L -o results.jsonl)
   -M, --multiline              فصل معلومات حقول الأحداث بأحرف سطر جديد لإخراج CSV
+      --no-field-data-mapping  تعطيل تعيين بيانات الحقول
   -o, --output <FILE>          حفظ نتائج البحث بتنسيق CSV (ex: search.csv)
   -S, --tab-separator          فصل الحقول في عمود AllFieldInfo بعلامات جدولة (CSV فقط)
 
@@ -604,3 +605,5 @@ hayabusa.exe search -d ../hayabusa-sample-evtx -r ".*" -F WorkstationName:"kali"
 ### ملفات إعداد أمر `search`
 
 `./rules/config/channel_abbreviations.txt`: تعيينات أسماء القنوات واختصاراتها.
+
+يستخدم `search` افتراضيًا ملفات `./rules/config/data_mapping/*.yaml` لتسهيل قراءة `AllFieldInfo`. على سبيل المثال، إذا احتوى الحقل `DisplayName` في حدث الأمان 4741 على `%%1793` فسيظهر على شكل `<value not set>`. استخدم `--no-field-data-mapping` لعرض الرموز الأصلية. تُطبَّق الكلمات المفتاحية والتعبيرات النمطية ومرشحات `-F` دائمًا على القيم الأصلية.

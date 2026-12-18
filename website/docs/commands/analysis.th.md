@@ -551,6 +551,7 @@ Output:
   -J, --json-output            บันทึกผลการค้นหาในรูปแบบ JSON (ex: -J -o results.json)
   -L, --jsonl-output           บันทึกผลการค้นหาในรูปแบบ JSONL (ex: -L -o results.jsonl)
   -M, --multiline              แยกข้อมูลฟิลด์เหตุการณ์ด้วยอักขระขึ้นบรรทัดใหม่สำหรับผลลัพธ์ CSV
+      --no-field-data-mapping  ปิดการแมปข้อมูลฟิลด์
   -o, --output <FILE>          บันทึกผลการค้นหาในรูปแบบ CSV (ex: search.csv)
   -S, --tab-separator          คั่นฟิลด์ในคอลัมน์ AllFieldInfo ด้วยแท็บ (เฉพาะ CSV)
 
@@ -604,3 +605,5 @@ hayabusa.exe search -d ../hayabusa-sample-evtx -r ".*" -F WorkstationName:"kali"
 ### ไฟล์การกำหนดค่าคำสั่ง `search`
 
 `./rules/config/channel_abbreviations.txt`: การจับคู่ระหว่างชื่อแชนเนลและตัวย่อของพวกมัน
+
+ตามค่าเริ่มต้น `search` ใช้ `./rules/config/data_mapping/*.yaml` เพื่อให้ `AllFieldInfo` อ่านง่ายขึ้น ตัวอย่างเช่น หาก `DisplayName` ในเหตุการณ์ความปลอดภัย 4741 มีค่า `%%1793` ระบบจะแสดง `<value not set>` ใช้ `--no-field-data-mapping` เพื่อดูรหัสเดิม คำสำคัญ นิพจน์ทั่วไป และตัวกรอง `-F` จะตรวจสอบค่าเดิมเสมอ

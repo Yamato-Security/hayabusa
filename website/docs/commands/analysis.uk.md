@@ -551,6 +551,7 @@ Output:
   -J, --json-output            Зберегти результати пошуку у форматі JSON (ex: -J -o results.json)
   -L, --jsonl-output           Зберегти результати пошуку у форматі JSONL (ex: -L -o results.jsonl)
   -M, --multiline              Розділяти інформацію полів подій символами нового рядка для виведення CSV
+      --no-field-data-mapping  Вимкнути зіставлення даних полів
   -o, --output <FILE>          Зберегти результати пошуку у форматі CSV (ex: search.csv)
   -S, --tab-separator          Розділяти поля у стовпці AllFieldInfo символами табуляції (лише CSV)
 
@@ -604,3 +605,5 @@ hayabusa.exe search -d ../hayabusa-sample-evtx -r ".*" -F WorkstationName:"kali"
 ### Файли конфігурації команди `search`
 
 `./rules/config/channel_abbreviations.txt`: Зіставлення імен каналів та їхніх скорочень.
+
+За замовчуванням `search` використовує `./rules/config/data_mapping/*.yaml`, щоб полегшити читання `AllFieldInfo`. Якщо в події безпеки 4741 поле `DisplayName` містить `%%1793`, воно відображається як `<value not set>`. Щоб побачити початкові коди, вкажіть `--no-field-data-mapping`. Ключові слова, регулярні вирази та фільтри `-F` завжди застосовуються до початкових значень.
