@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: RPL-1.5
+//
+// Unless explicitly acquired and licensed from Licensor under another license, the contents of
+// this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent
+// versions as allowed by the RPL, and You may not copy or use this file in either source code
+// or executable form, except in compliance with the terms and conditions of the RPL.
+//
+// All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT
+// WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH
+// WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+// PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language
+// governing rights and limitations under the RPL.
+
+//! Reject HTTPS tunnels locally, without contacting GitHub or changing the caller's Git config.
+mod common;
+
+use git2::{Repository, Signature};
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::Path;
+use std::process::Command;
+use std::thread;
+use std::time::Duration;
+
+fn command(binary: &Path) -> Command {
+    let dir = binary.parent().unwrap();
+    let mut cmd = Command::new(binary);
+    cmd.current_dir(dir)
+        .args(["update-rules", "-q", "-K"])
+        .env("HOME", dir)
+        .env("USERPROFILE", dir)
+        .env("XDG_CONFIG_HOME", dir)
+        .env("GIT_CONFIG_NOSYSTEM", "1");
+    for name in ["http_proxy", "https_proxy", "all_proxy", "no_proxy"] {
+        cmd.env_remove(name).env_remove(name.to_uppercase());
+    }
+    cmd
+}
+
+// Record only CONNECT destinations. Do not log or retain any authentication headers.
+fn denied_update(binary: &Path, configure: impl FnOnce(&mut Command, &str), target: &str) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        let mut requests = Vec::new();
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap() == 0 {
+                break; // the final, empty connection shuts down the listener
+            }
+            assert!(line.starts_with("CONNECT "), "{line}");
+            requests.push(line.split_whitespace().nth(1).unwrap().to_lowercase());
+            for header in reader.lines() {
+                if header.unwrap().is_empty() {
+                    break;
+                }
+            }
+            stream
+                .write_all(
+                    b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .unwrap();
+        }
+        requests
+    });
+    let mut cmd = command(binary);
+    configure(&mut cmd, &format!("http://{address}"));
+    let output = cmd.output().unwrap();
+    drop(TcpStream::connect(address).unwrap());
+    let requests = server.join().unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let messages = String::from_utf8_lossy(&output.stderr);
+    assert!(messages.contains("Failed to update"), "{output:?}");
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("updated successfully"));
+    for host in ["api.github.com:443", target] {
+        assert!(
+            requests.iter().any(|r| r == host),
+            "{host} missing from {requests:?}"
+        );
+    }
+}
+
+#[test]
+fn explicit_proxy_overrides_the_environment_for_version_check_and_clone() {
+    let (_temp, binary) = common::isolated_package();
+    denied_update(
+        &binary,
+        |cmd, proxy| {
+            cmd.env("HTTPS_PROXY", "http://127.0.0.1:1")
+                .args(["-P", proxy, "-r", "./new-rules"]);
+        },
+        "github.com:443",
+    );
+}
+
+fn commit(repo: &Repository, file: &str, text: &str, submodule: bool) -> git2::Oid {
+    fs::write(repo.workdir().unwrap().join(file), text).unwrap();
+    let head = repo.head().ok().map(|head| head.peel_to_commit().unwrap());
+    let mut builder = repo.treebuilder(None).unwrap();
+    builder
+        .insert(file, repo.blob(text.as_bytes()).unwrap(), 0o100644)
+        .unwrap();
+    if submodule {
+        // A gitlink in the parent repository points at a commit in a different object store.
+        builder
+            .insert("rules", git2::Oid::from_bytes(&[1; 20]).unwrap(), 0o160000)
+            .unwrap();
+    }
+    let tree = repo.find_tree(builder.write().unwrap()).unwrap();
+    let mut index = repo.index().unwrap();
+    index.read_tree(&tree).unwrap();
+    index.write().unwrap();
+    let sig = Signature::now("Test", "test@example.invalid").unwrap();
+    repo.commit(
+        Some("HEAD"),
+        &sig,
+        &sig,
+        "main",
+        &tree,
+        &head.iter().collect::<Vec<_>>(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn uninitialized_rules_submodule_uses_explicit_proxy() {
+    let (_temp, binary) = common::isolated_package();
+    let repo = Repository::init(binary.parent().unwrap()).unwrap();
+    commit(
+        &repo,
+        ".gitmodules",
+        "[submodule \"rules\"]\n\tpath = rules\n\turl = https://example.invalid/rules.git\n",
+        true,
+    );
+    denied_update(
+        &binary,
+        |cmd, proxy| {
+            cmd.env("HTTPS_PROXY", "http://127.0.0.1:1")
+                .args(["--proxy", proxy]);
+        },
+        "example.invalid:443",
+    );
+}
+
+#[test]
+fn failed_version_check_does_not_block_a_successful_fetch() {
+    let (temp, binary) = common::isolated_package();
+    let source = temp.path().join("local-repository");
+    let origin = Repository::init(&source).unwrap();
+    origin.set_head("refs/heads/main").unwrap();
+    commit(&origin, "local.yml", "title: Original\n", false);
+    let rules = binary.parent().unwrap().join("rules");
+    Repository::clone(
+        url::Url::from_directory_path(source).unwrap().as_str(),
+        &rules,
+    )
+    .unwrap();
+    let new_head = commit(&origin, "local.yml", "title: Updated\n", false);
+    let output = command(&binary)
+        .env("HTTPS_PROXY", "http://127.0.0.1:1")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        Repository::open(&rules).unwrap().head().unwrap().target(),
+        Some(new_head)
+    );
+    assert_eq!(
+        fs::read_to_string(rules.join("local.yml")).unwrap().trim(),
+        "title: Updated"
+    );
+}
+
+#[test]
+fn rejected_fetch_uses_https_proxy_and_preserves_local_edits() {
+    let (_temp, binary) = common::isolated_package();
+    let rules = binary.parent().unwrap().join("rules");
+    let file = rules.join("local.yml");
+    let repo = Repository::init(&rules).unwrap();
+    repo.remote("origin", "https://example.invalid/rules.git")
+        .unwrap();
+    repo.set_head("refs/heads/main").unwrap();
+    commit(&repo, "local.yml", "title: Original\n", false);
+    fs::write(&file, "title: Local edit\n").unwrap();
+    denied_update(
+        &binary,
+        |cmd, proxy| {
+            cmd.env("HTTPS_PROXY", proxy);
+        },
+        "example.invalid:443",
+    );
+    assert_eq!(fs::read_to_string(file).unwrap(), "title: Local edit\n");
+}
+
+#[test]
+fn rejected_live_response_download_leaves_rules_and_config_intact() {
+    let (_temp, binary) = common::isolated_package();
+    let package = binary.parent().unwrap();
+    let rules = package.join("encoded_rules.yml");
+    let config = package.join("rules_config_files.txt");
+    let bundle = "---FILE_START---\npath: demo.txt\n---CONTENT---\ntest\n---FILE_END---\n";
+    fs::write(&rules, "original rules").unwrap();
+    fs::write(&config, bundle).unwrap();
+    denied_update(
+        &binary,
+        |cmd, proxy| {
+            cmd.env("HTTPS_PROXY", "http://127.0.0.1:1")
+                .args(["--proxy", proxy]);
+        },
+        "raw.githubusercontent.com:443",
+    );
+    assert_eq!(fs::read_to_string(rules).unwrap(), "original rules");
+    assert_eq!(fs::read_to_string(config).unwrap(), bundle);
+}
+
+#[test]
+fn rejects_conflicting_flags_and_never_echoes_proxy_credentials() {
+    let (_temp, binary) = common::isolated_package();
+    let output = command(&binary)
+        .args(["--proxy", "http://tester:private-value@127.0.0.1:1"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let text = format!("{output:?}");
+    assert!(text.contains("HTTPS_PROXY"), "{text}");
+    assert!(!text.contains("private-value"));
+    let conflict = command(&binary)
+        .args(["-P", "http://127.0.0.1:1", "--no-proxy"])
+        .output()
+        .unwrap();
+    assert_eq!(conflict.status.code(), Some(2));
+}

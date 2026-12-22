@@ -1465,10 +1465,17 @@ pub struct UpdateOption {
         default_value = "./rules",
         hide_default_value = true,
         value_name = "DIR/FILE",
-        requires = "no_wizard",
         display_order = 441
     )]
     pub rules: PathBuf,
+
+    /// Use an HTTP(S) proxy for all update requests, e.g. http://proxy.example.org:8080
+    #[arg(help_heading = Some("General Options"), short = 'P', long, value_name = "URL", display_order = 442)]
+    pub proxy: Option<String>,
+
+    /// Connect directly for this update, ignoring Git and environment proxy settings
+    #[arg(help_heading = Some("General Options"), long, conflicts_with = "proxy", display_order = 443)]
+    pub no_proxy: bool,
 }
 
 #[derive(Args, Clone, Debug)]
