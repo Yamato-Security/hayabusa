@@ -16,7 +16,9 @@ use std::cmp::Ordering;
 use std::error::Error;
 use std::fs::File;
 use std::io::{self, BufWriter};
+use std::path::PathBuf;
 use std::process;
+use std::sync::Arc;
 
 use ::csv::{QuoteStyle, Writer, WriterBuilder};
 use chrono::{DateTime, Offset, TimeZone, Utc};
@@ -219,7 +221,90 @@ pub struct OutputWriter {
     pub(crate) disp_wtr_buf: Buffer,
     pub(crate) result_writer: ResultWriter,
     pub display_flag: bool,
+    // Keep the original file identity even when the writer is wrapped in CSV and I/O buffers.
+    search_file: Option<(PathBuf, Arc<File>)>,
 }
+
+impl OutputWriter {
+    pub(crate) fn flush(&mut self) -> io::Result<()> {
+        if self.display_flag {
+            return Ok(());
+        }
+        match &mut self.result_writer {
+            ResultWriter::Csv(csv) => csv.flush(),
+            ResultWriter::Json { writer, .. } => writer.flush(),
+        }
+    }
+
+    /// Do not announce a replacement file as the saved export after a rename or unlink.
+    pub(crate) fn finish_search(&mut self) -> io::Result<()> {
+        self.flush()?;
+        if let Some((path, file)) = &self.search_file {
+            let original = file.metadata()?;
+            if !original.is_file() {
+                return Ok(());
+            }
+            #[cfg(unix)]
+            let unchanged = {
+                // stat also works on write-only destinations and cannot block on a FIFO.
+                use std::os::unix::fs::MetadataExt;
+                match path.metadata() {
+                    Ok(current) => {
+                        original.dev() == current.dev() && original.ino() == current.ino()
+                    }
+                    // The export was moved or deleted and nothing took its place.
+                    Err(err) if err.kind() == io::ErrorKind::NotFound => false,
+                    Err(err) => return Err(err),
+                }
+            };
+            #[cfg(not(unix))]
+            let unchanged = {
+                let mut options = File::options();
+                // Query Windows file identity without requiring read access to the contents.
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::OpenOptionsExt;
+                    options.access_mode(0);
+                }
+                #[cfg(not(windows))]
+                options.read(true);
+                match options.open(path) {
+                    Ok(current) => {
+                        same_file::Handle::from_file(file.try_clone()?)?
+                            == same_file::Handle::from_file(current)?
+                    }
+                    Err(err) if err.kind() == io::ErrorKind::NotFound => false,
+                    Err(err) => return Err(err),
+                }
+            };
+            if !unchanged {
+                return Err(io::Error::other(OutputPathChanged));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The search wrote every result, but the output path no longer names the file it wrote: the
+/// export was moved, replaced or deleted while the search ran.
+#[derive(Debug)]
+pub struct OutputPathChanged;
+
+impl OutputPathChanged {
+    pub fn is(error: &io::Error) -> bool {
+        error
+            .get_ref()
+            .is_some_and(|inner| inner.is::<OutputPathChanged>())
+    }
+}
+
+impl std::fmt::Display for OutputPathChanged {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("The output file was moved, replaced or deleted during the search.")
+    }
+}
+
+impl Error for OutputPathChanged {}
 
 /// Creates the result writer, targeting the file given with the output option if one was
 /// specified, otherwise stdout (the pivot-keywords-list and logon-summary commands write their
@@ -231,21 +316,38 @@ pub fn init_writer(stored_static: &StoredStatic) -> OutputWriter {
 
     disp_wtr_buf.set_color(ColorSpec::new().set_fg(None)).ok();
 
+    let action = stored_static.config.action.as_ref().unwrap();
+    let mut search_file = None;
     let mut display_flag = false;
     let target: Box<dyn io::Write> = if let Some(path) = &stored_static.output_path {
         if matches!(
-            stored_static.config.action.as_ref().unwrap(),
+            action,
             Action::PivotKeywordsList(_) | Action::LogonSummary(_)
         ) {
             Box::new(BufWriter::new(io::stdout()))
         } else {
-            // Write the results to the specified output file.
-            match File::create(path) {
-                Ok(file) => Box::new(BufWriter::new(file)),
-                Err(err) => {
-                    AlertMessage::alert(&format!("Failed to open file. {err}")).ok();
-                    process::exit(1);
+            // The initial existence check and opening the file are separate operations.
+            // Preserve --clobber semantics if another process creates the path in between.
+            let file = match action {
+                Action::Search(options) if !options.clobber_opt.clobber => {
+                    File::options().write(true).create_new(true).open(path)
                 }
+                _ => File::create(path),
+            }
+            .unwrap_or_else(|err| {
+                AlertMessage::alert(&format!(
+                    "Failed to open output file '{}'. {err}",
+                    path.display()
+                ))
+                .ok();
+                process::exit(1);
+            });
+            if matches!(action, Action::Search(_)) {
+                let file = Arc::new(file);
+                search_file = Some((path.clone(), Arc::clone(&file)));
+                Box::new(BufWriter::new(file))
+            } else {
+                Box::new(BufWriter::new(file))
             }
         }
     } else {
@@ -255,21 +357,22 @@ pub fn init_writer(stored_static: &StoredStatic) -> OutputWriter {
         Box::new(BufWriter::new(io::stdout()))
     };
 
-    let writer = match &stored_static.config.action.as_ref().unwrap() {
-        // JSON/JSONL records serialize themselves; write them straight to the target. CSV goes
-        // through the csv::Writer. The dfir-timeline format is chosen by -t, --output-type.
-        Action::DfirTimeline(option) if !matches!(option.output_type, OutputType::Csv) => {
-            ResultWriter::Json {
-                writer: target,
-                first: true,
-            }
+    let json = match action {
+        Action::DfirTimeline(option) => !matches!(option.output_type, OutputType::Csv),
+        Action::Search(option) => option.json_output || option.jsonl_output,
+        _ => false,
+    };
+    let writer = if json {
+        ResultWriter::Json {
+            writer: target,
+            first: true,
         }
-        Action::DfirTimeline(_) => ResultWriter::Csv(Box::new(
-            WriterBuilder::new()
-                .quote_style(QuoteStyle::NonNumeric)
-                .from_writer(target),
-        )),
-        _ => ResultWriter::Csv(Box::new(WriterBuilder::new().from_writer(target))),
+    } else {
+        let mut builder = WriterBuilder::new();
+        if matches!(action, Action::DfirTimeline(_) | Action::Search(_)) {
+            builder.quote_style(QuoteStyle::NonNumeric);
+        }
+        ResultWriter::Csv(Box::new(builder.from_writer(target)))
     };
 
     // Bundle the display writer (colored terminal display and the results summary) and the
@@ -279,6 +382,7 @@ pub fn init_writer(stored_static: &StoredStatic) -> OutputWriter {
         disp_wtr_buf,
         result_writer: writer,
         display_flag,
+        search_file,
     }
 }
 

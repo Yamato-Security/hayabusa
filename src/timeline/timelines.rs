@@ -17,6 +17,7 @@ use crate::detections::message::AlertMessage;
 use crate::detections::utils::{
     self, get_writable_color, make_ascii_titlecase, write_color_buffer,
 };
+use crate::results::OutputWriter;
 use crate::timeline::search::search_result_dsp_msg;
 use comfy_table::ColumnConstraint::LowerBoundary;
 use comfy_table::ColumnConstraint::UpperBoundary;
@@ -30,7 +31,7 @@ use nested::Nested;
 use num_format::{Locale, ToFormattedString};
 use std::cmp;
 use std::fs::File;
-use std::io::BufWriter;
+use std::io::{self, BufWriter};
 use std::path::PathBuf;
 use termcolor::{BufferWriter, Color, ColorChoice};
 use terminal_size::Width;
@@ -126,7 +127,12 @@ impl Timeline {
     /// Dispatches a batch of loaded event records to the aggregator that matches the currently
     /// running command. Called once per record chunk while the log files are being read; the
     /// accumulated results are output afterwards by the corresponding `*_dsp_msg` method.
-    pub fn start(&mut self, records: &[EvtxRecordInfo], stored_static: &StoredStatic) {
+    pub fn start(
+        &mut self,
+        records: &[EvtxRecordInfo],
+        stored_static: &StoredStatic,
+        output: &mut OutputWriter,
+    ) -> io::Result<()> {
         if stored_static.metrics_flag {
             self.stats.evt_stats_start(
                 records,
@@ -141,7 +147,8 @@ impl Timeline {
         } else if stored_static.log_metrics_flag {
             self.stats.logfile_stats_start(records, stored_static);
         } else if stored_static.search_flag {
-            self.event_search.search_start(records, stored_static);
+            self.event_search
+                .search_start(records, stored_static, output)?;
         } else if stored_static.extract_base64_flag {
             if let Action::ExtractBase64(opt) = &stored_static.config.action.as_ref().unwrap() {
                 let records = process_evtx_record_infos(records, &opt.time_format_options);
@@ -157,6 +164,7 @@ impl Timeline {
         ) {
             self.stats.stats_time_cnt(records, stored_static);
         }
+        Ok(())
     }
 
     /// Output the computers found by the config-critical-systems command, grouped by system type.
@@ -650,12 +658,22 @@ impl Timeline {
     }
 
     /// Output search results.
-    pub fn search_dsp_msg(&mut self, stored_static: &StoredStatic) {
+    pub fn search_dsp_msg(
+        &mut self,
+        stored_static: &StoredStatic,
+        output: &mut OutputWriter,
+    ) -> io::Result<()> {
         if let Action::Search(search_summary_option) =
             &stored_static.config.action.as_ref().unwrap()
         {
-            search_result_dsp_msg(&self.event_search, search_summary_option, stored_static);
+            search_result_dsp_msg(
+                &mut self.event_search,
+                search_summary_option,
+                stored_static,
+                output,
+            )?;
         }
+        Ok(())
     }
 
     /// Output computer metrics results.
