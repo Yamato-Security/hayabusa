@@ -14,6 +14,8 @@
 - Fixed a crash with `-T, --visualize-timeline` on terminals about 34 to 44 columns wide, which also stopped the results summary from being printed. When the chart's timestamp labels do not fit, Hayabusa now prints a short message instead of the chart and continues with the results summary. (#1995) (@YamatoSecurity)
 - Fixed the `-L, --jsonl-output` option of the `search` command. Each result was written over several lines, and results from different files or batches could run together on one line, so JSONL tools could not read the output. Each result is now a complete JSON object on its own line. (#1998) (@AEP20)
 - `search` now rejects `-S, --tab-separator` with JSON (`-J`) or JSONL (`-L`) output. Previously, combining these options merged all `AllFieldInfo` fields into one property. Use `-S` only for CSV output. (#2000) (@YamatoSecurity)
+- Fixed `search` reporting `Saved results` for incomplete CSV, JSON and JSONL exports. Write and flush errors now show the destination and cause, and the command exits with a nonzero status. (#1999) (@YamatoSecurity)
+- `search` now keeps the same output file open across batches. Moving an export no longer sends the remaining records to a replacement file. Multi-line JSON objects also stay separated across input files. If the export is moved, replaced or deleted during the search, Hayabusa says so and exits with a nonzero status. (#2007) (@YamatoSecurity)
 
 ## 4.5.2 [2026/12/08] - December Release
 
