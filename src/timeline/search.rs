@@ -752,7 +752,7 @@ pub fn search_result_dsp_msg(
 mod tests {
     use super::*;
     use crate::detections::configs::Config;
-    use crate::results::init_writer;
+    use crate::results::{OutputPathChanged, init_writer};
     use std::fs;
 
     fn search_config(options: SearchOption) -> StoredStatic {
@@ -838,40 +838,49 @@ mod tests {
     }
 
     #[test]
-    fn replacement_file_is_untouched_between_batches() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("out.csv");
-        let original = dir.path().join("moved.csv");
-        let config = search_config(SearchOption {
-            output: Some(path.clone()),
-            regex: Some(".*".into()),
-            ..Default::default()
-        });
-        let mut search = EventSearch::new("".into(), HashSet::new());
-        let mut output = init_writer(&config);
-        search
-            .search_start(&[event("a.evtx")], &config, &mut output)
-            .unwrap();
-        fs::rename(&path, &original).unwrap();
-        fs::write(&path, "unrelated").unwrap();
-        search
-            .search_start(&[event("b.evtx")], &config, &mut output)
-            .unwrap();
-        let error = search_result_dsp_msg(
-            &mut search,
-            config.search_option.as_ref().unwrap(),
-            &config,
-            &mut output,
-        )
-        .unwrap_err();
-        assert!(error.to_string().contains("output path changed"), "{error}");
-        assert_eq!(fs::read_to_string(path).unwrap(), "unrelated");
-        let mut csv = csv::Reader::from_path(original).unwrap();
-        assert!(csv.headers().unwrap().iter().eq(OUTPUT_HEADERS));
-        let files: Vec<_> = csv
-            .records()
-            .map(|row| row.unwrap()[7].to_owned())
-            .collect();
-        assert_eq!(files, ["a.evtx", "b.evtx"]);
+    fn moved_export_keeps_every_record_and_is_reported_as_moved() {
+        // With and without a new file put in the export's place.
+        for replace in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("out.csv");
+            let original = dir.path().join("moved.csv");
+            let config = search_config(SearchOption {
+                output: Some(path.clone()),
+                regex: Some(".*".into()),
+                ..Default::default()
+            });
+            let mut search = EventSearch::new("".into(), HashSet::new());
+            let mut output = init_writer(&config);
+            search
+                .search_start(&[event("a.evtx")], &config, &mut output)
+                .unwrap();
+            fs::rename(&path, &original).unwrap();
+            if replace {
+                fs::write(&path, "unrelated").unwrap();
+            }
+            search
+                .search_start(&[event("b.evtx")], &config, &mut output)
+                .unwrap();
+            let error = search_result_dsp_msg(
+                &mut search,
+                config.search_option.as_ref().unwrap(),
+                &config,
+                &mut output,
+            )
+            .unwrap_err();
+            assert!(OutputPathChanged::is(&error), "{replace}: {error}");
+            if replace {
+                assert_eq!(fs::read_to_string(&path).unwrap(), "unrelated");
+            } else {
+                assert!(!path.exists());
+            }
+            let mut csv = csv::Reader::from_path(original).unwrap();
+            assert!(csv.headers().unwrap().iter().eq(OUTPUT_HEADERS));
+            let files: Vec<_> = csv
+                .records()
+                .map(|row| row.unwrap()[7].to_owned())
+                .collect();
+            assert_eq!(files, ["a.evtx", "b.evtx"]);
+        }
     }
 }

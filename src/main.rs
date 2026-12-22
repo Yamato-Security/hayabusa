@@ -49,7 +49,7 @@ use hayabusa::options::{
     level_tuning::LevelTuning,
     update::{UPDATE_HTTP, Update},
 };
-use hayabusa::results::{self, OutputWriter, ResultOutputState};
+use hayabusa::results::{self, OutputPathChanged, OutputWriter, ResultOutputState};
 use hayabusa::timeline::computer_metrics::countup_event_by_computer;
 use hayabusa::timeline::sort_csv;
 use hayabusa::{detections::configs, timeline::timelines::Timeline};
@@ -2848,10 +2848,15 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             .output_path
             .as_deref()
             .map_or_else(|| "stdout".to_owned(), |path| path.display().to_string());
-        AlertMessage::alert(&format!(
-            "Search output at '{destination}' is incomplete. {error}"
-        ))
-        .ok();
+        let message = if OutputPathChanged::is(&error) {
+            // Every write succeeded, so the export is complete, just not at this path any more.
+            format!(
+                "Every search result was written, but the output file '{destination}' was moved, replaced or deleted during the search. The results are not at that path."
+            )
+        } else {
+            format!("Search output at '{destination}' is incomplete. {error}")
+        };
+        AlertMessage::alert(&message).ok();
     }
 
     /// Runs one accumulated batch of records through the shared detection pipeline tail: build

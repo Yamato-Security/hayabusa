@@ -248,8 +248,14 @@ impl OutputWriter {
             let unchanged = {
                 // stat also works on write-only destinations and cannot block on a FIFO.
                 use std::os::unix::fs::MetadataExt;
-                let current = path.metadata()?;
-                original.dev() == current.dev() && original.ino() == current.ino()
+                match path.metadata() {
+                    Ok(current) => {
+                        original.dev() == current.dev() && original.ino() == current.ino()
+                    }
+                    // The export was moved or deleted and nothing took its place.
+                    Err(err) if err.kind() == io::ErrorKind::NotFound => false,
+                    Err(err) => return Err(err),
+                }
             };
             #[cfg(not(unix))]
             let unchanged = {
@@ -262,18 +268,43 @@ impl OutputWriter {
                 }
                 #[cfg(not(windows))]
                 options.read(true);
-                same_file::Handle::from_file(file.try_clone()?)?
-                    == same_file::Handle::from_file(options.open(path)?)?
+                match options.open(path) {
+                    Ok(current) => {
+                        same_file::Handle::from_file(file.try_clone()?)?
+                            == same_file::Handle::from_file(current)?
+                    }
+                    Err(err) if err.kind() == io::ErrorKind::NotFound => false,
+                    Err(err) => return Err(err),
+                }
             };
             if !unchanged {
-                return Err(io::Error::other(
-                    "The output path changed during the search.",
-                ));
+                return Err(io::Error::other(OutputPathChanged));
             }
         }
         Ok(())
     }
 }
+
+/// The search wrote every result, but the output path no longer names the file it wrote: the
+/// export was moved, replaced or deleted while the search ran.
+#[derive(Debug)]
+pub struct OutputPathChanged;
+
+impl OutputPathChanged {
+    pub fn is(error: &io::Error) -> bool {
+        error
+            .get_ref()
+            .is_some_and(|inner| inner.is::<OutputPathChanged>())
+    }
+}
+
+impl std::fmt::Display for OutputPathChanged {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("The output file was moved, replaced or deleted during the search.")
+    }
+}
+
+impl Error for OutputPathChanged {}
 
 /// Creates the result writer, targeting the file given with the output option if one was
 /// specified, otherwise stdout (the pivot-keywords-list and logon-summary commands write their
