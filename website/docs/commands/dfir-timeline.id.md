@@ -489,8 +489,31 @@ Display Settings:
 General Options:
   -h, --help              Show the help menu
   -r, --rules <DIR/FILE>  Specify a custom rule directory or file (default: ./rules)
+  -P, --proxy <URL>       Use an HTTP(S) proxy for all update requests, e.g. http://proxy.example.org:8080
+      --no-proxy          Connect directly for this update, ignoring Git and environment proxy settings
 ```
 
 ### Contoh perintah `update-rules`
 
 Anda biasanya hanya akan menjalankan ini: `hayabusa.exe update-rules`
+
+### Memperbarui aturan melalui proksi
+
+Gunakan `-P` atau `--proxy` agar Git, pemeriksaan versi, serta unduhan aturan dan konfigurasi edisi respons langsung memakai satu proksi HTTP atau HTTPS untuk eksekusi ini. Gunakan `--no-proxy` untuk terhubung langsung. Kedua opsi ini mengesampingkan pengaturan otomatis seperti `NO_PROXY` dan tidak dapat dipakai bersamaan.
+
+```powershell
+.\hayabusa.exe update-rules -P http://proxy.example.org:8080
+```
+
+Tanpa kedua opsi tersebut, atur `HTTPS_PROXY` untuk permintaan HTTPS dan `NO_PROXY` untuk host yang harus dihubungi langsung. Pengaturan Git seperti `http.proxy` hanya berlaku untuk Git dan dapat didahulukan dari variabel lingkungan. Jangan masukkan kredensial di baris perintah. Untuk autentikasi Basic, gunakan variabel lingkungan `HTTPS_PROXY` yang dilindungi.
+
+```powershell
+$env:HTTPS_PROXY = 'http://proxy.example.org:8080'
+.\hayabusa.exe update-rules
+```
+
+```bash
+HTTPS_PROXY=http://proxy.example.org:8080 ./hayabusa update-rules
+```
+
+Izinkan akses ke `github.com` untuk Git, `raw.githubusercontent.com` untuk unduhan respons langsung, dan `api.github.com` untuk pemeriksaan versi opsional. Kegagalan memperbarui aturan atau konfigurasi menghasilkan kode keluar selain nol. Jika hanya pemeriksaan versi yang gagal, pembaruan tetap berjalan.

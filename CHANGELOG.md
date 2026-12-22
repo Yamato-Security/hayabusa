@@ -8,6 +8,7 @@
 - Sped up scans by running each rule only on events it can match. Most rules look for certain event IDs in one event log, but Hayabusa ran every rule on every event. It now works out from each rule's condition which channels and event IDs the rule can match, and skips the other events. In testing, scans took up to about 50% less time depending on the logs, and detection results are unchanged. (#1980) (@h4sec)
 - `dfir-timeline` and `pivot-keywords-list` now skip Sigma rules that require file or registry SACLs by default. To include these rules, choose **Yes** in the scan wizard or use `-w -L` (`--no-wizard --enable-sacl-rules`). (#2003) (@YamatoSecurity)
 - `search` now maps field values in `AllFieldInfo` by default, just like `dfir-timeline`. Use `--no-field-data-mapping` to display the original codes. Searches and filters still match the original values. (#1626) (@YamatoSecurity)
+- Added `-P, --proxy <URL>` and `--no-proxy` to `update-rules`. These options apply to Git, live response downloads and the version check for one run. (@YamatoSecurity)
 
 **Bug Fixes:**
 
@@ -16,6 +17,8 @@
 - `search` now rejects `-S, --tab-separator` with JSON (`-J`) or JSONL (`-L`) output. Previously, combining these options merged all `AllFieldInfo` fields into one property. Use `-S` only for CSV output. (#2000) (@YamatoSecurity)
 - Fixed `search` reporting `Saved results` for incomplete CSV, JSON and JSONL exports. Write and flush errors now show the destination and cause, and the command exits with a nonzero status. (#1999) (@YamatoSecurity)
 - `search` now keeps the same output file open across batches. Moving an export no longer sends the remaining records to a replacement file. Multi-line JSON objects also stay separated across input files. If the export is moved, replaced or deleted during the search, Hayabusa says so and exits with a nonzero status. (#2007) (@YamatoSecurity)
+- Fixed `update-rules` ignoring Git and environment proxy settings when cloning or fetching rules and updating submodules. (#2006) (@Patriqueoostrom)
+- A failed rule or configuration update now returns a nonzero exit code. A blocked fetch no longer resets local rule edits, and failed downloads leave the existing live response files in place. (@YamatoSecurity)
 
 ## 4.5.2 [2026/12/08] - December Release
 

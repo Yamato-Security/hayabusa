@@ -499,8 +499,31 @@ Display Settings:
 General Options:
   -h, --help              ヘルプメニューを表示する
   -r, --rules <DIR/FILE>  ルールファイルまたはルールファイルを持つディレクトリ (デフォルト: ./rules)
+  -P, --proxy <URL>       更新時のすべての通信にHTTPまたはHTTPSプロキシを使用する
+      --no-proxy          Gitと環境変数のプロキシ設定を無視して直接接続する
 ```
 
 ## `update-rules`コマンドの使用例
 
 普段は次のように実行します: `hayabusa.exe update-rules`
+
+### プロキシ経由でのルール更新
+
+`-P` または `--proxy` を指定すると、今回の実行に限り、Git、バージョン確認、ライブレスポンス版のルールと設定ファイルのダウンロードに同じHTTPまたはHTTPSプロキシを使います。直接接続するには `--no-proxy` を指定します。いずれも `NO_PROXY` などの自動設定より優先され、併用はできません。
+
+```powershell
+.\hayabusa.exe update-rules -P http://proxy.example.org:8080
+```
+
+どちらも指定しない場合は、HTTPS通信用に環境変数 `HTTPS_PROXY` を、直接接続するホスト用に `NO_PROXY` を設定できます。`http.proxy` などのGit設定はGitの通信だけに適用され、環境変数より優先される場合があります。認証情報はコマンドラインに入力せず、Basic認証が必要な場合は保護された環境変数 `HTTPS_PROXY` を使ってください。
+
+```powershell
+$env:HTTPS_PROXY = 'http://proxy.example.org:8080'
+.\hayabusa.exe update-rules
+```
+
+```bash
+HTTPS_PROXY=http://proxy.example.org:8080 ./hayabusa update-rules
+```
+
+Gitには `github.com`、ライブレスポンス版のダウンロードには `raw.githubusercontent.com`、任意のバージョン確認には `api.github.com` への接続を許可してください。ルールや設定の更新に失敗すると0以外の終了コードを返します。バージョン確認だけが失敗しても更新は続行します。

@@ -489,8 +489,31 @@ Display Settings:
 General Options:
   -h, --help              Show the help menu
   -r, --rules <DIR/FILE>  Specify a custom rule directory or file (default: ./rules)
+  -P, --proxy <URL>       Use an HTTP(S) proxy for all update requests, e.g. http://proxy.example.org:8080
+      --no-proxy          Connect directly for this update, ignoring Git and environment proxy settings
 ```
 
 ### مثال على الأمر `update-rules`
 
 ستنفِّذ هذا عادةً ببساطة: `hayabusa.exe update-rules`
+
+### تحديث القواعد عبر خادم وكيل
+
+استخدم `-P` أو `--proxy` لتمرير اتصالات Git والتحقق من الإصدار وتنزيل قواعد وإعدادات نسخة الاستجابة المباشرة عبر وكيل HTTP أو HTTPS واحد لهذه المرة. استخدم `--no-proxy` للاتصال المباشر. يتجاوز كلا الخيارين الإعدادات التلقائية، بما فيها `NO_PROXY`، ولا يمكن الجمع بينهما.
+
+```powershell
+.\hayabusa.exe update-rules -P http://proxy.example.org:8080
+```
+
+عند عدم تحديد أي من الخيارين، اضبط `HTTPS_PROXY` لطلبات HTTPS و`NO_PROXY` للمضيفين المطلوب الاتصال بهم مباشرة. تنطبق إعدادات Git مثل `http.proxy` على Git وحده وقد تتقدم على متغيرات البيئة. تجنّب كتابة بيانات الاعتماد في سطر الأوامر. للمصادقة الأساسية، استخدم متغير البيئة المحمي `HTTPS_PROXY`.
+
+```powershell
+$env:HTTPS_PROXY = 'http://proxy.example.org:8080'
+.\hayabusa.exe update-rules
+```
+
+```bash
+HTTPS_PROXY=http://proxy.example.org:8080 ./hayabusa update-rules
+```
+
+اسمح بالاتصال بـ `github.com` لعمليات Git، وبـ `raw.githubusercontent.com` لتنزيل ملفات الاستجابة المباشرة، وبـ `api.github.com` للتحقق الاختياري من الإصدار. يعيد الأمر رمز خروج غير صفري إذا فشل تحديث القواعد أو الإعدادات. لا يتوقف التحديث إذا فشل التحقق من الإصدار وحده.

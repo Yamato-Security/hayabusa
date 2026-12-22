@@ -489,8 +489,31 @@ Display Settings:
 General Options:
   -h, --help              Show the help menu
   -r, --rules <DIR/FILE>  Specify a custom rule directory or file (default: ./rules)
+  -P, --proxy <URL>       Use an HTTP(S) proxy for all update requests, e.g. http://proxy.example.org:8080
+      --no-proxy          Connect directly for this update, ignoring Git and environment proxy settings
 ```
 
 ### `update-rules` komutu örneği
 
 Normalde sadece bunu yürütürsünüz: `hayabusa.exe update-rules`
+
+### Kuralları vekil sunucu üzerinden güncelleme
+
+Bu çalıştırmada Git, sürüm denetimi ve canlı müdahale sürümünün kural ve yapılandırma indirmeleri için aynı HTTP veya HTTPS vekil sunucusunu kullanmak üzere `-P` veya `--proxy` seçeneğini belirtin. Doğrudan bağlanmak için `--no-proxy` kullanın. Bu iki seçenek `NO_PROXY` dahil otomatik ayarların önüne geçer ve birlikte kullanılamaz.
+
+```powershell
+.\hayabusa.exe update-rules -P http://proxy.example.org:8080
+```
+
+İkisini de belirtmezseniz HTTPS istekleri için `HTTPS_PROXY`, doğrudan bağlanılacak sunucular için `NO_PROXY` ayarlayabilirsiniz. `http.proxy` gibi Git ayarları yalnızca Git için geçerlidir ve ortam değişkenlerine göre öncelikli olabilir. Komut satırına kimlik bilgilerini girmeyin. Basic kimlik doğrulaması için korumalı `HTTPS_PROXY` ortam değişkenini kullanın.
+
+```powershell
+$env:HTTPS_PROXY = 'http://proxy.example.org:8080'
+.\hayabusa.exe update-rules
+```
+
+```bash
+HTTPS_PROXY=http://proxy.example.org:8080 ./hayabusa update-rules
+```
+
+Git için `github.com`, canlı müdahale dosyalarını indirmek için `raw.githubusercontent.com` ve isteğe bağlı sürüm denetimi için `api.github.com` erişimine izin verin. Kural veya yapılandırma güncellemesi başarısız olursa çıkış kodu sıfırdan farklıdır. Yalnızca sürüm denetiminin başarısız olması güncellemeyi durdurmaz.
