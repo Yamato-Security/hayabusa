@@ -15,7 +15,7 @@ use crate::detections::configs::{OutputOption, SearchOption};
 use crate::detections::field_data_map::{FieldDataMap, FieldDataMapKey};
 use crate::detections::message::{self, DetectInfo};
 use crate::detections::utils::{format_time, get_writable_color};
-use crate::results::ResultOutputState;
+use crate::results::{OutputWriter, ResultOutputState, ResultWriter};
 use crate::{
     detections::{
         configs::{Action, EventKeyAliasConfig, StoredStatic},
@@ -28,14 +28,12 @@ use crate::{
 };
 use chrono::{TimeZone, Utc};
 use compact_str::CompactString;
-use csv::{QuoteStyle, Writer, WriterBuilder};
 use downcast_rs::__std::process;
 use hashbrown::{HashMap, HashSet};
 use itertools::Itertools;
 use num_format::{Locale, ToFormattedString};
 use regex::Regex;
-use std::fs::{File, OpenOptions};
-use std::io::BufWriter;
+use std::io::{self, Write};
 use termcolor::{BufferWriter, Color, ColorChoice};
 use wildmatch::WildMatch;
 
@@ -51,40 +49,31 @@ const OUTPUT_HEADERS: [&str; 8] = [
     "EvtxFile",
 ];
 
+// Timestamp, hostname, channel, event ID, record ID, all field info and source path.
+type SearchHit = (
+    CompactString,
+    CompactString,
+    CompactString,
+    CompactString,
+    CompactString,
+    CompactString,
+    CompactString,
+);
+
 /// Runs the `search` command: checks event records against the given keywords or regex and either
 /// collects the hits for sorted output or writes them out on the fly.
 #[derive(Debug, Clone)]
 pub struct EventSearch {
     // Path of the evtx file that the record currently being processed came from.
     pub filepath: CompactString,
-    // Hit records collected for later sorting when the sort_events option is set. Tuple layout:
-    // (timestamp, hostname, channel, event ID, record ID, all field info, evtx file path).
-    pub search_result: HashSet<(
-        CompactString,
-        CompactString,
-        CompactString,
-        CompactString,
-        CompactString,
-        CompactString,
-        CompactString,
-    )>,
+    // Hit records collected for later sorting when the sort_events option is set.
+    pub search_result: HashSet<SearchHit>,
     // Total number of hits, counted even when records are written on the fly instead of collected.
     pub search_result_cnt: u64,
 }
 
 impl EventSearch {
-    pub fn new(
-        filepath: CompactString,
-        search_result: HashSet<(
-            CompactString,
-            CompactString,
-            CompactString,
-            CompactString,
-            CompactString,
-            CompactString,
-            CompactString,
-        )>,
-    ) -> EventSearch {
+    pub fn new(filepath: CompactString, search_result: HashSet<SearchHit>) -> EventSearch {
         EventSearch {
             filepath,
             search_result,
@@ -94,7 +83,12 @@ impl EventSearch {
 
     /// Entry point of the search process. Runs the keyword search when keywords were given and
     /// the regex search when a regex was given; otherwise does nothing.
-    pub fn search_start(&mut self, records: &[EvtxRecordInfo], stored_static: &StoredStatic) {
+    pub fn search_start(
+        &mut self,
+        records: &[EvtxRecordInfo],
+        stored_static: &StoredStatic,
+        output: &mut OutputWriter,
+    ) -> io::Result<()> {
         let search_option = stored_static.search_option.as_ref().unwrap();
         let default_details_abbr = self.get_default_details_mapping_table(stored_static);
         if search_option
@@ -106,12 +100,24 @@ impl EventSearch {
                 records,
                 search_option,
                 stored_static,
-                default_details_abbr.clone(),
-            );
+                &default_details_abbr,
+                output,
+            )?;
         }
         if search_option.regex.is_some() {
-            self.search_regex(records, search_option, stored_static, default_details_abbr);
+            self.search_regex(
+                records,
+                search_option,
+                stored_static,
+                &default_details_abbr,
+                output,
+            )?;
         }
+        // A buffered write may succeed even on a full disk. Check it before reading another batch.
+        if !search_option.sort_events {
+            output.flush()?;
+        }
+        Ok(())
     }
 
     /// Returns whether the event record satisfies every filter condition. For each filtered
@@ -184,21 +190,21 @@ impl EventSearch {
         records: &[EvtxRecordInfo],
         search_option: &SearchOption,
         stored_static: &StoredStatic,
-        allfield_replace_table: HashMap<CompactString, HashMap<CompactString, CompactString>>,
-    ) {
+        allfield_replace_table: &HashMap<CompactString, HashMap<CompactString, CompactString>>,
+        output: &mut OutputWriter,
+    ) -> io::Result<()> {
         if records.is_empty() {
-            return;
+            return Ok(());
         }
         if search_option.keywords.is_none() {
-            return;
+            return Ok(());
         }
         let keywords = search_option.keywords.as_ref().unwrap();
         if keywords.is_empty() {
-            return;
+            return Ok(());
         }
 
         let filter_rule = create_filter_rule(&search_option.filter);
-        let mut wtr = ResultWriter::new(search_option);
         let (case_insensitive_flag, and_logic_flag) = match &stored_static.config.action {
             Some(Action::Search(opt)) => (opt.ignore_case, opt.and_logic),
             _ => (false, false),
@@ -246,12 +252,13 @@ impl EventSearch {
 
             self.emit_hit(
                 record,
-                &mut wtr,
+                output,
                 search_option,
                 stored_static,
-                &allfield_replace_table,
-            );
+                allfield_replace_table,
+            )?;
         }
+        Ok(())
     }
 
     /// Checks each record against the regex given in the search command options and collects or
@@ -261,18 +268,18 @@ impl EventSearch {
         records: &[EvtxRecordInfo],
         search_option: &SearchOption,
         stored_static: &StoredStatic,
-        allfield_replace_table: HashMap<CompactString, HashMap<CompactString, CompactString>>,
-    ) {
+        allfield_replace_table: &HashMap<CompactString, HashMap<CompactString, CompactString>>,
+        output: &mut OutputWriter,
+    ) -> io::Result<()> {
         let re = Regex::new(search_option.regex.as_ref().unwrap()).unwrap_or_else(|err| {
             AlertMessage::alert(&format!("Failed to create regex pattern. \n{err}")).ok();
             process::exit(1);
         });
         if records.is_empty() {
-            return;
+            return Ok(());
         }
 
         let filter_rule = create_filter_rule(&search_option.filter);
-        let mut wtr = ResultWriter::new(search_option);
         for record in records.iter() {
             // Skip this record if it does not satisfy the filter conditions.
             if !self.filter_record(record, &filter_rule, &stored_static.eventkey_alias) {
@@ -287,12 +294,13 @@ impl EventSearch {
 
             self.emit_hit(
                 record,
-                &mut wtr,
+                output,
                 search_option,
                 stored_static,
-                &allfield_replace_table,
-            );
+                allfield_replace_table,
+            )?;
         }
+        Ok(())
     }
 
     /// Emits one matched record: with `--sort` it collects the hit for later sorting, otherwise it
@@ -302,11 +310,11 @@ impl EventSearch {
     fn emit_hit(
         &mut self,
         record: &EvtxRecordInfo,
-        wtr: &mut ResultWriter,
+        output: &mut OutputWriter,
         search_option: &SearchOption,
         stored_static: &StoredStatic,
         allfield_replace_table: &HashMap<CompactString, HashMap<CompactString, CompactString>>,
-    ) {
+    ) -> io::Result<()> {
         let (timestamp, hostname, channel, eventid, recordid, allfieldinfo) =
             extract_search_event_info(
                 record,
@@ -336,40 +344,27 @@ impl EventSearch {
             target_allfieldinfo_abbr_table,
         );
 
+        let hit = (
+            timestamp,
+            hostname,
+            channel,
+            eventid,
+            recordid,
+            abbreviated_all_field_info,
+            self.filepath.clone(),
+        );
         if search_option.sort_events {
-            // We cannot sort the results until every record has been processed, so we just
-            // collect the hit records here and sort them later.
-            self.search_result.insert((
-                timestamp,
-                hostname,
-                channel,
-                eventid,
-                recordid,
-                abbreviated_all_field_info,
-                self.filepath.clone(),
-            ));
-            self.search_result_cnt += 1;
+            self.search_result.insert(hit);
         } else {
-            // The sort_events option is false, so the hit record is output on the fly.
-            // We avoid collecting hit records in memory whenever possible in order to reduce
-            // memory usage.
-            let hit_record = (
-                timestamp,
-                hostname,
-                channel,
-                eventid,
-                recordid,
-                abbreviated_all_field_info,
-                self.filepath.clone(),
-            );
-            wtr.write_record(
-                hit_record,
+            output.write_search_hit(
+                hit,
                 search_option,
                 stored_static,
                 self.search_result_cnt == 0,
-            );
-            self.search_result_cnt += 1;
+            )?;
         }
+        self.search_result_cnt += 1;
+        Ok(())
     }
 
     /// Replaces full field names in the given AllFieldInfo string with their abbreviations from
@@ -397,105 +392,27 @@ impl EventSearch {
     }
 }
 
-/// Writes search results either to the terminal (colored) or to a CSV/JSON/JSONL file, depending
-/// on the search options.
-pub struct ResultWriter {
-    // Terminal writer; Some only when no output file was specified.
-    pub display_writer: Option<BufferWriter>,
-    // File writer; Some only when an output file was specified.
-    pub file_wtr: Option<Writer<BufWriter<File>>>,
-    written_record_num: u64,
-}
-
-impl ResultWriter {
-    pub fn new(search_option: &SearchOption) -> ResultWriter {
-        let mut file_wtr = Option::None;
-        if let Some(path) = &search_option.output {
-            // Create the file if it does not exist, and append to it if it does.
-            match OpenOptions::new().append(true).create(true).open(path) {
-                Ok(file) => {
-                    if search_option.json_output || search_option.jsonl_output {
-                        file_wtr = Some(
-                            WriterBuilder::new()
-                                .delimiter(b'\n')
-                                .double_quote(false)
-                                .quote_style(QuoteStyle::Never)
-                                .from_writer(BufWriter::new(file)),
-                        )
-                    } else {
-                        file_wtr = Some(
-                            WriterBuilder::new()
-                                .delimiter(b',')
-                                .quote_style(QuoteStyle::NonNumeric)
-                                .from_writer(BufWriter::new(file)),
-                        )
-                    }
-                }
-                Err(err) => {
-                    AlertMessage::alert(&format!("Failed to open file. {err}")).ok();
-                    process::exit(1)
-                }
-            }
-        };
-
-        let display_writer = if file_wtr.is_none() {
-            Some(BufferWriter::stdout(ColorChoice::Always))
-        } else {
-            Option::None
-        };
-
-        ResultWriter {
-            display_writer,
-            file_wtr,
-            written_record_num: 0,
-        }
-    }
-
-    /// Writes the output header: the CSV header row for file output, or the column names for
-    /// terminal output. JSON/JSONL output has no header.
-    fn write_header(&mut self, search_option: &SearchOption) {
-        if search_option.output.is_some()
-            && !search_option.json_output
-            && !search_option.jsonl_output
-        {
-            self.file_wtr
-                .as_mut()
-                .unwrap()
-                .write_record(OUTPUT_HEADERS)
-                .ok();
-        } else if search_option.output.is_none() {
-            write_color_buffer(
-                self.display_writer.as_mut().unwrap(),
-                None,
-                &OUTPUT_HEADERS.join(" · "),
-                true,
-            )
-            .ok();
-        }
-    }
-
-    /// Writes one search hit in the configured format: CSV or JSON/JSONL when writing to a file,
-    /// or a colored " · "-separated line when writing to the terminal. The header is written
-    /// first when is_write_header is true (i.e. for the first hit).
-    pub fn write_record(
+impl OutputWriter {
+    /// Use one writer for the entire search, including the sorted results at the end.
+    fn write_search_hit(
         &mut self,
-        (timestamp, hostname, channel, event_id, record_id, all_field_info, evtx_file): (
-            CompactString,
-            CompactString,
-            CompactString,
-            CompactString,
-            CompactString,
-            CompactString,
-            CompactString,
-        ),
+        (timestamp, hostname, channel, event_id, record_id, all_field_info, evtx_file): SearchHit,
         search_option: &SearchOption,
         stored_static: &StoredStatic,
-        is_write_header: bool,
-    ) {
-        if is_write_header {
-            self.write_header(search_option);
+        first_hit: bool,
+    ) -> io::Result<()> {
+        if first_hit {
+            if self.display_flag {
+                write_color_buffer(
+                    &self.display_writer,
+                    None,
+                    &OUTPUT_HEADERS.join(" · "),
+                    true,
+                )?;
+            } else if let ResultWriter::Csv(csv) = &mut self.result_writer {
+                csv.write_record(OUTPUT_HEADERS)?;
+            }
         }
-        self.written_record_num += 1;
 
         let event_title = if let Some(event_info) = stored_static
             .event_timeline_config
@@ -541,24 +458,13 @@ impl ResultWriter {
             all_field_info.as_str(),
             evtx_file.as_str(),
         ];
-        if search_option.output.is_some()
-            && !search_option.json_output
-            && !search_option.jsonl_output
+        if !self.display_flag
+            && let ResultWriter::Csv(csv) = &mut self.result_writer
         {
-            self.file_wtr
-                .as_mut()
-                .unwrap()
-                .write_record(&record_data)
-                .ok();
-        } else if search_option.output.is_some()
-            && (search_option.json_output || search_option.jsonl_output)
+            csv.write_record(&record_data)?;
+        } else if !self.display_flag
+            && let ResultWriter::Json { writer, first } = &mut self.result_writer
         {
-            // For JSON/JSONL file output, wrap the fields produced by output_json_str() in curly
-            // braces.
-            let file_wtr = self.file_wtr.as_mut().unwrap();
-            if !search_option.jsonl_output {
-                file_wtr.write_field("{").ok();
-            }
             let mut detail_infos: HashMap<CompactString, Vec<CompactString>> = HashMap::default();
             detail_infos.insert(
                 CompactString::from("#AllFieldInfo"),
@@ -611,12 +517,13 @@ impl ResultWriter {
             );
 
             if search_option.jsonl_output {
-                file_wtr
-                    .write_record([format!("{{{output_json_str_ret}}}")])
-                    .ok();
+                writeln!(writer, "{{{output_json_str_ret}}}")?;
             } else {
-                file_wtr.write_field(output_json_str_ret).ok();
-                self.file_wtr.as_mut().unwrap().write_field("}").ok();
+                if !*first {
+                    writer.write_all(b"\n")?;
+                }
+                write!(writer, "{{\n{output_json_str_ret}\n}}")?;
+                *first = false;
             }
         } else {
             for (record_field_idx, record_field_data) in record_data.iter().enumerate() {
@@ -630,62 +537,50 @@ impl ResultWriter {
                             .split(':')
                             .map(|part| part.split_whitespace().join(" "));
                         write_color_buffer(
-                            self.display_writer.as_mut().unwrap(),
+                            &self.display_writer,
                             get_char_color(Some(Color::Rgb(255, 158, 61))),
                             &format!("{}: ", separated_fields_data.next().unwrap()),
                             newline_flag,
-                        )
-                        .ok();
+                        )?;
                         write_color_buffer(
-                            self.display_writer.as_mut().unwrap(),
+                            &self.display_writer,
                             get_char_color(Some(Color::Rgb(0, 255, 255))),
                             separated_fields_data.join(":").trim(),
                             newline_flag,
-                        )
-                        .ok();
+                        )?;
                         if field_idx != all_field_sep_info.len() - 1 {
-                            write_color_buffer(
-                                self.display_writer.as_mut().unwrap(),
-                                None,
-                                " ¦ ",
-                                newline_flag,
-                            )
-                            .ok();
+                            write_color_buffer(&self.display_writer, None, " ¦ ", newline_flag)?;
                         }
                     }
                 } else if record_field_idx == 0 || record_field_idx == 1 {
                     // Display timestamp and event title in the same color.
                     write_color_buffer(
-                        self.display_writer.as_mut().unwrap(),
+                        &self.display_writer,
                         get_char_color(Some(Color::Rgb(0, 255, 0))),
                         record_field_data,
                         newline_flag,
-                    )
-                    .ok();
+                    )?;
                 } else {
                     write_color_buffer(
-                        self.display_writer.as_mut().unwrap(),
+                        &self.display_writer,
                         None,
                         record_field_data,
                         newline_flag,
-                    )
-                    .ok();
+                    )?;
                 }
 
                 if !newline_flag {
                     write_color_buffer(
-                        self.display_writer.as_mut().unwrap(),
+                        &self.display_writer,
                         get_char_color(Some(Color::Rgb(238, 102, 97))),
                         " · ",
                         false,
-                    )
-                    .ok();
+                    )?;
                 }
             }
+            writeln!(io::stdout())?;
         }
-        if search_option.output.is_none() {
-            println!();
-        }
+        Ok(())
     }
 }
 
@@ -801,45 +696,26 @@ fn extract_search_event_info(
 /// number of findings. When the sort_events option is false, the hits were already written on
 /// the fly, so only the summary is printed here.
 pub fn search_result_dsp_msg(
-    event_search: &EventSearch,
+    event_search: &mut EventSearch,
     search_option: &SearchOption,
     stored_static: &StoredStatic,
-) {
-    let mut wtr = ResultWriter::new(search_option);
+    output: &mut OutputWriter,
+) -> io::Result<()> {
     if search_option.sort_events {
         // Sort hits by timestamp, then record ID (string comparison), then evtx file path.
-        let hit_records = event_search
-            .search_result
-            .clone()
+        let hit_records = std::mem::take(&mut event_search.search_result)
             .into_iter()
             .sorted_unstable_by(|a, b| {
                 Ord::cmp(&a.0, &b.0)
                     .then_with(|| Ord::cmp(&a.4, &b.4))
                     .then_with(|| Ord::cmp(&a.6, &b.6))
             });
-        let mut is_firstline = true;
-        for (timestamp, hostname, channel, event_id, record_id, all_field_info, evtx_file) in
-            hit_records
-        {
-            wtr.write_record(
-                (
-                    timestamp,
-                    hostname,
-                    channel,
-                    event_id,
-                    record_id,
-                    all_field_info,
-                    evtx_file,
-                ),
-                search_option,
-                stored_static,
-                is_firstline,
-            );
-            is_firstline = false;
+        for (index, hit) in hit_records.enumerate() {
+            output.write_search_hit(hit, search_option, stored_static, index == 0)?;
         }
     }
+    output.finish_search()?;
 
-    // If the sort_events option is false, the search results have already been output on the fly.
     if event_search.search_result_cnt == 0 {
         write_color_buffer(
             &BufferWriter::stdout(ColorChoice::Always),
@@ -869,4 +745,133 @@ pub fn search_result_dsp_msg(
         true,
     )
     .ok();
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::detections::configs::Config;
+    use crate::results::init_writer;
+    use std::fs;
+
+    fn search_config(options: SearchOption) -> StoredStatic {
+        StoredStatic::create_static_data(Config {
+            action: Some(Action::Search(options)),
+            debug: false,
+        })
+    }
+
+    fn event(file: &str) -> EvtxRecordInfo {
+        let record =
+            serde_json::json!({"Event": {"System": {"Channel": "Security", "EventID": 4698}}});
+        EvtxRecordInfo {
+            evtx_filepath: file.to_owned(),
+            data_string: record.to_string(),
+            record,
+            key_to_value: HashMap::new(),
+            recovered_record: false,
+        }
+    }
+
+    // A short write is legal. The next write fails. With no limit, only flush fails.
+    struct FailingDestination(Option<usize>);
+
+    impl Write for FailingDestination {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            let Some(left) = &mut self.0 else {
+                return Ok(bytes.len());
+            };
+            if *left == 0 {
+                return Err(io::Error::other("write failed after partial data"));
+            }
+            let written = bytes.len().min(*left);
+            *left -= written;
+            Ok(written)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            if self.0.is_none() {
+                return Err(io::Error::other("flush failed"));
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn search_propagates_partial_write_and_flush_only_errors() {
+        for sort_events in [false, true] {
+            for (limit, reason) in [
+                (Some(10), "write failed after partial data"),
+                (None, "flush failed"),
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                let config = search_config(SearchOption {
+                    output: Some(dir.path().join("out.jsonl")),
+                    keywords: Some(vec!["Security".into()]),
+                    jsonl_output: true,
+                    sort_events,
+                    ..Default::default()
+                });
+                let mut output = init_writer(&config);
+                let ResultWriter::Json { writer, .. } = &mut output.result_writer else {
+                    panic!("expected JSON output");
+                };
+                *writer = Box::new(FailingDestination(limit));
+                let mut search = EventSearch::new("".into(), HashSet::new());
+                let batch = search.search_start(&[event("a.evtx")], &config, &mut output);
+                let error = if sort_events {
+                    batch.unwrap();
+                    search_result_dsp_msg(
+                        &mut search,
+                        config.search_option.as_ref().unwrap(),
+                        &config,
+                        &mut output,
+                    )
+                    .unwrap_err()
+                } else {
+                    batch.unwrap_err()
+                };
+                assert_eq!(error.to_string(), reason);
+            }
+        }
+    }
+
+    #[test]
+    fn replacement_file_is_untouched_between_batches() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("out.csv");
+        let original = dir.path().join("moved.csv");
+        let config = search_config(SearchOption {
+            output: Some(path.clone()),
+            regex: Some(".*".into()),
+            ..Default::default()
+        });
+        let mut search = EventSearch::new("".into(), HashSet::new());
+        let mut output = init_writer(&config);
+        search
+            .search_start(&[event("a.evtx")], &config, &mut output)
+            .unwrap();
+        fs::rename(&path, &original).unwrap();
+        fs::write(&path, "unrelated").unwrap();
+        search
+            .search_start(&[event("b.evtx")], &config, &mut output)
+            .unwrap();
+        let error = search_result_dsp_msg(
+            &mut search,
+            config.search_option.as_ref().unwrap(),
+            &config,
+            &mut output,
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("output path changed"), "{error}");
+        assert_eq!(fs::read_to_string(path).unwrap(), "unrelated");
+        let mut csv = csv::Reader::from_path(original).unwrap();
+        assert!(csv.headers().unwrap().iter().eq(OUTPUT_HEADERS));
+        let files: Vec<_> = csv
+            .records()
+            .map(|row| row.unwrap()[7].to_owned())
+            .collect();
+        assert_eq!(files, ["a.evtx", "b.evtx"]);
+    }
 }

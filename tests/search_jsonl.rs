@@ -180,3 +180,92 @@ fn search_field_mapping_is_optional_and_independent_of_abbreviations() {
         "ELEVATED_TOKEN"
     );
 }
+
+#[test]
+fn pretty_json_separates_records_across_input_files() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_files/vhdx/Security.evtx");
+    let temp = tempfile::tempdir().unwrap();
+    for name in ["a.evtx", "b.evtx"] {
+        fs::copy(&fixture, temp.path().join(name)).unwrap();
+    }
+    let output = temp.path().join("results.json");
+    let result = search(temp.path(), &output, &["-J", "-F", "EventID:4698"]);
+    assert!(result.status.success(), "{result:?}");
+    let data = fs::read_to_string(output).unwrap();
+    assert_eq!(data.matches("\n}\n{\n").count(), 1);
+    let rows = serde_json::Deserializer::from_str(&data)
+        .into_iter::<Value>()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_ne!(rows[0]["EvtxFile"], rows[1]["EvtxFile"]);
+}
+
+#[test]
+fn search_open_failure_identifies_the_destination() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_files/vhdx/Security.evtx");
+    let temp = tempfile::tempdir().unwrap();
+    let output = temp.path().join("missing").join("results.csv");
+    let result = search(&fixture, &output, &[]);
+    assert_eq!(result.status.code(), Some(1));
+    let error = String::from_utf8_lossy(&result.stderr);
+    assert!(error.contains(output.to_str().unwrap()), "{error}");
+    assert!(!String::from_utf8_lossy(&result.stdout).contains("Saved results"));
+}
+
+// Even a single small record fails on /dev/full, but only when the buffers drain.
+// Exercise the CLI paths that write during scanning and those that write after sorting.
+#[cfg(target_os = "linux")]
+#[test]
+fn full_destination_never_reports_success() {
+    use std::os::unix::fs::FileTypeExt;
+
+    let full = Path::new("/dev/full");
+    if !full
+        .metadata()
+        .is_ok_and(|m| m.file_type().is_char_device())
+    {
+        return;
+    }
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_files/vhdx/Security.evtx");
+    for args in [
+        &["-k", "Security"][..],
+        &["-r", ".*", "-J"],
+        &["-k", "Security", "-L"],
+        &["-r", ".*", "--sort"],
+        &["-k", "Security", "-J", "--sort"],
+        &["-r", ".*", "-L", "--sort"],
+    ] {
+        let (_temp, mut command) = search_command(&fixture);
+        let result = command
+            .args(args)
+            .args(["-C", "-o"])
+            .arg(full)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(1), "{args:?} {stdout} {stderr}");
+        assert!(stderr.contains("/dev/full"), "{stderr}");
+        assert!(stderr.contains("os error 28"), "{stderr}");
+        assert!(stderr.contains("incomplete"), "{stderr}");
+        assert!(!stdout.contains("Saved results"), "{stdout}");
+        assert!(!stdout.contains("Total findings"), "{stdout}");
+    }
+}
+
+#[test]
+fn search_only_replaces_existing_output_with_clobber() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_files/vhdx/Security.evtx");
+    let temp = tempfile::tempdir().unwrap();
+    let output = temp.path().join("results.jsonl");
+    fs::write(&output, "keep this export").unwrap();
+
+    let refused = search(&fixture, &output, &["-L"]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(!String::from_utf8_lossy(&refused.stdout).contains("Saved results"));
+    assert_eq!(fs::read_to_string(&output).unwrap(), "keep this export");
+
+    search_jsonl(&fixture, &output, &["-L", "--clobber"], 4);
+    search_jsonl(&fixture, &output, &["-L", "-C", "-F", "EventID:999999"], 0);
+}
