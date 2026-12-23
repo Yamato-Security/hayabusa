@@ -49,7 +49,7 @@ use hayabusa::options::{
     level_tuning::LevelTuning,
     update::{UPDATE_HTTP, Update},
 };
-use hayabusa::results::{self, OutputWriter, ResultOutputState};
+use hayabusa::results::{self, OutputPathChanged, OutputWriter, ResultOutputState};
 use hayabusa::timeline::computer_metrics::countup_event_by_computer;
 use hayabusa::timeline::sort_csv;
 use hayabusa::{detections::configs, timeline::timelines::Timeline};
@@ -862,12 +862,7 @@ impl App {
                     stored_static,
                     &mut html_reporter,
                 );
-                if self.failed.get()
-                    && stored_static
-                        .output_option
-                        .as_ref()
-                        .is_some_and(|o| o.input_args.image_input())
-                {
+                if self.failed.get() {
                     return;
                 }
                 output_saved_file(
@@ -2547,7 +2542,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                     (evtx_file, time_filter, target_event_ids, stored_static),
                     &stored_static_arc,
                     detection,
-                    timeline.to_owned(),
+                    timeline,
                     &mut output_writer,
                     &mut result_state,
                 )
@@ -2556,11 +2551,15 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                     (evtx_file, time_filter, target_event_ids, stored_static),
                     &stored_static_arc,
                     detection,
-                    timeline.to_owned(),
+                    timeline,
                     &mut output_writer,
                     &mut result_state,
                 )
             };
+            if self.failed.get() {
+                progress_bar.finish_and_clear();
+                return;
+            }
             detection = detection_tmp;
             timeline = tl_tmp;
             result_state.record_cnt += cnt_tmp as u128;
@@ -2590,7 +2589,10 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         } else if stored_static.logon_summary_flag {
             timeline.tm_logon_stats_dsp_msg(stored_static);
         } else if stored_static.search_flag {
-            timeline.search_dsp_msg(stored_static);
+            if let Err(err) = timeline.search_dsp_msg(stored_static, &mut output_writer) {
+                self.search_output_failed(stored_static, err);
+                return;
+            }
         } else if stored_static.computer_metrics_flag {
             timeline.computer_metrics_dsp_msg(stored_static)
         } else if stored_static.log_metrics_flag {
@@ -2725,7 +2727,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             eventkey_alias: Arc::new(stored_static.eventkey_alias.clone()),
             no_pwsh_field_extraction: stored_static.no_pwsh_field_extraction,
         };
-        loop {
+        while !self.failed.get() {
             let mut records_per_detect = vec![];
             while records_per_detect.len() < MAX_DETECT_RECORDS {
                 // If parsing fails, output an error message.
@@ -2840,6 +2842,23 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         )
     }
 
+    fn search_output_failed(&self, stored_static: &StoredStatic, error: io::Error) {
+        self.failed.set(true);
+        let destination = stored_static
+            .output_path
+            .as_deref()
+            .map_or_else(|| "stdout".to_owned(), |path| path.display().to_string());
+        let message = if OutputPathChanged::is(&error) {
+            // Every write succeeded, so the export is complete, just not at this path any more.
+            format!(
+                "Every search result was written, but the output file '{destination}' was moved, replaced or deleted during the search. The results are not at that path."
+            )
+        } else {
+            format!("Search output at '{destination}' is incomplete. {error}")
+        };
+        AlertMessage::alert(&message).ok();
+    }
+
     /// Runs one accumulated batch of records through the shared detection pipeline tail: build
     /// EvtxRecordInfo structs, feed the timeline, and (when `run_rules`) run the rules and either
     /// stream or buffer the results. `update_time_range` widens the results-summary detection time
@@ -2877,7 +2896,10 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             Arc::clone(&rec_ctx.eventkey_alias),
             rec_ctx.no_pwsh_field_extraction,
         ));
-        timeline.start(&records_per_detect, stored_static);
+        if let Err(err) = timeline.start(&records_per_detect, stored_static, output_writer) {
+            self.search_output_failed(stored_static, err);
+            return detection;
+        }
         if run_rules {
             // Run the loaded detection rules against this batch of records.
             let (detection_tmp, mut log_records) = detection.start(
@@ -3093,7 +3115,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             eventkey_alias: Arc::new(stored_static.eventkey_alias.clone()),
             no_pwsh_field_extraction: stored_static.no_pwsh_field_extraction,
         };
-        loop {
+        while !self.failed.get() {
             let mut records_per_detect = vec![];
             while records_per_detect.len() < MAX_DETECT_RECORDS {
                 // Read the next record; stop this chunk when the iterator is exhausted.

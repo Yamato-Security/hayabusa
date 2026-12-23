@@ -252,12 +252,7 @@ pub(crate) fn emit_csv_inner(
         }
     }
 
-    if !output_writer.display_flag {
-        match &mut output_writer.result_writer {
-            ResultWriter::Csv(csv_writer) => csv_writer.flush()?,
-            ResultWriter::Json { writer, .. } => writer.flush()?,
-        }
-    }
+    output_writer.flush()?;
     if json_output_flag && stored_static.output_path.is_none() {
         println!()
     }
