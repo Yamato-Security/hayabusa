@@ -578,7 +578,7 @@ impl OutputWriter {
                     )?;
                 }
             }
-            writeln!(io::stdout())?;
+            writeln!(io::stdout()).inspect_err(crate::stdout::record)?;
         }
         Ok(())
     }

@@ -18,6 +18,7 @@ pub mod level;
 pub mod notify;
 pub mod options;
 pub mod results;
+pub mod stdout;
 pub mod timeline;
 pub mod vhdx;
 pub mod yaml;

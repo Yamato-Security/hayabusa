@@ -325,7 +325,7 @@ impl Update {
                 rules_path,
             ) {
             Ok(_repo) => {
-                println!("Finished cloning the hayabusa-rules repository.");
+                crate::stdout::line("Finished cloning the hayabusa-rules repository.");
                 Ok("Finished clone".to_string())
             }
             Err(e) => {
@@ -415,7 +415,7 @@ impl Update {
             .ok();
         }
         if !update_count_by_rule_type.is_empty() {
-            println!();
+            crate::stdout::newline();
         }
         for (key, value) in &update_count_by_rule_type {
             let msg = format!("Updated {key} rules: ");
@@ -435,7 +435,7 @@ impl Update {
             .ok();
         }
         if !&update_count_by_rule_type.is_empty() {
-            println!();
+            crate::stdout::newline();
             Ok("Rule updated".to_string())
         } else {
             write_color_buffer(

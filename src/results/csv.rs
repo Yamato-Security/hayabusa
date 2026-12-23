@@ -113,6 +113,9 @@ pub(crate) fn emit_csv_inner(
 
     let profile = stored_static.profiles.as_ref().unwrap();
     for (i, detect_info) in detect_infos.iter().enumerate() {
+        if output_writer.display_stopped() {
+            break;
+        }
         if duplicate_indices.contains(&i) {
             continue;
         }
@@ -254,7 +257,7 @@ pub(crate) fn emit_csv_inner(
 
     output_writer.flush()?;
     if json_output_flag && stored_static.output_path.is_none() {
-        println!()
+        crate::stdout::newline()
     }
     Ok(())
 }

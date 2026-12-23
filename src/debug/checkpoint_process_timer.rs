@@ -75,11 +75,11 @@ impl CheckPointProcessTimer {
     /// Prints every stocked lap as "label: duration" (used for the --debug breakdown).
     pub fn output_stocked_result(&self) {
         for output in self.recorded_laps.iter() {
-            println!(
+            crate::stdout::line(format_args!(
                 "{}: {}",
                 output.output_str,
                 output_duration((output.sec, output.msec))
-            );
+            ));
         }
     }
 

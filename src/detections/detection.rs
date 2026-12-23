@@ -339,7 +339,7 @@ impl Detection {
                     err_msgs.iter().for_each(|err_msg| {
                         AlertMessage::warn(err_msg).ok();
                     });
-                    println!();
+                    crate::stdout::newline();
                 }
                 if !stored_static.quiet_errors_flag {
                     stored_static
@@ -1575,7 +1575,7 @@ impl Detection {
             .ok();
         }
         if !ld_rc.is_empty() {
-            println!();
+            crate::stdout::newline();
         }
         let mut sorted_st_rc: Vec<(&CompactString, &u128)> = st_rc.iter().collect();
         let output_opt = stored_static.output_option.as_ref().unwrap();
@@ -1633,7 +1633,7 @@ impl Detection {
                 }
             }
         });
-        println!();
+        crate::stdout::newline();
 
         let cor_total: u128 = cor_rc.values().sum();
         let cor_ref_total: u128 = cor_ref_rc.values().sum();
@@ -1690,7 +1690,7 @@ impl Detection {
                 html_report_stock.push(format!("- {col}"));
                 html_report_stock.push(format!("- {col_ref}"));
             }
-            println!();
+            crate::stdout::newline();
         }
 
         let expand_total = parse_yaml.rule_expand_cnt;
@@ -1751,7 +1751,7 @@ impl Detection {
             true,
         )
         .ok();
-        println!();
+        crate::stdout::newline();
 
         let mut sorted_rc: Vec<(&CompactString, &u128)> = rc.iter().collect();
         sorted_rc.sort_by(|a, b| a.0.cmp(b.0));
@@ -1805,7 +1805,7 @@ impl Detection {
             true,
         )
         .ok();
-        println!();
+        crate::stdout::newline();
         if stored_static.html_report_flag {
             html_report_stock.push(format!("- {tmp_total_detect_output}"));
         }

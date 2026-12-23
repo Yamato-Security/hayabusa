@@ -647,7 +647,7 @@ impl ParseYaml {
             bump_rule_status_cnt(status.unwrap_or("undefined"));
 
             if stored_static.verbose_flag {
-                println!("Loaded rule: {filepath}");
+                crate::stdout::line(format_args!("Loaded rule: {filepath}"));
             }
 
             Option::Some((filepath, yaml_doc))

@@ -179,7 +179,7 @@ pub fn output_result_summary(
     html_reporter: &mut htmlreport::HtmlReporter,
 ) {
     if output_writer.display_flag {
-        println!();
+        crate::stdout::newline();
     }
 
     let terminal_width = match terminal_size() {
@@ -207,7 +207,7 @@ pub fn output_result_summary(
         )
         .ok();
 
-        println!();
+        crate::stdout::newline();
         let table_column_num = if terminal_width <= 72 {
             // A 2-column authors table is up to ~73 chars wide (a 27-char author + " (NNN)" count
             // + comfy_table padding/borders), so on a narrower terminal fall back to a single
@@ -227,7 +227,7 @@ pub fn output_result_summary(
         output_detected_rule_authors(&result_state.rule_author_counter, table_column_num);
     }
 
-    println!();
+    crate::stdout::newline();
     if output_option.visualize_timeline {
         _print_timeline_hist(
             &result_state.timestamps,
@@ -236,7 +236,7 @@ pub fn output_result_summary(
             &output_option.time_format_options,
             &Local,
         );
-        println!();
+        crate::stdout::newline();
     }
 
     let mut html_output_stock = Nested::<String>::new();
@@ -290,7 +290,7 @@ pub fn output_result_summary(
                 &stored_static.html_report_flag,
                 html_reporter,
             );
-            println!();
+            crate::stdout::newline();
         }
         if let Some(detect_starttime) = result_state.detect_starttime {
             output_and_data_stack_for_html(
@@ -329,7 +329,7 @@ pub fn output_result_summary(
                 &stored_static.html_report_flag,
                 html_reporter,
             );
-            println!();
+            crate::stdout::newline();
         }
 
         let reduced_record_cnt: u128 =
@@ -466,7 +466,7 @@ pub fn output_result_summary(
             )
             .ok();
         }
-        println!();
+        crate::stdout::newline();
 
         if stored_static.html_report_flag {
             html_output_stock.push(format!("- Events with hits: {}", saved_alerts_output));
@@ -492,7 +492,7 @@ pub fn output_result_summary(
             &mut html_output_stock,
             stored_static.html_report_flag,
         );
-        println!();
+        crate::stdout::newline();
         if let Some(timeline_start_time) = result_state.timeline_start_time {
             let ts = format!(
                 "First timestamp: {}",
@@ -534,7 +534,7 @@ pub fn output_result_summary(
                 true,
             )
             .ok();
-            println!();
+            crate::stdout::newline();
         }
         if let Some(detect_starttime) = result_state.detect_starttime {
             let ts = format!(
@@ -577,7 +577,7 @@ pub fn output_result_summary(
                 true,
             )
             .ok();
-            println!();
+            crate::stdout::newline();
         }
 
         _print_detection_summary_by_date(
@@ -586,8 +586,8 @@ pub fn output_result_summary(
             &mut html_output_stock,
             stored_static,
         );
-        println!();
-        println!();
+        crate::stdout::newline();
+        crate::stdout::newline();
         if stored_static.html_report_flag {
             html_output_stock.push("");
         }
@@ -598,7 +598,7 @@ pub fn output_result_summary(
             &mut html_output_stock,
             stored_static,
         );
-        println!();
+        crate::stdout::newline();
         if stored_static.html_report_flag {
             html_output_stock.push("");
         }
@@ -614,7 +614,7 @@ pub fn output_result_summary(
             stored_static,
             cmp::min((terminal_width / 2).saturating_sub(15), 200),
         );
-        println!();
+        crate::stdout::newline();
         if stored_static.html_report_flag {
             html_output_stock.push("");
         }
@@ -663,7 +663,7 @@ fn _print_timeline_hist<Tz: TimeZone>(
             "Detection Frequency Timeline could not be displayed as there needs to be more than 5 events.",
         )
         .ok();
-        buf_wtr.print(&wtr).ok();
+        buf_wtr.print(&wtr).inspect_err(crate::stdout::record).ok();
         return;
     }
 
@@ -689,12 +689,12 @@ fn _print_timeline_hist<Tz: TimeZone>(
             "Detection Frequency Timeline could not be displayed as the terminal is too narrow.",
         )
         .ok();
-        buf_wtr.print(&wtr).ok();
+        buf_wtr.print(&wtr).inspect_err(crate::stdout::record).ok();
         return;
     }
     let header_row_space = (length - title.len()) / 2;
     writeln!(wtr, "{}{}", " ".repeat(header_row_space), title).ok();
-    println!();
+    crate::stdout::newline();
 
     let marker_timestamps = get_histogram_marker_timestamps(time_format, timestamps, display_tz);
     let (header_raw, footer_raw) = build_time_markers(&marker_timestamps, marker_num, inner_width);
@@ -727,7 +727,7 @@ fn _print_timeline_hist<Tz: TimeZone>(
         .ok();
     }
 
-    buf_wtr.print(&wtr).ok();
+    buf_wtr.print(&wtr).inspect_err(crate::stdout::record).ok();
 }
 
 /// Reports whether krapslog can draw every timestamp label in the display timezone.
@@ -975,7 +975,7 @@ fn _print_detection_summary_by_date(
             html_output_stock.push(format!("    - {output_str}"));
         }
     }
-    buf_wtr.print(&wtr).ok();
+    buf_wtr.print(&wtr).inspect_err(crate::stdout::record).ok();
 }
 /// Output the top 5 computers with the most unique detections for each level (the HTML report
 /// gets the full list).
@@ -1042,7 +1042,7 @@ fn _print_detection_summary_by_computer(
             .ok();
         writeln!(wtr, "{}: {}", level.to_full(), result_str).ok();
     }
-    buf_wtr.print(&wtr).ok();
+    buf_wtr.print(&wtr).inspect_err(crate::stdout::record).ok();
 }
 
 /// Returns the prefix of `s` containing at most `max` characters, cut at a UTF-8 char boundary.
@@ -1197,7 +1197,7 @@ fn _print_detection_summary_tables(
                 .fg(col_color[2 * x + 1].unwrap_or(comfy_table::Color::Reset)),
         ]);
     }
-    println!("{tb}");
+    crate::stdout::line(&tb);
 }
 /// Prints a table of the detected rule authors and the number of their rules that produced
 /// detections, laid out over `table_column_num` columns.
@@ -1256,7 +1256,7 @@ fn output_detected_rule_authors(
         tb.style_mut().top_border.junction = top_border_char;
         tb.style_mut().bottom_border.junction = horizontal_line_char;
     }
-    println!("{tb}");
+    crate::stdout::line(&tb);
 }
 /// Extracts the individual author names from a rule's author string and returns them as an
 /// array.

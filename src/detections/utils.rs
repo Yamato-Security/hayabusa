@@ -664,11 +664,18 @@ pub fn create_rec_info_with_keys(
     }
 }
 
-/**
- * Writes the string to the given buffer writer with the specified foreground color and prints
- * it to the screen.
- */
+/// Print colored stdout and remember failures even when the caller ignores the result.
 pub fn write_color_buffer(
+    wtr: &BufferWriter,
+    color: Option<Color>,
+    output_str: &str,
+    newline_flag: bool,
+) -> io::Result<()> {
+    write_buffer(wtr, color, output_str, newline_flag).inspect_err(crate::stdout::record)
+}
+
+/// Stderr diagnostics use the same formatting, but must never cancel stdout.
+pub(super) fn write_buffer(
     wtr: &BufferWriter,
     color: Option<Color>,
     output_str: &str,

@@ -276,12 +276,20 @@ pub fn sort_csv(opt: &SortCsvOption) {
     };
 
     if let Err(err) = write_output(opt, &header, &output_rows) {
+        // A consumer may stop reading stdout early. An explicit output (including
+        // a named pipe) must receive every record.
+        if opt.output.is_none()
+            && matches!(err.kind(), csv::ErrorKind::Io(e) if e.kind() == io::ErrorKind::BrokenPipe)
+        {
+            return;
+        }
         AlertMessage::alert(&format!("Failed to write output. {err}")).ok();
         process::exit(1);
     }
 }
 
-fn write_output(opt: &SortCsvOption, header: &[String], rows: &[&StringRecord]) -> io::Result<()> {
+// Keep the original I/O error kind for both mid-record writes and the final flush.
+fn write_output(opt: &SortCsvOption, header: &[String], rows: &[&StringRecord]) -> csv::Result<()> {
     let sink: Box<dyn Write> = if let Some(path) = &opt.output {
         if path.exists() && !opt.clobber {
             AlertMessage::alert(&format!(
