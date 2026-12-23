@@ -273,3 +273,66 @@ fn rejects_conflicting_flags_and_never_echoes_proxy_credentials() {
         .unwrap();
     assert_eq!(conflict.status.code(), Some(2));
 }
+
+// The update fails without any proxy rejecting it, so these check the exit code itself (#2011).
+// A closed local port stands in for GitHub, and the version check fails at once as well.
+const UNREACHABLE: &str = "http://127.0.0.1:1";
+
+fn assert_failed(output: &std::process::Output, message: &str) {
+    let text = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(text.contains(message), "{text}");
+    assert!(!text.contains("updated successfully"), "{text}");
+}
+
+#[test]
+fn a_failed_clone_exits_with_an_error() {
+    let (_temp, binary) = common::isolated_package();
+    // A folder that has files but is not a git repository cannot be cloned into.
+    let rules = binary.parent().unwrap().join("rules-folder");
+    fs::create_dir(&rules).unwrap();
+    fs::write(rules.join("rule.yml"), "title: Kept\n").unwrap();
+    let output = command(&binary)
+        .env("HTTPS_PROXY", UNREACHABLE)
+        .args(["-r", "./rules-folder"])
+        .output()
+        .unwrap();
+    assert_failed(&output, "You need to update the rules");
+    assert_eq!(
+        fs::read_to_string(rules.join("rule.yml")).unwrap(),
+        "title: Kept\n"
+    );
+}
+
+#[test]
+fn an_unreachable_remote_exits_with_an_error() {
+    let (_temp, binary) = common::isolated_package();
+    let repo = Repository::init(binary.parent().unwrap().join("rules")).unwrap();
+    repo.remote("origin", "https://127.0.0.1:1/hayabusa-rules.git")
+        .unwrap();
+    repo.set_head("refs/heads/main").unwrap();
+    commit(&repo, "local.yml", "title: Original\n", None);
+    let output = command(&binary)
+        .env("HTTPS_PROXY", UNREACHABLE)
+        .output()
+        .unwrap();
+    assert_failed(&output, "Failed to update rules.");
+}
+
+#[test]
+fn a_failed_download_of_a_rules_only_package_exits_with_an_error() {
+    let (_temp, binary) = common::isolated_package();
+    // A live response package without rules_config_files.txt downloads only the rules.
+    let rules = binary.parent().unwrap().join("encoded_rules.yml");
+    fs::write(&rules, "original rules").unwrap();
+    let output = command(&binary)
+        .env("HTTPS_PROXY", UNREACHABLE)
+        .output()
+        .unwrap();
+    assert_failed(&output, "Failed to update encoded_rules.yml.");
+    assert_eq!(fs::read_to_string(rules).unwrap(), "original rules");
+}
