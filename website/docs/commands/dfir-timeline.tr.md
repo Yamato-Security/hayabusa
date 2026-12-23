@@ -359,6 +359,32 @@ Linux'ta adımlar:
 3. Veritabanı dosyalarını `sudo geoipupdate` ile güncelleyin.
 4. GeoIP bilgisi eklemek istediğinizde `-G /var/lib/GeoIP/` ekleyin.
 
+### Gelişmiş - Kayıt Başlığı Zaman Damgası Kontrolü
+
+Bir `.evtx` dosyasındaki her kayıt, kayıt başlığında bir zaman damgası saklar.
+Bu, olay verilerindeki ve Hayabusa'nın `Timestamp` olarak çıktı verdiği `TimeCreated` zaman damgasından ayrıdır.
+Her tespit için iki zaman damgasını karşılaştırmak üzere `-y, --timestamp-check` ekleyin.
+
+Çıktıya aşağıdaki 3 alan eklenir:
+
+* `TimestampMatch`: İki zaman damgası arasındaki fark bir saniyeden azsa `Y`, bir saniye veya daha fazlaysa `N`.
+* `HeaderTimestamp`: Kayıt başlığındaki zaman damgası; `Timestamp` ile aynı zaman biçiminde ve saat diliminde verilir. Yalnızca `TimestampMatch` `N` olduğunda çıktıya eklenir.
+* `TimestampGap`: Başlık zaman damgasından olay verisi zaman damgasının çıkarılmasıyla elde edilen fark; tam saniyeye yukarı yuvarlanır ve gün, saat, dakika ve saniye olarak yazılır (örn: `5s`, `10m`, `1h10m3s`, `3d4h`). Başlık zaman damgası daha erkense `-` ile başlar. Yalnızca `TimestampMatch` `N` olduğunda çıktıya eklenir.
+
+Örnek:
+
+```
+hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
+```
+
+Notlar:
+
+* Başlık zaman damgası çoğu zaman olay verisi zaman damgasıyla tam olarak aynı değildir. Genellikle saniyenin bir kesri kadar, çoğu zaman 15,625 milisaniyenin (Windows'un varsayılan zamanlayıcı aralığı) katları kadar daha geçtir. Bu nedenle bir saniyenin altındaki farklar eşleşme sayılır.
+* Farklı zaman damgaları, bir günlüğün değiştirildiğini kanıtlamaz. Birçok günlükte başlık zaman damgası olay verisi zaman damgasından daha geçtir ve çoğu zaman günlükteki bir sonraki olayın zaman damgasıyla aynıdır. Böyle bir günlüğün son kaydının başlık zaman damgası boş olabilir; bu durumda 3 alan `-` olarak çıktıya eklenir. Olağan dışı farkları bulmak için `TimestampGap` alanını kullanın.
+* JSON/JSONL çıktısında, `TimestampMatch` `Y` olduğunda `HeaderTimestamp` ve `TimestampGap` çıktıya eklenmez.
+* `count` kurallarının ve korelasyon kurallarının sonuçları tek bir kayıt olmadığından 3 alan `-` olarak çıktıya eklenir.
+* JSON günlüklerinde kayıt başlığı olmadığından bu seçenek `-J, --json-input` ile birlikte kullanılamaz.
+
 ### `dfir-timeline` komutu yapılandırma dosyaları
 
 `./rules/config/channel_abbreviations.txt`: Kanal adlarının ve kısaltmalarının eşlemeleri.

@@ -359,6 +359,32 @@ Langkah-langkah pada Linux:
 3. Perbarui file database dengan `sudo geoipupdate`.
 4. Tambahkan `-G /var/lib/GeoIP/` saat Anda ingin menambahkan informasi GeoIP.
 
+### Lanjutan - Pemeriksaan Timestamp pada Header Record
+
+Setiap record dalam file `.evtx` menyimpan timestamp di header record-nya.
+Timestamp ini terpisah dari timestamp `TimeCreated` di data event, yang dikeluarkan Hayabusa sebagai `Timestamp`.
+Tambahkan `-y, --timestamp-check` untuk membandingkan kedua timestamp tersebut pada setiap deteksi.
+
+3 field berikut ditambahkan ke output:
+
+* `TimestampMatch`: `Y` jika selisih kedua timestamp kurang dari satu detik dan `N` jika selisihnya satu detik atau lebih.
+* `HeaderTimestamp`: Timestamp di header record, dalam format waktu dan zona waktu yang sama dengan `Timestamp`. Hanya dikeluarkan jika `TimestampMatch` bernilai `N`.
+* `TimestampGap`: Timestamp header dikurangi timestamp data event, dibulatkan ke atas ke detik penuh dan ditulis dalam hari, jam, menit, dan detik (contoh: `5s`, `10m`, `1h10m3s`, `3d4h`). Nilainya diawali `-` jika timestamp header lebih awal. Hanya dikeluarkan jika `TimestampMatch` bernilai `N`.
+
+Contoh:
+
+```
+hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
+```
+
+Catatan:
+
+* Timestamp header sering kali tidak persis sama dengan timestamp data event. Biasanya timestamp header lebih lambat sepersekian detik, sering kali kelipatan 15,625 milidetik (interval timer default Windows). Karena itu, selisih di bawah satu detik dianggap cocok.
+* Timestamp yang berbeda tidak membuktikan bahwa log telah dimanipulasi. Di banyak log, timestamp header lebih lambat daripada timestamp data event, dan sering kali sama dengan timestamp event berikutnya di log tersebut. Record terakhir pada log seperti itu bisa memiliki timestamp header yang kosong, dan ketiga field tersebut kemudian dikeluarkan sebagai `-`. Gunakan `TimestampGap` untuk mencari selisih yang tidak biasa.
+* Pada output JSON/JSONL, `HeaderTimestamp` dan `TimestampGap` tidak dikeluarkan jika `TimestampMatch` bernilai `Y`.
+* Hasil aturan `count` dan aturan korelasi bukan satu record, sehingga ketiga field tersebut dikeluarkan sebagai `-`.
+* Opsi ini tidak dapat digunakan bersama `-J, --json-input` karena log JSON tidak memiliki header record.
+
 ### File konfigurasi perintah `dfir-timeline`
 
 `./rules/config/channel_abbreviations.txt`: Pemetaan nama channel dan singkatannya.

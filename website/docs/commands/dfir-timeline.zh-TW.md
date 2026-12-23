@@ -359,6 +359,32 @@ Linux 上的步驟：
 3. 使用 `sudo geoipupdate` 更新資料庫檔案。
 4. 當您想加入 GeoIP 資訊時，加上 `-G /var/lib/GeoIP/`。
 
+### 進階 - 記錄標頭時間戳記檢查
+
+`.evtx` 檔案中的每筆記錄都會在記錄標頭中儲存一個時間戳記。
+它與事件資料中的 `TimeCreated` 時間戳記不同，後者由 Hayabusa 輸出為 `Timestamp`。
+加上 `-y, --timestamp-check` 即可在每次偵測時比較這兩個時間戳記。
+
+輸出中會新增以下 3 個欄位：
+
+* `TimestampMatch`：兩個時間戳記相差不到一秒時為 `Y`，相差一秒以上時為 `N`。
+* `HeaderTimestamp`：記錄標頭中的時間戳記，使用與 `Timestamp` 相同的時間格式與時區。僅在 `TimestampMatch` 為 `N` 時輸出。
+* `TimestampGap`：標頭時間戳記減去事件資料時間戳記的差距，無條件進位到整秒，並以天、時、分、秒表示（例如：`5s`、`10m`、`1h10m3s`、`3d4h`）。標頭時間戳記較早時會以 `-` 開頭。僅在 `TimestampMatch` 為 `N` 時輸出。
+
+範例：
+
+```
+hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
+```
+
+注意事項：
+
+* 標頭時間戳記常常與事件資料時間戳記不完全相同。通常會晚不到一秒，差距多半是 15.625 毫秒（Windows 預設的計時器間隔）的倍數。因此，不到一秒的差距會視為一致。
+* 時間戳記不同並不代表記錄遭到竄改。在許多記錄中，標頭時間戳記會晚於事件資料時間戳記，而且常常與記錄中下一個事件的時間戳記相同。這類記錄的最後一筆記錄可能沒有標頭時間戳記，此時 3 個欄位都會輸出為 `-`。請使用 `TimestampGap` 找出不尋常的差距。
+* 使用 JSON/JSONL 輸出時，若 `TimestampMatch` 為 `Y`，就不會輸出 `HeaderTimestamp` 與 `TimestampGap`。
+* `count` 規則與關聯規則的結果並非單一記錄，因此 3 個欄位都會輸出為 `-`。
+* JSON 記錄沒有記錄標頭，因此此選項不能與 `-J, --json-input` 同時使用。
+
 ### `dfir-timeline` 指令設定檔
 
 `./rules/config/channel_abbreviations.txt`：channel 名稱與其縮寫的對應。

@@ -359,6 +359,32 @@ Schritte unter Linux:
 3. Aktualisieren Sie die Datenbankdateien mit `sudo geoipupdate`.
 4. Fügen Sie `-G /var/lib/GeoIP/` hinzu, wenn Sie GeoIP-Informationen hinzufügen möchten.
 
+### Erweitert - Zeitstempelprüfung im Datensatz-Header
+
+Jeder Datensatz in einer `.evtx`-Datei speichert in seinem Datensatz-Header einen Zeitstempel.
+Dieser ist unabhängig vom Zeitstempel `TimeCreated` in den Ereignisdaten, den Hayabusa als `Timestamp` ausgibt.
+Fügen Sie `-y, --timestamp-check` hinzu, um die beiden Zeitstempel für jede Erkennung zu vergleichen.
+
+Die folgenden 3 Felder werden der Ausgabe hinzugefügt:
+
+* `TimestampMatch`: `Y`, wenn die beiden Zeitstempel weniger als eine Sekunde auseinanderliegen, und `N`, wenn sie eine Sekunde oder mehr auseinanderliegen.
+* `HeaderTimestamp`: Der Zeitstempel im Datensatz-Header, im selben Zeitformat und in derselben Zeitzone wie `Timestamp`. Wird nur ausgegeben, wenn `TimestampMatch` `N` ist.
+* `TimestampGap`: Der Header-Zeitstempel minus der Zeitstempel der Ereignisdaten, auf ganze Sekunden aufgerundet und in Tagen, Stunden, Minuten und Sekunden angegeben (z. B. `5s`, `10m`, `1h10m3s`, `3d4h`). Der Wert beginnt mit `-`, wenn der Header-Zeitstempel früher liegt. Wird nur ausgegeben, wenn `TimestampMatch` `N` ist.
+
+Beispiel:
+
+```
+hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
+```
+
+Hinweise:
+
+* Der Header-Zeitstempel stimmt oft nicht genau mit dem Zeitstempel der Ereignisdaten überein. Er liegt meist einen Bruchteil einer Sekunde später, oft um ein Vielfaches von 15,625 Millisekunden (dem standardmäßigen Timer-Intervall von Windows). Abstände unter einer Sekunde gelten daher als Übereinstimmung.
+* Unterschiedliche Zeitstempel beweisen nicht, dass ein Protokoll manipuliert wurde. In vielen Protokollen liegt der Header-Zeitstempel nach dem Zeitstempel der Ereignisdaten und entspricht oft dem Zeitstempel des nächsten Ereignisses im Protokoll. Der letzte Datensatz eines solchen Protokolls kann einen leeren Header-Zeitstempel haben. Die 3 Felder werden dann als `-` ausgegeben. Verwenden Sie `TimestampGap`, um nach ungewöhnlichen Abständen zu suchen.
+* Bei JSON/JSONL-Ausgabe werden `HeaderTimestamp` und `TimestampGap` weggelassen, wenn `TimestampMatch` `Y` ist.
+* Ergebnisse von `count`-Regeln und Korrelationsregeln sind kein einzelner Datensatz, daher werden die 3 Felder als `-` ausgegeben.
+* Diese Option kann nicht zusammen mit `-J, --json-input` verwendet werden, da JSON-Protokolle keine Datensatz-Header haben.
+
 ### `dfir-timeline`-Befehlskonfigurationsdateien
 
 `./rules/config/channel_abbreviations.txt`: Zuordnungen von Channel-Namen und ihren Abkürzungen.
