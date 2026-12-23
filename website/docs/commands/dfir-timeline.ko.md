@@ -123,7 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
-  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -381,7 +381,9 @@ hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
 
 * 헤더 타임스탬프는 이벤트 데이터 타임스탬프와 정확히 일치하지 않는 경우가 많습니다. 보통 1초 미만만큼 늦으며, 그 차이는 대개 15.625밀리초(Windows의 기본 타이머 간격)의 배수입니다. 따라서 1초 미만의 차이는 일치로 간주됩니다.
 * 타임스탬프가 다르다고 해서 로그가 변조되었다는 증거는 아닙니다. 많은 로그에서 헤더 타임스탬프는 이벤트 데이터 타임스탬프보다 늦으며, 로그의 다음 이벤트의 타임스탬프와 같은 경우가 많습니다. 이러한 로그의 마지막 레코드는 헤더 타임스탬프가 비어 있을 수 있으며, 이 경우 3개의 필드는 `-`로 출력됩니다. 비정상적인 차이를 찾으려면 `TimestampGap`을 사용하십시오.
+* Hayabusa는 화면에 표시할 형식으로 변환하기 전에 원래 FILETIME 값을 100나노초 단위로 비교합니다. 두 타임스탬프 중 하나라도 없거나 유효하지 않거나 0이면 세 필드 모두에 `-`가 표시됩니다.
 * JSON/JSONL 출력에서는 `TimestampMatch`가 `Y`인 경우 `HeaderTimestamp`와 `TimestampGap`이 출력되지 않습니다.
+* 사용자 지정 프로필에서 이 열들의 이름을 바꿀 수 있습니다. `-y`가 추가할 열의 이름을 다른 필드에서 이미 사용하고 있다면 스캔 전에 해당 열의 이름을 바꾸세요.
 * `count` 규칙과 상관관계 규칙의 결과는 단일 레코드가 아니므로 3개의 필드는 `-`로 출력됩니다.
 * JSON 로그에는 레코드 헤더가 없으므로 이 옵션은 `-J, --json-input`과 함께 사용할 수 없습니다.
 

@@ -123,7 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
-  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -381,7 +381,9 @@ hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
 
 * header timestamp သည် event data timestamp နှင့် အတိအကျ တူညီလေ့မရှိပါ။ ပုံမှန်အားဖြင့် တစ်စက္ကန့်၏ အပိုင်းအစခန့် နောက်ကျပြီး ကွာခြားချက်သည် 15.625 millisecond (Windows ၏ default timer interval) ၏ ဆတိုးကိန်း ဖြစ်လေ့ရှိပါသည်။ ထို့ကြောင့် တစ်စက္ကန့်အောက် ကွာခြားချက်များကို ကိုက်ညီသည်ဟု သတ်မှတ်ပါသည်။
 * timestamp များ မတူညီခြင်းသည် log ကို ပြင်ဆင်ခဲ့ကြောင်း သက်သေမပြပါ။ log အများအပြားတွင် header timestamp သည် event data timestamp ထက် နောက်ကျပြီး log ထဲရှိ နောက် event ၏ timestamp နှင့် တူညီလေ့ရှိပါသည်။ ထိုသို့သော log ၏ နောက်ဆုံး record တွင် header timestamp လွတ်နေနိုင်ပြီး ထိုအခါ field ၃ ခုလုံးကို `-` အဖြစ် output ထုတ်ပါမည်။ ပုံမှန်မဟုတ်သော ကွာခြားချက်များကို ရှာရန် `TimestampGap` ကို အသုံးပြုပါ။
+* Hayabusa သည် အချိန်ဖော်ပြပုံကို မပြောင်းမီ မူရင်း FILETIME တန်ဖိုးများကို 100 ns တိကျမှုဖြင့် နှိုင်းယှဉ်ပါသည်။ timestamp တစ်ခုခု ပျောက်နေပါက၊ မမှန်ကန်ပါက သို့မဟုတ် သုညဖြစ်ပါက field သုံးခုလုံးတွင် `-` ကို ပြပါသည်။
 * JSON/JSONL output တွင် `TimestampMatch` သည် `Y` ဖြစ်လျှင် `HeaderTimestamp` နှင့် `TimestampGap` ကို ချန်လှပ်ထားပါသည်။
+* စိတ်ကြိုက် profile တွင် ဤကော်လံအမည်များကို ပြောင်းနိုင်ပါသည်။ `-y` က ထည့်မည့်ကော်လံအမည်ကို အခြား field တစ်ခုက သုံးထားပြီးဖြစ်ပါက scan မလုပ်မီ ထိုကော်လံအမည်ကို ပြောင်းပါ။
 * `count` rule များနှင့် correlation rule များ၏ ရလဒ်များသည် record တစ်ခုတည်း မဟုတ်သောကြောင့် field ၃ ခုလုံးကို `-` အဖြစ် output ထုတ်ပါမည်။
 * JSON log များတွင် record header မရှိသောကြောင့် ဤ option ကို `-J, --json-input` နှင့် တွဲ၍ အသုံးမပြုနိုင်ပါ။
 

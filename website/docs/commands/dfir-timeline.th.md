@@ -123,7 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
-  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -381,7 +381,9 @@ hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
 
 * timestamp ของส่วนหัวมักไม่ตรงกับ timestamp ของข้อมูลเหตุการณ์ทุกประการ โดยปกติจะช้ากว่าเพียงเศษเสี้ยววินาที และส่วนต่างมักเป็นผลคูณของ 15.625 มิลลิวินาที (ช่วงเวลาตัวจับเวลาเริ่มต้นของ Windows) ดังนั้นส่วนต่างที่น้อยกว่าหนึ่งวินาทีจะถือว่าตรงกัน
 * timestamp ที่ต่างกันไม่ได้พิสูจน์ว่าบันทึกถูกดัดแปลง ในบันทึกจำนวนมาก timestamp ของส่วนหัวจะช้ากว่า timestamp ของข้อมูลเหตุการณ์ และมักเท่ากับ timestamp ของเหตุการณ์ถัดไปในบันทึก record สุดท้ายของบันทึกลักษณะนี้อาจมี timestamp ของส่วนหัวว่างเปล่า ซึ่งในกรณีนี้ฟิลด์ทั้ง 3 จะถูกส่งออกเป็น `-` ใช้ `TimestampGap` เพื่อค้นหาส่วนต่างที่ผิดปกติ
+* Hayabusa เปรียบเทียบค่า FILETIME ต้นฉบับที่ความละเอียด 100 นาโนวินาทีก่อนจัดรูปแบบเวลา หาก timestamp ใดขาดหายไป ไม่ถูกต้อง หรือมีค่าเป็นศูนย์ ทั้งสามฟิลด์จะแสดง `-`
 * เมื่อใช้เอาต์พุต JSON/JSONL จะไม่มี `HeaderTimestamp` และ `TimestampGap` เมื่อ `TimestampMatch` เป็น `Y`
+* โปรไฟล์ที่กำหนดเองสามารถเปลี่ยนชื่อคอลัมน์เหล่านี้ได้ หากฟิลด์อื่นใช้ชื่อคอลัมน์ที่ `-y` จะเพิ่มอยู่แล้ว ให้เปลี่ยนชื่อคอลัมน์เดิมก่อนสแกน
 * ผลลัพธ์ของกฎ `count` และกฎ correlation ไม่ใช่ record เดียว ดังนั้นฟิลด์ทั้ง 3 จะถูกส่งออกเป็น `-`
 * ไม่สามารถใช้ตัวเลือกนี้ร่วมกับ `-J, --json-input` ได้ เนื่องจากบันทึก JSON ไม่มีส่วนหัวของ record
 

@@ -123,7 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
-  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -381,7 +381,9 @@ Catatan:
 
 * Timestamp header sering kali tidak persis sama dengan timestamp data event. Biasanya timestamp header lebih lambat sepersekian detik, sering kali kelipatan 15,625 milidetik (interval timer default Windows). Karena itu, selisih di bawah satu detik dianggap cocok.
 * Timestamp yang berbeda tidak membuktikan bahwa log telah dimanipulasi. Di banyak log, timestamp header lebih lambat daripada timestamp data event, dan sering kali sama dengan timestamp event berikutnya di log tersebut. Record terakhir pada log seperti itu bisa memiliki timestamp header yang kosong, dan ketiga field tersebut kemudian dikeluarkan sebagai `-`. Gunakan `TimestampGap` untuk mencari selisih yang tidak biasa.
+* Hayabusa membandingkan nilai FILETIME asli dengan presisi 100 ns sebelum memformat timestamp. Jika salah satu timestamp tidak tersedia, tidak valid, atau bernilai nol, ketiga kolom berisi `-`.
 * Pada output JSON/JSONL, `HeaderTimestamp` dan `TimestampGap` tidak dikeluarkan jika `TimestampMatch` bernilai `Y`.
+* Nama kolom ini dapat diubah dalam profil khusus. Jika kolom lain sudah memakai nama yang akan ditambahkan oleh `-y`, ubah nama kolom tersebut sebelum pemindaian.
 * Hasil aturan `count` dan aturan korelasi bukan satu record, sehingga ketiga field tersebut dikeluarkan sebagai `-`.
 * Opsi ini tidak dapat digunakan bersama `-J, --json-input` karena log JSON tidak memiliki header record.
 

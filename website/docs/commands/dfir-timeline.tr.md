@@ -123,7 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
-  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -381,7 +381,9 @@ Notlar:
 
 * Başlık zaman damgası çoğu zaman olay verisi zaman damgasıyla tam olarak aynı değildir. Genellikle saniyenin bir kesri kadar, çoğu zaman 15,625 milisaniyenin (Windows'un varsayılan zamanlayıcı aralığı) katları kadar daha geçtir. Bu nedenle bir saniyenin altındaki farklar eşleşme sayılır.
 * Farklı zaman damgaları, bir günlüğün değiştirildiğini kanıtlamaz. Birçok günlükte başlık zaman damgası olay verisi zaman damgasından daha geçtir ve çoğu zaman günlükteki bir sonraki olayın zaman damgasıyla aynıdır. Böyle bir günlüğün son kaydının başlık zaman damgası boş olabilir; bu durumda 3 alan `-` olarak çıktıya eklenir. Olağan dışı farkları bulmak için `TimestampGap` alanını kullanın.
+* Hayabusa, zaman damgalarını biçimlendirmeden önce özgün FILETIME değerlerini 100 ns hassasiyetle karşılaştırır. Zaman damgalarından biri eksik, geçersiz veya sıfırsa üç alanda da `-` görünür.
 * JSON/JSONL çıktısında, `TimestampMatch` `Y` olduğunda `HeaderTimestamp` ve `TimestampGap` çıktıya eklenmez.
+* Özel profillerde bu sütunların adlarını değiştirebilirsiniz. Başka bir alan `-y` seçeneğinin ekleyeceği bir sütunun adını kullanıyorsa taramadan önce mevcut sütunun adını değiştirin.
 * `count` kurallarının ve korelasyon kurallarının sonuçları tek bir kayıt olmadığından 3 alan `-` olarak çıktıya eklenir.
 * JSON günlüklerinde kayıt başlığı olmadığından bu seçenek `-J, --json-input` ile birlikte kullanılamaz.
 

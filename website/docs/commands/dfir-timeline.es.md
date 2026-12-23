@@ -123,7 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
-  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -381,7 +381,9 @@ Notas:
 
 * La marca de tiempo del encabezado no suele coincidir exactamente con la de los datos del evento. Normalmente es posterior por una fracción de segundo, a menudo un múltiplo de 15,625 milisegundos (el intervalo predeterminado del temporizador de Windows). Por eso, las diferencias de menos de un segundo cuentan como coincidencia.
 * Que las marcas de tiempo sean distintas no demuestra que un log haya sido manipulado. En muchos logs, la marca de tiempo del encabezado es posterior a la de los datos del evento y suele coincidir con la marca de tiempo del siguiente evento del log. El último registro de esos logs puede tener la marca de tiempo del encabezado vacía, y entonces los 3 campos se muestran como `-`. Use `TimestampGap` para buscar diferencias inusuales.
+* Hayabusa compara los valores FILETIME originales con una precisión de 100 ns antes de darles formato. Si alguna de las marcas de tiempo falta, no es válida o vale cero, los tres campos muestran `-`.
 * Con la salida JSON/JSONL, `HeaderTimestamp` y `TimestampGap` se omiten cuando `TimestampMatch` es `Y`.
+* Los perfiles personalizados permiten cambiar los nombres de estas columnas. Si otro campo ya utiliza el nombre de una columna que `-y` va a añadir, cambie el nombre de la columna existente antes del análisis.
 * Los resultados de las reglas `count` y de las reglas de correlación no son un único registro, por lo que los 3 campos se muestran como `-`.
 * Esta opción no se puede usar junto con `-J, --json-input`, porque los logs JSON no tienen encabezados de registro.
 

@@ -4,7 +4,7 @@
 
 **新機能:**
 
-- `dfir-timeline` コマンドに `-y, --timestamp-check` オプションを追加した。`.evtx` の各レコードは、イベントデータ内の `TimeCreated` とは別に、レコードヘッダーにもタイムスタンプを持っており、このオプションは両者を比較する。`TimestampMatch`（2つのタイムスタンプの差が1秒以上の場合は `N`、それ以外は `Y`）と、`N` の場合の `HeaderTimestamp`（レコードヘッダーのタイムスタンプ）および `TimestampGap`（ヘッダーのタイムスタンプからイベントデータのタイムスタンプを引いた差。例: `1h10m3s`）の3つのフィールドを追加する。 (#1698) (@and910805)
+- `dfir-timeline` に `-y, --timestamp-check` を追加した。CSV、JSON、JSONL の各形式で、レコードヘッダーとイベントデータの時刻の差が1秒未満なら `TimestampMatch` に `Y`、1秒以上なら `N`、比較できない場合は `-` を出力する。時刻が一致しない場合は、ヘッダーの時刻 `HeaderTimestamp` と符号付きの差 `TimestampGap`（例：`1h10m3s`）も出力する。 (#1698) (@and910805)
 
 **改善:**
 

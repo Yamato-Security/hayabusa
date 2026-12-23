@@ -123,7 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
-  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -381,7 +381,9 @@ Observações:
 
 * O timestamp do cabeçalho muitas vezes não é exatamente igual ao timestamp dos dados do evento. Normalmente ele é posterior por uma fração de segundo, muitas vezes um múltiplo de 15,625 milissegundos (o intervalo padrão do timer do Windows). Por isso, diferenças menores que um segundo contam como correspondência.
 * Timestamps diferentes não provam que um log foi adulterado. Em muitos logs, o timestamp do cabeçalho é posterior ao timestamp dos dados do evento e costuma ser igual ao timestamp do próximo evento do log. O último registro desse tipo de log pode ter o timestamp do cabeçalho vazio, e os 3 campos são então exibidos como `-`. Use `TimestampGap` para procurar diferenças incomuns.
+* O Hayabusa compara os valores FILETIME originais com precisão de 100 ns antes de formatar os timestamps. Se um dos timestamps estiver ausente, for inválido ou tiver valor zero, os três campos exibirão `-`.
 * Com a saída JSON/JSONL, `HeaderTimestamp` e `TimestampGap` são omitidos quando `TimestampMatch` é `Y`.
+* Perfis personalizados permitem renomear essas colunas. Se outro campo já usar o nome de uma coluna que `-y` vai adicionar, renomeie a coluna existente antes da análise.
 * Os resultados das regras `count` e das regras de correlação não são um único registro, então os 3 campos são exibidos como `-`.
 * Esta opção não pode ser usada com `-J, --json-input`, porque logs JSON não têm cabeçalhos de registro.
 

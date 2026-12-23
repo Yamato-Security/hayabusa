@@ -123,7 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
-  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -381,7 +381,9 @@ hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
 
 * हेडर टाइमस्टैम्प अक्सर इवेंट डेटा टाइमस्टैम्प से बिल्कुल मेल नहीं खाता। यह आमतौर पर एक सेकंड के अंश जितना बाद का होता है, अक्सर 15.625 मिलीसेकंड (Windows का डिफ़ॉल्ट टाइमर अंतराल) के गुणज जितना। इसलिए एक सेकंड से कम के अंतर को मेल माना जाता है।
 * अलग-अलग टाइमस्टैम्प यह साबित नहीं करते कि लॉग से छेड़छाड़ की गई है। कई लॉग में हेडर टाइमस्टैम्प इवेंट डेटा टाइमस्टैम्प से बाद का होता है, और अक्सर लॉग के अगले इवेंट के टाइमस्टैम्प के बराबर होता है। ऐसे लॉग के आख़िरी रिकॉर्ड का हेडर टाइमस्टैम्प ख़ाली हो सकता है, और तब तीनों फ़ील्ड `-` के रूप में आउटपुट होते हैं। असामान्य अंतर खोजने के लिए `TimestampGap` का उपयोग करें।
+* Hayabusa समय को दिखाने के लिए फ़ॉर्मैट करने से पहले मूल FILETIME मानों की तुलना 100 नैनोसेकंड की सटीकता से करता है। यदि कोई भी टाइमस्टैम्प मौजूद नहीं है, अमान्य है या शून्य है, तो तीनों फ़ील्ड में `-` दिखता है।
 * JSON/JSONL आउटपुट में, जब `TimestampMatch` `Y` हो तो `HeaderTimestamp` और `TimestampGap` छोड़ दिए जाते हैं।
+* कस्टम प्रोफ़ाइल में इन कॉलम के नाम बदले जा सकते हैं। यदि `-y` से जोड़े जाने वाले कॉलम का नाम किसी दूसरे फ़ील्ड के लिए पहले से इस्तेमाल हो रहा है, तो स्कैन से पहले उस कॉलम का नाम बदलें।
 * `count` नियमों और correlation नियमों के परिणाम एक अकेला रिकॉर्ड नहीं होते, इसलिए तीनों फ़ील्ड `-` के रूप में आउटपुट होते हैं।
 * JSON लॉग में रिकॉर्ड हेडर नहीं होते, इसलिए इस विकल्प का उपयोग `-J, --json-input` के साथ नहीं किया जा सकता।
 

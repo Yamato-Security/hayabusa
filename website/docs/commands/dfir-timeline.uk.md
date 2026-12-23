@@ -123,7 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
-  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -381,7 +381,9 @@ hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
 
 * Мітка часу заголовка часто не збігається точно з міткою часу даних події. Зазвичай вона пізніша на частку секунди, часто на значення, кратне 15,625 мілісекунди (стандартний інтервал таймера Windows). Тому різниця менш ніж у секунду вважається збігом.
 * Різні мітки часу не доводять, що журнал було підроблено. У багатьох журналах мітка часу заголовка пізніша за мітку часу даних події і часто збігається з міткою часу наступної події в журналі. Останній запис такого журналу може мати порожню мітку часу заголовка, і тоді всі 3 поля виводяться як `-`. Використовуйте `TimestampGap`, щоб шукати незвичні розриви.
+* Hayabusa порівнює вихідні значення FILETIME з точністю 100 нс до форматування часу. Якщо хоча б одна мітка часу відсутня, недійсна або дорівнює нулю, в усіх трьох полях відображається `-`.
 * У виводі JSON/JSONL поля `HeaderTimestamp` і `TimestampGap` пропускаються, коли `TimestampMatch` дорівнює `Y`.
+* У власних профілях можна змінювати назви цих стовпців. Якщо інше поле вже використовує назву стовпця, який має додати `-y`, перейменуйте наявний стовпець перед скануванням.
 * Результати правил `count` і правил кореляції не є окремим записом, тому всі 3 поля виводяться як `-`.
 * Цей параметр не можна використовувати разом з `-J, --json-input`, оскільки журнали JSON не мають заголовків записів.
 

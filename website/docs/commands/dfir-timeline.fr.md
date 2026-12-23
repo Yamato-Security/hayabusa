@@ -123,7 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
-  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -381,7 +381,9 @@ Remarques :
 
 * L'horodatage de l'en-tête ne correspond souvent pas exactement à celui des données de l'événement. Il est généralement plus tardif d'une fraction de seconde, souvent un multiple de 15,625 millisecondes (l'intervalle par défaut du minuteur de Windows). Les écarts de moins d'une seconde sont donc considérés comme une correspondance.
 * Des horodatages différents ne prouvent pas qu'un journal a été falsifié. Dans de nombreux journaux, l'horodatage de l'en-tête est postérieur à celui des données de l'événement et correspond souvent à l'horodatage de l'événement suivant du journal. Le dernier enregistrement d'un tel journal peut avoir un horodatage d'en-tête vide, et les 3 champs sont alors affichés comme `-`. Utilisez `TimestampGap` pour repérer les écarts inhabituels.
+* Hayabusa compare les valeurs FILETIME d’origine avec une précision de 100 ns avant leur mise en forme. Si l’un des horodatages est absent, invalide ou égal à zéro, les trois champs affichent `-`.
 * Avec la sortie JSON/JSONL, `HeaderTimestamp` et `TimestampGap` sont omis lorsque `TimestampMatch` vaut `Y`.
+* Les profils personnalisés permettent de renommer ces colonnes. Si un autre champ utilise déjà le nom d’une colonne que `-y` doit ajouter, renommez la colonne existante avant l’analyse.
 * Les résultats des règles `count` et des règles de corrélation ne correspondent pas à un seul enregistrement, les 3 champs sont donc affichés comme `-`.
 * Cette option ne peut pas être utilisée avec `-J, --json-input`, car les journaux JSON n'ont pas d'en-têtes d'enregistrement.
 

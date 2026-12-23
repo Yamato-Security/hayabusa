@@ -20,6 +20,7 @@ use itertools::Itertools;
 use nested::Nested;
 use num_format::{Locale, ToFormattedString};
 use serde_json::Value;
+use std::cell::LazyCell;
 use std::collections::HashSet;
 use std::default::Default;
 use std::fmt::Write;
@@ -56,6 +57,14 @@ use crate::yaml::ParseYaml;
 use super::configs::{EventKeyAliasConfig, StoredStatic};
 use super::message;
 
+/// Original times for a single EVTX record. These can be more precise than
+/// the event fields serialized for filtering, rule matching and sorting.
+#[derive(Clone, Copy, Debug)]
+pub struct RecordTimestamps {
+    pub header: DateTime<Utc>,
+    pub event: DateTime<Utc>,
+}
+
 /// Struct to hold information for one record of an event file.
 #[derive(Clone, Debug)]
 pub struct EvtxRecordInfo {
@@ -64,7 +73,7 @@ pub struct EvtxRecordInfo {
     pub data_string: String,   // Data within one record converted to a string.
     pub key_to_value: HashMap<String, String>, // Map of hierarchical keys joined by "." and their values.
     pub recovered_record: bool,                // Whether the record was recovered.
-    pub header_timestamp: Option<DateTime<Utc>>, // Timestamp in the evtx record header (None for JSON input).
+    pub timestamps: Option<RecordTimestamps>,
 }
 
 impl EvtxRecordInfo {
@@ -684,18 +693,19 @@ impl Detection {
         };
 
         let default_time = Utc.with_ymd_and_hms(1970, 1, 1, 0, 0, 0).unwrap();
-        let event_time =
-            message::get_event_time(&record_info.record, stored_static.json_input_flag);
-        let time = event_time.unwrap_or(default_time);
-        let (timestamp_match, header_timestamp, timestamp_gap) = check_header_timestamp(
-            record_info.header_timestamp.as_ref(),
-            event_time.as_ref(),
-            &stored_static
-                .output_option
-                .as_ref()
-                .unwrap()
-                .time_format_options,
-        );
+        let time = message::get_event_time(&record_info.record, stored_static.json_input_flag)
+            .unwrap_or(default_time);
+        // Do the comparison once, and only when a timestamp-check column is rendered.
+        let checked = LazyCell::new(|| {
+            check_header_timestamp(
+                record_info.timestamps,
+                &stored_static
+                    .output_option
+                    .as_ref()
+                    .unwrap()
+                    .time_format_options,
+            )
+        });
         let level_str = rule.yaml["level"].as_str().unwrap_or("-");
         let mut level = &LEVEL::from(level_str);
 
@@ -958,17 +968,15 @@ impl Detection {
                         .insert("RecoveredRecord", RecoveredRecord(recovered_record.into()));
                 }
                 TimestampMatch(_) => {
-                    profile_converter.insert(key.as_str(), TimestampMatch(timestamp_match.into()));
+                    profile_converter.insert(key.as_str(), TimestampMatch(checked.0.into()));
                 }
                 HeaderTimestamp(_) => {
-                    profile_converter.insert(
-                        key.as_str(),
-                        HeaderTimestamp(header_timestamp.to_string().into()),
-                    );
+                    profile_converter
+                        .insert(key.as_str(), HeaderTimestamp(checked.1.to_string().into()));
                 }
                 TimestampGap(_) => {
                     profile_converter
-                        .insert(key.as_str(), TimestampGap(timestamp_gap.to_string().into()));
+                        .insert(key.as_str(), TimestampGap(checked.2.to_string().into()));
                 }
                 RenderedMessage(_) => {
                     let convert_value = if let Some(message) =
@@ -2437,10 +2445,16 @@ mod tests {
                     })
                     .collect()
             };
-        let utc_time = |time: &str| Some(time.parse::<chrono::DateTime<Utc>>().unwrap());
+        let event = crate::detections::message::get_event_time(&record_info.record, false).unwrap();
+        let times = |header: &str| {
+            Some(super::RecordTimestamps {
+                header: header.parse().unwrap(),
+                event,
+            })
+        };
 
-        // The record header holds the same timestamp as the event data.
-        record_info.header_timestamp = utc_time("2021-05-06T07:08:09.1234567Z");
+        // The record header and event timestamps differ by less than one second.
+        record_info.timestamps = times("2021-05-06T07:08:09.1234567Z");
         assert_eq!(
             timestamp_columns(Detection::create_log_record(
                 &dummy_rule,
@@ -2458,7 +2472,7 @@ mod tests {
         );
 
         // The record header holds a different timestamp.
-        record_info.header_timestamp = utc_time("2021-05-06T19:08:09.5Z");
+        record_info.timestamps = times("2021-05-06T19:08:09.5Z");
         assert_eq!(
             timestamp_columns(Detection::create_log_record(
                 &dummy_rule,

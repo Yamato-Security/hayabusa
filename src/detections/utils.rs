@@ -46,7 +46,7 @@ use crate::detections::field_extract::extract_fields;
 use crate::options::htmlreport;
 
 use super::configs::{EventKeyAliasConfig, OutputOption};
-use super::detection::EvtxRecordInfo;
+use super::detection::{EvtxRecordInfo, RecordTimestamps};
 use super::message::AlertMessage;
 use rust_embed::Embed;
 
@@ -661,7 +661,7 @@ pub fn create_rec_info_with_keys(
         data_string: data_str,
         key_to_value: flat_key_to_value,
         recovered_record: *recovered_record,
-        header_timestamp: None,
+        timestamps: None,
     }
 }
 
@@ -1017,51 +1017,37 @@ pub fn format_time(
     }
 }
 
-/// Compares the timestamp in an evtx record header with the timestamp in the event data
-/// (the SystemTime attribute of Event.System.TimeCreated) for the --timestamp-check option, and
-/// returns the values of the TimestampMatch, HeaderTimestamp and TimestampGap columns:
-/// - ("Y", "", "") when the two timestamps are less than a second apart
-/// - ("N", header timestamp, gap) when they are a second or more apart. The gap is the header
-///   timestamp minus the event data timestamp, rounded up to whole seconds and written like
-///   `5s`, `10m`, `1h10m3s` or `3d4h`. It starts with `-` when the header timestamp is earlier,
-///   and it is "-" when the event data has no valid timestamp to compare with.
-/// - ("-", "-", "-") when there is no record header timestamp: JSON input, or a header that
-///   holds a zero FILETIME
-///
-/// Windows often writes the header timestamp some milliseconds after TimeCreated, so smaller
-/// gaps are normal and count as a match.
+/// Compare the original EVTX times before rounding the magnitude up to seconds.
+/// A missing time or zero FILETIME makes the comparison unavailable.
 pub fn check_header_timestamp(
-    header_time: Option<&DateTime<Utc>>,
-    event_time: Option<&DateTime<Utc>>,
+    times: Option<RecordTimestamps>,
     time_format_options: &TimeFormatOptions,
 ) -> (&'static str, CompactString, CompactString) {
-    // A FILETIME of zero, 1601-01-01 00:00:00 UTC, means the header has no timestamp.
     const FILETIME_ZERO: i64 = -11_644_473_600;
-    let Some(header_time) = header_time
-        .filter(|time| time.timestamp() != FILETIME_ZERO || time.timestamp_subsec_nanos() != 0)
+    const NANOS_PER_SECOND: i128 = 1_000_000_000;
+    let valid = |time: DateTime<Utc>| {
+        time.timestamp() != FILETIME_ZERO || time.timestamp_subsec_nanos() != 0
+    };
+    let Some(RecordTimestamps { header, event }) =
+        times.filter(|t| valid(t.header) && valid(t.event))
     else {
         return ("-", "-".into(), "-".into());
     };
-    let gap = event_time.map(|time| {
-        i128::from(header_time.timestamp_micros()) - i128::from(time.timestamp_micros())
-    });
-    if gap.is_some_and(|micros| micros.unsigned_abs() < 1_000_000) {
+
+    // A signed i64 nanosecond timestamp cannot represent the full FILETIME range.
+    let nanos = |time: DateTime<Utc>| {
+        i128::from(time.timestamp()) * NANOS_PER_SECOND + i128::from(time.timestamp_subsec_nanos())
+    };
+    let gap = nanos(header) - nanos(event);
+    if gap.abs() < NANOS_PER_SECOND {
         return ("Y", CompactString::default(), CompactString::default());
     }
-    let gap = match gap {
-        Some(micros) => {
-            let sign = if micros < 0 { "-" } else { "" };
-            format_compact!(
-                "{sign}{}",
-                format_duration(micros.unsigned_abs().div_ceil(1_000_000))
-            )
-        }
-        None => "-".into(),
-    };
+    let sign = if gap < 0 { "-" } else { "" };
+    let seconds = gap.unsigned_abs().div_ceil(NANOS_PER_SECOND as u128);
     (
         "N",
-        format_time(header_time, false, time_format_options),
-        gap,
+        format_time(&header, false, time_format_options),
+        format_compact!("{sign}{}", format_duration(seconds)),
     )
 }
 
@@ -1654,7 +1640,7 @@ mod tests {
     /// #1698: the record header and event data timestamps match when they are less than a second
     /// apart, and the header timestamp and the gap are only returned when they do not.
     fn test_check_header_timestamp() {
-        use super::check_header_timestamp;
+        use super::{RecordTimestamps, check_header_timestamp};
 
         let utc_time = |time: &str| {
             DateTime::parse_from_rfc3339(time)
@@ -1666,6 +1652,12 @@ mod tests {
             ..Default::default()
         };
         let event_time = utc_time("2026-10-20T23:45:30.123456Z");
+        let times = |header: &str| {
+            Some(RecordTimestamps {
+                header: utc_time(header),
+                event: event_time,
+            })
+        };
 
         // Windows often writes the header some milliseconds later, so this is not a mismatch.
         for header_time in [
@@ -1674,9 +1666,11 @@ mod tests {
             "2026-10-20T23:45:30.139081Z",
             "2026-10-20T23:45:31.123455Z",
             "2026-10-20T23:45:29.123457Z",
+            "2026-10-20T23:45:31.1234559Z",
+            "2026-10-20T23:45:29.1234561Z",
         ] {
             assert_eq!(
-                check_header_timestamp(Some(&utc_time(header_time)), Some(&event_time), &options),
+                check_header_timestamp(times(header_time), &options),
                 ("Y", "".into(), "".into()),
                 "{header_time}"
             );
@@ -1722,7 +1716,7 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                check_header_timestamp(Some(&utc_time(header_time)), Some(&event_time), &options),
+                check_header_timestamp(times(header_time), &options),
                 ("N", expected_time.into(), expected_gap.into()),
                 "{header_time}"
             );
@@ -1734,27 +1728,38 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            check_header_timestamp(
-                Some(&utc_time("2026-10-20T23:45:31.1234567Z")),
-                Some(&event_time),
-                &iso_8601
-            ),
-            ("N", "2026-10-20T23:45:31.123456700Z".into(), "1s".into())
+            check_header_timestamp(times("2026-10-20T23:45:31.1234567Z"), &iso_8601),
+            ("N", "2026-10-20T23:45:31.123456700Z".into(), "2s".into())
         );
 
-        // An event without a valid timestamp in its event data cannot match the header.
-        assert_eq!(
-            check_header_timestamp(Some(&event_time), None, &options),
-            ("N", "2026-10-20 23:45:30.123 +00:00".into(), "-".into())
-        );
+        // The seventh digit can change the comparison and rounding in either direction.
+        let event = utc_time("2026-10-20T23:45:30.1234567Z");
+        for (ticks, expected) in [
+            (9_999_999, ""),
+            (-9_999_999, ""),
+            (10_000_000, "1s"),
+            (-10_000_000, "-1s"),
+            (10_000_001, "2s"),
+            (-10_000_001, "-2s"),
+        ] {
+            let header = event + chrono::Duration::nanoseconds(ticks * 100);
+            let (flag, _, gap) =
+                check_header_timestamp(Some(RecordTimestamps { header, event }), &options);
+            assert_eq!(flag, if expected.is_empty() { "Y" } else { "N" });
+            assert_eq!(gap, expected, "{ticks} ticks");
+        }
 
-        // JSON input has no record header, and a header with a zero FILETIME has no timestamp,
-        // so there is nothing to compare.
-        for header_time in [None, Some(utc_time("1601-01-01T00:00:00Z"))] {
+        for unavailable in [
+            None,
+            times("1601-01-01T00:00:00Z"),
+            Some(RecordTimestamps {
+                header: event_time,
+                event: utc_time("1601-01-01T00:00:00Z"),
+            }),
+        ] {
             assert_eq!(
-                check_header_timestamp(header_time.as_ref(), Some(&event_time), &options),
+                check_header_timestamp(unavailable, &options),
                 ("-", "-".into(), "-".into()),
-                "{header_time:?}"
             );
         }
     }

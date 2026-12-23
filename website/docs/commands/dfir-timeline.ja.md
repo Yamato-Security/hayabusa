@@ -123,7 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
-  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -391,7 +391,9 @@ hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
 
 * ヘッダーのタイムスタンプは、イベントデータのタイムスタンプと完全には一致しないことがよくあります。通常は1秒未満だけ遅く、その差は多くの場合15.625ミリ秒（Windowsの標準のタイマー間隔）の倍数です。そのため、1秒未満の差は一致として扱われます。
 * タイムスタンプが異なっていても、ログが改ざんされたとは限りません。多くのログでは、ヘッダーのタイムスタンプがイベントデータのタイムスタンプより遅く、ログ内の次のイベントのタイムスタンプと同じになっていることがよくあります。そのようなログの最後のレコードでは、ヘッダーのタイムスタンプが空になっていることがあり、その場合は3つのフィールドが`-`と出力されます。`TimestampGap`を使って、異常な差を探してください。
+* 時刻の表示形式にかかわらず、元のFILETIME値を100ナノ秒単位で比較します。どちらかの時刻が欠落している場合、無効な場合、またはゼロの場合は、3つのフィールドすべてに`-`が出力されます。
 * JSON/JSONL出力では、`TimestampMatch`が`Y`の場合、`HeaderTimestamp`と`TimestampGap`は出力されません。
+* カスタムプロファイルでは、これらのフィールドの列名を変更できます。`-y`で追加する列名を別のフィールドで使用している場合は、スキャン前にその列名を変更してください。
 * `count`ルールや相関ルールの結果は単一のレコードではないため、3つのフィールドは`-`と出力されます。
 * JSON形式のログにはレコードヘッダーがないため、このオプションは`-J, --json-input`と同時に使用できません。
 

@@ -234,6 +234,21 @@ fn compact_string_set(values: Option<&Vec<String>>) -> HashSet<CompactString> {
 }
 
 impl StoredStatic {
+    /// The loaded profile includes columns added by -y and any explicit custom aliases.
+    pub fn uses_timestamp_check(&self) -> bool {
+        matches!(self.config.action, Some(Action::DfirTimeline(_)))
+            && self.profiles.as_ref().is_some_and(|fields| {
+                fields.iter().any(|(_, field)| {
+                    matches!(
+                        field,
+                        Profile::TimestampMatch(_)
+                            | Profile::HeaderTimestamp(_)
+                            | Profile::TimestampGap(_)
+                    )
+                })
+            })
+    }
+
     /// Builds the StoredStatic data set from the command-line options parsed in main.rs.
     pub fn create_static_data(config: Config) -> StoredStatic {
         let action = config.action.as_ref();
@@ -1821,7 +1836,7 @@ pub struct OutputOption {
     #[arg(help_heading = Some("General Options"), short='s', long = "sort", display_order = 451)]
     pub sort_events: bool,
 
-    /// Flag events whose record header and event data timestamps differ
+    /// Flag record header and event timestamps that differ by at least one second
     #[arg(help_heading = Some("General Options"), short = 'y', long = "timestamp-check", conflicts_with = "json_input", display_order = 460)]
     pub timestamp_check: bool,
 
@@ -3056,6 +3071,7 @@ mod tests {
                 .unwrap()
                 .timestamp_check
         );
+        assert!(!configs::StoredStatic::create_static_data(config).uses_timestamp_check());
         for flag in ["-y", "--timestamp-check"] {
             let config = parse(&[flag]).unwrap_or_else(|e| panic!("{flag}: {e}"));
             assert!(
@@ -3064,6 +3080,7 @@ mod tests {
                     .timestamp_check,
                 "{flag}"
             );
+            assert!(configs::StoredStatic::create_static_data(config).uses_timestamp_check());
         }
         assert!(parse(&["-y", "-J"]).is_err());
         assert!(

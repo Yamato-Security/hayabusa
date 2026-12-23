@@ -121,7 +121,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
-  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -373,11 +373,11 @@ Every record in an `.evtx` file stores a timestamp in its record header.
 This is separate from the `TimeCreated` timestamp in the event data, which Hayabusa outputs as `Timestamp`.
 Add `-y, --timestamp-check` to compare the two timestamps for each detection.
 
-The following 3 fields are added to the output:
+The option adds three fields to CSV, JSON and JSONL timelines.
 
 * `TimestampMatch`: `Y` when the two timestamps are less than a second apart and `N` when they are a second or more apart.
-* `HeaderTimestamp`: The timestamp in the record header, in the same time format and time zone as `Timestamp`. Only outputted when `TimestampMatch` is `N`.
-* `TimestampGap`: The header timestamp minus the event data timestamp, rounded up to whole seconds and written in days, hours, minutes and seconds (ex: `5s`, `10m`, `1h10m3s`, `3d4h`). It starts with `-` when the header timestamp is earlier. Only outputted when `TimestampMatch` is `N`.
+* `HeaderTimestamp`: The timestamp in the record header, in the same time format and time zone as `Timestamp`. Populated when `TimestampMatch` is `N`.
+* `TimestampGap`: The header timestamp minus the event data timestamp, rounded up to whole seconds and written in days, hours, minutes and seconds (ex: `5s`, `10m`, `1h10m3s`, `3d4h`). It starts with `-` when the header timestamp is earlier. Populated when `TimestampMatch` is `N`.
 
 Example:
 
@@ -389,7 +389,9 @@ Notes:
 
 * The header timestamp is often not exactly the same as the event data timestamp. It is usually later by a fraction of a second, often a multiple of 15.625 milliseconds (the default Windows timer interval). Gaps under a second therefore count as a match.
 * Different timestamps do not prove that a log was tampered with. In many logs the header timestamp is later than the event data timestamp, and is often the same as the timestamp of the next event in the log. The last record of such a log can have an empty header timestamp, and the 3 fields are then outputted as `-`. Use `TimestampGap` to look for unusual gaps.
+* Hayabusa compares the original FILETIME values at 100 ns precision before formatting the timestamps. If either timestamp is missing, invalid or zero, all three fields contain `-`.
 * With JSON/JSONL output, `HeaderTimestamp` and `TimestampGap` are left out when `TimestampMatch` is `Y`.
+* Custom profiles can rename any of these fields. If another field already uses a column name that `-y` needs to add, rename the conflicting column before scanning.
 * Results of `count` and correlation rules are not a single record, so the 3 fields are outputted as `-`.
 * This option cannot be used with `-J, --json-input` because JSON logs have no record headers.
 

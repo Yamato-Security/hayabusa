@@ -328,9 +328,18 @@ pub fn load_profile(
             ("HeaderTimestamp", HeaderTimestamp(Cow::default())),
             ("TimestampGap", TimestampGap(Cow::default())),
         ] {
-            if !ret.iter().any(|(_, profile)| *profile == column) {
-                ret.push((CompactString::from(column_name), column));
+            if ret.iter().any(|(_, profile)| *profile == column) {
+                continue;
             }
+            // Both the renderer and JSON output use the column name as a key.
+            // The CSV writer also trims the header before writing it.
+            if ret.iter().any(|(name, _)| name.trim() == column_name) {
+                AlertMessage::alert(&format!(
+                    "The output profile already uses '{column_name}' for another field. Rename that column or give %{column_name}% a different column name before using --timestamp-check."
+                )).ok();
+                return None;
+            }
+            ret.push((CompactString::from(column_name), column));
         }
     }
     Some(ret)

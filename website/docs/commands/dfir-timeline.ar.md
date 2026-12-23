@@ -123,7 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
-  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -381,7 +381,9 @@ hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
 
 * غالبًا لا يتطابق الطابع الزمني للترويسة تمامًا مع الطابع الزمني لبيانات الحدث. وعادةً ما يكون متأخرًا بجزء من الثانية، وغالبًا ما يكون الفرق مضاعفًا لـ 15.625 ميلي ثانية (الفاصل الزمني الافتراضي لمؤقت Windows). لذلك تُعتبر الفروق التي تقل عن ثانية تطابقًا.
 * اختلاف الطوابع الزمنية لا يثبت أن السجل قد تم التلاعب به. في كثير من السجلات يكون الطابع الزمني للترويسة متأخرًا عن الطابع الزمني لبيانات الحدث، وغالبًا ما يساوي الطابع الزمني للحدث التالي في السجل. وقد يكون الطابع الزمني للترويسة فارغًا في آخر سجل من هذه السجلات، وعندها يتم إخراج الحقول الثلاثة كـ `-`. استخدم `TimestampGap` للبحث عن الفروق غير المعتادة.
+* يقارن Hayabusa قيم FILETIME الأصلية بدقة 100 نانوثانية قبل تنسيق الوقت. إذا كان أي من الطابعين الزمنيين مفقودًا أو غير صالح أو صفرًا، تظهر `-` في الحقول الثلاثة.
 * عند استخدام إخراج JSON/JSONL، يتم حذف `HeaderTimestamp` و `TimestampGap` عندما تكون قيمة `TimestampMatch` هي `Y`.
+* يمكن تغيير أسماء هذه الأعمدة في ملفات التعريف المخصصة. إذا كان حقل آخر يستخدم اسم عمود سيضيفه الخيار `-y`، فغيّر اسم العمود المتعارض قبل الفحص.
 * نتائج قواعد `count` وقواعد الارتباط ليست سجلًا واحدًا، لذلك يتم إخراج الحقول الثلاثة كـ `-`.
 * لا يمكن استخدام هذا الخيار مع `-J, --json-input` لأن سجلات JSON لا تحتوي على ترويسات سجلات.
 

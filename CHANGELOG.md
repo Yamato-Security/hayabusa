@@ -4,7 +4,7 @@
 
 **New Features:**
 
-- Added a `-y, --timestamp-check` option to the `dfir-timeline` command. Every `.evtx` record stores a timestamp in its record header as well as the `TimeCreated` timestamp in the event data, and this option compares the two. It adds three fields: `TimestampMatch` (`N` when the two timestamps are a second or more apart, otherwise `Y`) and, for `N`, `HeaderTimestamp` (the timestamp in the record header) and `TimestampGap` (the header timestamp minus the event data timestamp, such as `1h10m3s`). (#1698) (@and910805)
+- Added `-y, --timestamp-check` to `dfir-timeline` for CSV, JSON and JSONL. It compares the EVTX record header timestamp with the event’s `TimeCreated` timestamp. `TimestampMatch` is `Y` for gaps under one second, `N` for gaps of at least one second, and `-` when the timestamps cannot be compared. Mismatches also show `HeaderTimestamp` and the signed `TimestampGap` (for example, `1h10m3s`). (#1698) (@and910805)
 
 **Enhancements:**
 

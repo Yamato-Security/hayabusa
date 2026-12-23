@@ -123,7 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
-  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -381,7 +381,9 @@ Hinweise:
 
 * Der Header-Zeitstempel stimmt oft nicht genau mit dem Zeitstempel der Ereignisdaten überein. Er liegt meist einen Bruchteil einer Sekunde später, oft um ein Vielfaches von 15,625 Millisekunden (dem standardmäßigen Timer-Intervall von Windows). Abstände unter einer Sekunde gelten daher als Übereinstimmung.
 * Unterschiedliche Zeitstempel beweisen nicht, dass ein Protokoll manipuliert wurde. In vielen Protokollen liegt der Header-Zeitstempel nach dem Zeitstempel der Ereignisdaten und entspricht oft dem Zeitstempel des nächsten Ereignisses im Protokoll. Der letzte Datensatz eines solchen Protokolls kann einen leeren Header-Zeitstempel haben. Die 3 Felder werden dann als `-` ausgegeben. Verwenden Sie `TimestampGap`, um nach ungewöhnlichen Abständen zu suchen.
+* Hayabusa vergleicht die ursprünglichen FILETIME-Werte vor der Formatierung mit einer Genauigkeit von 100 ns. Fehlt ein Zeitstempel, ist er ungültig oder hat er den Wert null, steht in allen drei Feldern `-`.
 * Bei JSON/JSONL-Ausgabe werden `HeaderTimestamp` und `TimestampGap` weggelassen, wenn `TimestampMatch` `Y` ist.
+* Benutzerdefinierte Profile können diese Spalten umbenennen. Wenn ein anderes Feld bereits den Namen einer Spalte verwendet, die `-y` hinzufügen soll, benennen Sie die vorhandene Spalte vor dem Scan um.
 * Ergebnisse von `count`-Regeln und Korrelationsregeln sind kein einzelner Datensatz, daher werden die 3 Felder als `-` ausgegeben.
 * Diese Option kann nicht zusammen mit `-J, --json-input` verwendet werden, da JSON-Protokolle keine Datensatz-Header haben.
 
