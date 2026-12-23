@@ -108,7 +108,13 @@ impl Update {
                 // folder can be removed.
                 fs::remove_dir_all(".git/.submodule/rules").ok();
                 for mut submodule in submodules {
-                    submodule.update(true, None)?;
+                    let mut fetch_options = git2::FetchOptions::new();
+                    let mut proxy_options = git2::ProxyOptions::new();
+                    proxy_options.auto();
+                    fetch_options.proxy_options(proxy_options);
+                    let mut submodule_update_options = git2::SubmoduleUpdateOptions::new();
+                    submodule_update_options.fetch(fetch_options);
+                    submodule.update(true, Some(&mut submodule_update_options))?;
                     let submodule_repo = submodule.open()?;
                     if let Err(e) = Update::pull_repository(&submodule_repo) {
                         AlertMessage::alert(&format!("Failed submodule update. {e}")).ok();
@@ -161,9 +167,13 @@ impl Update {
     /// Pulls (fetches and fast-forward merges) the remote main branch into input_repo. Only
     /// fast-forward merges are supported; any other merge state is reported as an error.
     fn pull_repository(input_repo: &Repository) -> Result<String, git2::Error> {
+        let mut fetch_options = git2::FetchOptions::new();
+        let mut proxy_options = git2::ProxyOptions::new();
+        proxy_options.auto();
+        fetch_options.proxy_options(proxy_options);
         match input_repo
             .find_remote("origin")?
-            .fetch(&["main"], None, None)
+            .fetch(&["main"], Some(&mut fetch_options), None)
         {
             Ok(it) => it,
             Err(e) => {
@@ -200,6 +210,9 @@ impl Update {
     fn clone_rules(rules_path: &Path) -> Result<String, git2::Error> {
         let mut fetch_options = git2::FetchOptions::new();
         fetch_options.depth(1);
+        let mut proxy_options = git2::ProxyOptions::new();
+        proxy_options.auto();
+        fetch_options.proxy_options(proxy_options);
         match git2::build::RepoBuilder::new()
             .fetch_options(fetch_options)
             .clone(
