@@ -16,6 +16,7 @@
 - `search` now rejects `-S, --tab-separator` with JSON (`-J`) or JSONL (`-L`) output. Previously, combining these options merged all `AllFieldInfo` fields into one property. Use `-S` only for CSV output. (#2000) (@YamatoSecurity)
 - Fixed `search` reporting `Saved results` for incomplete CSV, JSON and JSONL exports. Write and flush errors now show the destination and cause, and the command exits with a nonzero status. (#1999) (@YamatoSecurity)
 - `search` now keeps the same output file open across batches. Moving an export no longer sends the remaining records to a replacement file. Multi-line JSON objects also stay separated across input files. If the export is moved, replaced or deleted during the search, Hayabusa says so and exits with a nonzero status. (#2007) (@YamatoSecurity)
+- `update-rules` now uses the same proxy settings as git: `http.proxy` in the git config and the `https_proxy` and `no_proxy` environment variables. Previously, it ignored them when downloading the rules and connected to GitHub directly, so it failed on networks that only allow traffic through a proxy. (#2006) (@Patriqueoostrom)
 
 ## 4.5.2 [2026/12/08] - December Release
 
