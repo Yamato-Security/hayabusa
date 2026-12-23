@@ -2471,10 +2471,7 @@ mod tests {
                     "HeaderTimestamp".into(),
                     Profile::HeaderTimestamp("2021-05-06 19:08:09.500 +00:00".into())
                 ),
-                (
-                    "TimestampGap".into(),
-                    Profile::TimestampGap("43200.376544".into())
-                ),
+                ("TimestampGap".into(), Profile::TimestampGap("12h1s".into())),
             ]
         );
 
