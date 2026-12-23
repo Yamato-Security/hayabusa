@@ -99,18 +99,16 @@ fn explicit_proxy_overrides_the_environment_for_version_check_and_clone() {
     );
 }
 
-fn commit(repo: &Repository, file: &str, text: &str, submodule: bool) -> git2::Oid {
+fn commit(repo: &Repository, file: &str, text: &str, submodule: Option<git2::Oid>) -> git2::Oid {
     fs::write(repo.workdir().unwrap().join(file), text).unwrap();
     let head = repo.head().ok().map(|head| head.peel_to_commit().unwrap());
     let mut builder = repo.treebuilder(None).unwrap();
     builder
         .insert(file, repo.blob(text.as_bytes()).unwrap(), 0o100644)
         .unwrap();
-    if submodule {
+    if let Some(commit_id) = submodule {
         // A gitlink in the parent repository points at a commit in a different object store.
-        builder
-            .insert("rules", git2::Oid::from_bytes(&[1; 20]).unwrap(), 0o160000)
-            .unwrap();
+        builder.insert("rules", commit_id, 0o160000).unwrap();
     }
     let tree = repo.find_tree(builder.write().unwrap()).unwrap();
     let mut index = repo.index().unwrap();
@@ -136,7 +134,7 @@ fn uninitialized_rules_submodule_uses_explicit_proxy() {
         &repo,
         ".gitmodules",
         "[submodule \"rules\"]\n\tpath = rules\n\turl = https://example.invalid/rules.git\n",
-        true,
+        Some(git2::Oid::from_bytes(&[1; 20]).unwrap()),
     );
     denied_update(
         &binary,
@@ -149,19 +147,53 @@ fn uninitialized_rules_submodule_uses_explicit_proxy() {
 }
 
 #[test]
+fn initialized_submodule_fetches_updates_beyond_the_pinned_commit() {
+    let (temp, binary) = common::isolated_package();
+    let source = temp.path().join("local-repository");
+    let origin = Repository::init(&source).unwrap();
+    origin.set_head("refs/heads/main").unwrap();
+    let first = commit(&origin, "local.yml", "title: Original\n", None);
+    let latest = commit(&origin, "local.yml", "title: Updated\n", None);
+    let package = binary.parent().unwrap();
+    let repo = Repository::init(package).unwrap();
+    let url = url::Url::from_directory_path(&source).unwrap();
+    commit(
+        &repo,
+        ".gitmodules",
+        &format!("[submodule \"rules\"]\n\tpath = rules\n\turl = {url}\n"),
+        Some(first),
+    );
+    let output = command(&binary)
+        .args(["--proxy", "http://127.0.0.1:1"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        Repository::open(package.join("rules"))
+            .unwrap()
+            .head()
+            .unwrap()
+            .target(),
+        Some(latest)
+    );
+}
+
+#[test]
 fn failed_version_check_does_not_block_a_successful_fetch() {
     let (temp, binary) = common::isolated_package();
     let source = temp.path().join("local-repository");
     let origin = Repository::init(&source).unwrap();
     origin.set_head("refs/heads/main").unwrap();
-    commit(&origin, "local.yml", "title: Original\n", false);
+    let original = include_str!("../test_files/rules/level_yaml/high.yml");
+    commit(&origin, "local.yml", original, None);
     let rules = binary.parent().unwrap().join("rules");
     Repository::clone(
         url::Url::from_directory_path(source).unwrap().as_str(),
         &rules,
     )
     .unwrap();
-    let new_head = commit(&origin, "local.yml", "title: Updated\n", false);
+    let updated = original.replace("Sysmon Check command lines", "Updated rule");
+    let new_head = commit(&origin, "local.yml", &updated, None);
     let output = command(&binary)
         .env("HTTPS_PROXY", "http://127.0.0.1:1")
         .output()
@@ -171,9 +203,14 @@ fn failed_version_check_does_not_block_a_successful_fetch() {
         Repository::open(&rules).unwrap().head().unwrap().target(),
         Some(new_head)
     );
-    assert_eq!(
-        fs::read_to_string(rules.join("local.yml")).unwrap().trim(),
-        "title: Updated"
+    assert!(
+        fs::read_to_string(rules.join("local.yml"))
+            .unwrap()
+            .contains("title: Updated rule")
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("Rules updated successfully."),
+        "{output:?}"
     );
 }
 
@@ -186,7 +223,7 @@ fn rejected_fetch_uses_https_proxy_and_preserves_local_edits() {
     repo.remote("origin", "https://example.invalid/rules.git")
         .unwrap();
     repo.set_head("refs/heads/main").unwrap();
-    commit(&repo, "local.yml", "title: Original\n", false);
+    commit(&repo, "local.yml", "title: Original\n", None);
     fs::write(&file, "title: Local edit\n").unwrap();
     denied_update(
         &binary,

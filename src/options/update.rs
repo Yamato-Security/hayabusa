@@ -546,6 +546,95 @@ mod tests {
         assert!(read(Body::builder().reader(Interrupted)).is_err());
     }
 
+    // Simulate HTTP responses without adding test URLs or disabling TLS in production.
+    fn mock_client(middleware: impl ureq::middleware::Middleware) -> Update {
+        let http = ureq::Agent::config_builder()
+            .middleware(middleware)
+            .build()
+            .new_agent();
+        Update {
+            http,
+            proxy: super::ProxyMode::Direct,
+        }
+    }
+
+    #[test]
+    fn reports_transport_errors_without_echoing_credentials() {
+        use ureq::{Error, SendBody, http::Request, middleware::MiddlewareNext};
+        let client = mock_client(|req: Request<SendBody>, _: MiddlewareNext| {
+            Err(match req.uri().path() {
+                "/tls" => Error::Tls("sensitive-value"),
+                "/cert" => Error::Io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    rustls::Error::General("sensitive-value".into()),
+                )),
+                "/timeout" => Error::Timeout(ureq::Timeout::Connect),
+                "/proxy" => Error::ConnectProxyFailed("sensitive-value".into()),
+                _ => Error::ConnectionFailed,
+            })
+        });
+        for (path, expected) in [
+            ("tls", "TLS"),
+            ("cert", "TLS"),
+            ("timeout", "timed out"),
+            ("proxy", "HTTPS_PROXY"),
+            ("network", "network"),
+        ] {
+            let error = client
+                .download(&format!("https://example.invalid/{path}"))
+                .unwrap_err();
+            assert!(error.contains(expected), "{error}");
+            assert!(!error.contains("sensitive-value"));
+        }
+    }
+
+    fn bundle_client(config: Result<&'static [u8], u16>) -> Update {
+        use ureq::http::{Request, Response};
+        use ureq::middleware::MiddlewareNext;
+        mock_client(move |req: Request<ureq::SendBody>, _: MiddlewareNext| {
+            assert_eq!(req.uri().host(), Some("raw.githubusercontent.com"));
+            let body: &[u8] = match req.uri().path().rsplit('/').next().unwrap() {
+                "encoded_rules.yml" => &[0xfe, 0x00, 0xff],
+                "rules_config_files.txt" => config.map_err(ureq::Error::StatusCode)?,
+                name => panic!("unexpected request for {name}"),
+            };
+            Ok(Response::new(ureq::Body::builder().data(body)))
+        })
+    }
+
+    #[test]
+    fn live_response_waits_for_both_downloads_before_replacing_either_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let rules = dir.path().join("encoded_rules.yml");
+        let config = dir.path().join("rules_config_files.txt");
+        std::fs::write(&rules, "old rules").unwrap();
+        std::fs::write(&config, "old config").unwrap();
+        for response in [Err(403), Ok(&[0xff][..])] {
+            let error = bundle_client(response)
+                .update_encoded_rules(&rules, Some(&config))
+                .unwrap_err();
+            assert!(error.contains("rules_config_files.txt"));
+            assert_eq!(std::fs::read(&rules).unwrap(), b"old rules");
+            assert_eq!(std::fs::read(&config).unwrap(), b"old config");
+        }
+        bundle_client(Ok(b"new config"))
+            .update_encoded_rules(&rules, Some(&config))
+            .unwrap();
+        assert_eq!(std::fs::read(&rules).unwrap(), [0xfe, 0x00, 0xff]);
+        assert_eq!(std::fs::read(&config).unwrap(), b"new config");
+    }
+
+    #[test]
+    fn rules_only_package_does_not_require_a_config_download() {
+        let dir = tempfile::tempdir().unwrap();
+        let rules = dir.path().join("encoded_rules.yml");
+        bundle_client(Err(403))
+            .update_encoded_rules(&rules, None)
+            .unwrap();
+        assert_eq!(std::fs::read(&rules).unwrap(), [0xfe, 0x00, 0xff]);
+        assert!(!dir.path().join("rules_config_files.txt").exists());
+    }
+
     #[test]
     fn test_get_updated_rules() {
         let mut dummy_stored_static = StoredStatic::create_static_data(Config {
