@@ -489,8 +489,31 @@ Display Settings:
 General Options:
   -h, --help              Show the help menu
   -r, --rules <DIR/FILE>  Specify a custom rule directory or file (default: ./rules)
+  -P, --proxy <URL>       Use an HTTP(S) proxy for all update requests, e.g. http://proxy.example.org:8080
+      --no-proxy          Connect directly for this update, ignoring Git and environment proxy settings
 ```
 
 ### `update-rules` कमांड उदाहरण
 
 आप सामान्य रूप से बस इसे निष्पादित करेंगे: `hayabusa.exe update-rules`
+
+### प्रॉक्सी के ज़रिए नियम अपडेट करना
+
+इस बार Git, संस्करण जाँच और लाइव रिस्पॉन्स के नियमों व कॉन्फ़िगरेशन के डाउनलोड के लिए एक ही HTTP या HTTPS प्रॉक्सी इस्तेमाल करने के लिए `-P` या `--proxy` दें। सीधे कनेक्शन के लिए `--no-proxy` दें। दोनों विकल्प `NO_PROXY` सहित स्वचालित सेटिंग पर प्राथमिकता लेते हैं और इन्हें एक साथ इस्तेमाल नहीं कर सकते।
+
+```powershell
+.\hayabusa.exe update-rules -P http://proxy.example.org:8080
+```
+
+इन विकल्पों के बिना, HTTPS अनुरोधों के लिए `HTTPS_PROXY` और सीधे कनेक्शन वाले होस्ट के लिए `NO_PROXY` सेट करें। `http.proxy` जैसी Git सेटिंग केवल Git पर लागू होती हैं और उन्हें एनवायरनमेंट वेरिएबल से अधिक प्राथमिकता मिल सकती है। कमांड लाइन में लॉगिन विवरण न लिखें। Basic प्रमाणीकरण के लिए सुरक्षित एनवायरनमेंट वेरिएबल `HTTPS_PROXY` का उपयोग करें।
+
+```powershell
+$env:HTTPS_PROXY = 'http://proxy.example.org:8080'
+.\hayabusa.exe update-rules
+```
+
+```bash
+HTTPS_PROXY=http://proxy.example.org:8080 ./hayabusa update-rules
+```
+
+Git के लिए `github.com`, लाइव रिस्पॉन्स फ़ाइलों को डाउनलोड करने के लिए `raw.githubusercontent.com` और वैकल्पिक संस्करण जाँच के लिए `api.github.com` तक पहुँच दें। नियम या कॉन्फ़िगरेशन अपडेट विफल होने पर एग्ज़िट कोड शून्य से अलग होता है। सिर्फ़ संस्करण जाँच विफल होने पर भी अपडेट जारी रहता है।

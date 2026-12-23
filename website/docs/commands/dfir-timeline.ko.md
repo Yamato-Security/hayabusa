@@ -489,8 +489,31 @@ Display Settings:
 General Options:
   -h, --help              Show the help menu
   -r, --rules <DIR/FILE>  Specify a custom rule directory or file (default: ./rules)
+  -P, --proxy <URL>       Use an HTTP(S) proxy for all update requests, e.g. http://proxy.example.org:8080
+      --no-proxy          Connect directly for this update, ignoring Git and environment proxy settings
 ```
 
 ### `update-rules` 명령어 예시
 
 일반적으로 이것만 실행하면 됩니다: `hayabusa.exe update-rules`
+
+### 프록시를 통해 규칙 업데이트하기
+
+`-P` 또는 `--proxy`를 지정하면 이번 실행에서 Git, 버전 확인, 라이브 대응용 규칙 및 설정 파일 다운로드에 같은 HTTP 또는 HTTPS 프록시를 사용합니다. 직접 연결하려면 `--no-proxy`를 사용하세요. 두 옵션 모두 `NO_PROXY`를 포함한 자동 설정보다 우선하며 함께 사용할 수 없습니다.
+
+```powershell
+.\hayabusa.exe update-rules -P http://proxy.example.org:8080
+```
+
+두 옵션을 모두 생략하면 HTTPS 요청에는 `HTTPS_PROXY`를, 직접 연결할 호스트에는 `NO_PROXY`를 설정할 수 있습니다. `http.proxy`와 같은 Git 설정은 Git에만 적용되며 환경 변수보다 우선할 수 있습니다. 명령줄에 자격 증명을 입력하지 마세요. 기본 인증이 필요하면 보호된 환경 변수 `HTTPS_PROXY`를 사용하세요.
+
+```powershell
+$env:HTTPS_PROXY = 'http://proxy.example.org:8080'
+.\hayabusa.exe update-rules
+```
+
+```bash
+HTTPS_PROXY=http://proxy.example.org:8080 ./hayabusa update-rules
+```
+
+Git에는 `github.com`, 라이브 대응용 파일 다운로드에는 `raw.githubusercontent.com`, 선택적 버전 확인에는 `api.github.com` 연결을 허용하세요. 규칙이나 설정 업데이트가 실패하면 종료 코드가 0이 아닙니다. 버전 확인만 실패하면 업데이트는 계속됩니다.

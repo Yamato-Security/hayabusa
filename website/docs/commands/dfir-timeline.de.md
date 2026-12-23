@@ -489,8 +489,31 @@ Display Settings:
 General Options:
   -h, --help              Show the help menu
   -r, --rules <DIR/FILE>  Specify a custom rule directory or file (default: ./rules)
+  -P, --proxy <URL>       Use an HTTP(S) proxy for all update requests, e.g. http://proxy.example.org:8080
+      --no-proxy          Connect directly for this update, ignoring Git and environment proxy settings
 ```
 
 ### `update-rules`-Befehlsbeispiel
 
 Normalerweise führen Sie einfach dies aus: `hayabusa.exe update-rules`
+
+### Regeln über einen Proxy aktualisieren
+
+Mit `-P` oder `--proxy` verwenden Git, die Versionsprüfung und die Downloads von Regeln und Konfiguration für die Live-Response-Version für diesen Aufruf denselben HTTP- oder HTTPS-Proxy. `--no-proxy` stellt eine direkte Verbindung her. Beide Optionen haben Vorrang vor automatischen Einstellungen wie `NO_PROXY` und schließen einander aus.
+
+```powershell
+.\hayabusa.exe update-rules -P http://proxy.example.org:8080
+```
+
+Ohne diese Optionen können Sie `HTTPS_PROXY` für HTTPS-Anfragen und `NO_PROXY` für direkte Verbindungen festlegen. Git-Einstellungen wie `http.proxy` gelten nur für Git und können Vorrang vor Umgebungsvariablen haben. Geben Sie keine Zugangsdaten in der Befehlszeile an. Nutzen Sie für die Basic-Authentifizierung die geschützte Umgebungsvariable `HTTPS_PROXY`.
+
+```powershell
+$env:HTTPS_PROXY = 'http://proxy.example.org:8080'
+.\hayabusa.exe update-rules
+```
+
+```bash
+HTTPS_PROXY=http://proxy.example.org:8080 ./hayabusa update-rules
+```
+
+Erlauben Sie `github.com` für Git, `raw.githubusercontent.com` für Live-Response-Downloads und `api.github.com` für die optionale Versionsprüfung. Schlägt die Aktualisierung der Regeln oder der Konfiguration fehl, ist der Exitcode ungleich null. Ein Fehler bei der Versionsprüfung allein verhindert die Aktualisierung nicht.

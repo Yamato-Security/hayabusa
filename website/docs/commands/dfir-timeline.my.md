@@ -489,8 +489,31 @@ Display Settings:
 General Options:
   -h, --help              Show the help menu
   -r, --rules <DIR/FILE>  Specify a custom rule directory or file (default: ./rules)
+  -P, --proxy <URL>       Use an HTTP(S) proxy for all update requests, e.g. http://proxy.example.org:8080
+      --no-proxy          Connect directly for this update, ignoring Git and environment proxy settings
 ```
 
 ### `update-rules` command example
 
 သင်သည် ပုံမှန်အားဖြင့် ဤအတိုင်းသာ run ရပါမည် - `hayabusa.exe update-rules`
+
+### Proxy မှတစ်ဆင့် rule များကို အပ်ဒိတ်လုပ်ခြင်း
+
+ယခုတစ်ကြိမ်အတွက် Git၊ ဗားရှင်းစစ်ဆေးမှုနှင့် Live Response သုံး rule များနှင့် configuration ဖိုင်များ ဒေါင်းလုဒ်လုပ်ရာတွင် HTTP သို့မဟုတ် HTTPS proxy တစ်ခုတည်းကို သုံးရန် `-P` သို့မဟုတ် `--proxy` ကို သတ်မှတ်ပါ။ တိုက်ရိုက်ချိတ်ဆက်ရန် `--no-proxy` ကို သုံးပါ။ ဤ option နှစ်ခုသည် `NO_PROXY` အပါအဝင် အလိုအလျောက်သတ်မှတ်ချက်များထက် ဦးစားပေးပြီး နှစ်ခုကို တွဲသုံး၍မရပါ။
+
+```powershell
+.\hayabusa.exe update-rules -P http://proxy.example.org:8080
+```
+
+ထို option နှစ်ခုလုံး မသုံးပါက HTTPS request များအတွက် `HTTPS_PROXY` နှင့် တိုက်ရိုက်ချိတ်ဆက်မည့် host များအတွက် `NO_PROXY` ကို သတ်မှတ်ပါ။ `http.proxy` ကဲ့သို့သော Git setting များသည် Git အတွက်သာ အကျုံးဝင်ပြီး environment variable များထက် ဦးစားပေးနိုင်ပါသည်။ အသုံးပြုသူအမည်နှင့် စကားဝှက်ကို command line တွင် မထည့်ပါနှင့်။ Basic authentication အတွက် ကာကွယ်ထားသော `HTTPS_PROXY` environment variable ကို သုံးပါ။
+
+```powershell
+$env:HTTPS_PROXY = 'http://proxy.example.org:8080'
+.\hayabusa.exe update-rules
+```
+
+```bash
+HTTPS_PROXY=http://proxy.example.org:8080 ./hayabusa update-rules
+```
+
+Git အတွက် `github.com`၊ Live Response ဖိုင်များ ဒေါင်းလုဒ်လုပ်ရန် `raw.githubusercontent.com` နှင့် ဗားရှင်းစစ်ဆေးလိုပါက `api.github.com` ကို ချိတ်ဆက်ခွင့်ပြုပါ။ Rule သို့မဟုတ် configuration အပ်ဒိတ် မအောင်မြင်ပါက သုညမဟုတ်သော exit code ပြန်ပေးပါသည်။ ဗားရှင်းစစ်ဆေးမှုတစ်ခုတည်း မအောင်မြင်ပါက အပ်ဒိတ်ကို ဆက်လုပ်ပါသည်။
