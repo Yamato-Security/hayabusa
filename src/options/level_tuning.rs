@@ -141,7 +141,7 @@ impl LevelTuning {
                 .ok();
             }
         }
-        println!();
+        crate::stdout::newline();
         Result::Ok(())
     }
 }

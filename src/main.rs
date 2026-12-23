@@ -46,6 +46,7 @@ use hayabusa::options::pivot::create_output;
 use hayabusa::options::profile::set_default_profile;
 use hayabusa::options::{expand_list::expand_list, level_tuning::LevelTuning, update::Update};
 use hayabusa::results::{self, OutputPathChanged, OutputWriter, ResultOutputState};
+use hayabusa::stdout;
 use hayabusa::timeline::computer_metrics::countup_event_by_computer;
 use hayabusa::timeline::sort_csv;
 use hayabusa::{detections::configs, timeline::timelines::Timeline};
@@ -132,6 +133,12 @@ fn main() {
     let mut app = App::new(stored_static.thread_number);
     app.exec(&mut config_reader.app, &mut stored_static);
     app.runtime.shutdown_background();
+    if !app.failed.get()
+        && let Some(stdout::Failure::Write(message)) = stdout::failure()
+    {
+        AlertMessage::alert(&format!("Failed to write to stdout. {message}")).ok();
+        app.failed.set(true);
+    }
     if app.failed.get() || app.incomplete_input.get() {
         // Aborted scans and completed scans with unreadable input both exit non-zero.
         std::process::exit(1);
@@ -488,16 +495,17 @@ impl App {
                 .unwrap()
                 .clone()
                 .print_help()
+                .inspect_err(stdout::record)
                 .ok();
-            println!();
+            stdout::newline();
             return;
         }
 
         // Show usage when no arguments are provided.
         if stored_static.config.action.is_none() {
             self.output_logo(stored_static, analysis_start_time.date_naive());
-            app.print_help().ok();
-            println!();
+            app.print_help().inspect_err(stdout::record).ok();
+            stdout::newline();
             return;
         }
 
@@ -549,10 +557,10 @@ impl App {
         };
 
         if Path::new("encoded_rules.yml").exists() && Path::new("rules").exists() {
-            println!(
-                "You have the rules directory and encoded_rules.yml in your path. Please delete one of them."
+            stdout::line(
+                "You have the rules directory and encoded_rules.yml in your path. Please delete one of them.",
             );
-            println!();
+            stdout::newline();
             return;
         }
 
@@ -600,7 +608,7 @@ impl App {
                 true,
             )
             .ok();
-            println!();
+            stdout::newline();
         }
         if stored_static.logon_summary_flag {
             write_color_buffer(
@@ -613,7 +621,7 @@ impl App {
                 true,
             )
             .ok();
-            println!();
+            stdout::newline();
         }
         if stored_static.search_flag {
             write_color_buffer(
@@ -626,7 +634,7 @@ impl App {
                 true,
             )
             .ok();
-            println!();
+            stdout::newline();
         }
 
         if matches!(
@@ -686,7 +694,7 @@ impl App {
                     true,
                 )
                 .ok();
-                println!();
+                stdout::newline();
                 output_and_data_stack_for_html(
                     &format!("{message}: {file_str}"),
                     htmlreport::GENERAL_OVERVIEW_SECTION,
@@ -743,7 +751,7 @@ impl App {
                     && (stored_static.scan_all_evtx_files || stored_static.enable_all_rules)
                 {
                     AlertMessage::alert("It is not necessary to specify -A (--enable-all-rules) or -a (--scan-all-evtx-files) with -J (--json-input) because the default channel filter only works with EVTX files.").ok();
-                    println!();
+                    stdout::newline();
                     self.failed.set(true);
                     return;
                 }
@@ -828,7 +836,7 @@ impl App {
                         &mut html_reporter,
                     );
                 }
-                println!();
+                stdout::newline();
             }
             Action::EidMetrics(_)
             | Action::ComputerMetrics(_)
@@ -897,7 +905,7 @@ impl App {
                     });
                 }
                 if error_flag {
-                    println!();
+                    stdout::newline();
                     self.failed.set(true);
                     return;
                 }
@@ -978,7 +986,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             true,
         )
         .ok();
-        println!();
+        stdout::newline();
         let conf = &CURRENT_EXE_PATH.to_path_buf().join("config");
         if !conf.exists() {
             fs::create_dir(conf).ok();
@@ -1037,7 +1045,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             if config_clear {
                 fs::write(config_path, "").expect("Failed to clear the file");
             }
-            println!();
+            stdout::newline();
         }
     }
 
@@ -1057,8 +1065,8 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                     )
                     .unwrap();
             });
-            println!();
-            println!();
+            stdout::newline();
+            stdout::newline();
             write_color_buffer(
                 &BufferWriter::stdout(ColorChoice::Always),
                 get_writable_color(
@@ -1157,7 +1165,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         let Some(Action::UpdateRules(option)) = stored_static.config.action.as_ref() else {
             return;
         };
-        println!();
+        stdout::newline();
         let update = match Update::new(option) {
             Ok(update) => update,
             Err(message) => {
@@ -1259,7 +1267,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             )
             .ok();
         }
-        println!();
+        stdout::newline();
         let _ = self.output_open_close_message("closing_messages.txt", stored_static);
     }
 
@@ -1336,12 +1344,12 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
     }
 
     fn run_set_default_profile(&self, stored_static: &StoredStatic) {
-        println!();
+        stdout::newline();
         let is_existed_config_path =
             CURRENT_EXE_PATH.to_path_buf().join("config").exists() || Path::new("config").exists();
         if !is_existed_config_path {
-            println!(
-                "Default profile cannot be set due to the absence of a config folder. Please check the config folder."
+            stdout::line(
+                "Default profile cannot be set due to the absence of a config folder. Please check the config folder.",
             );
             return;
         }
@@ -1397,7 +1405,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             )
             .ok();
         }
-        println!();
+        stdout::newline();
         let _ = self.output_open_close_message("closing_messages.txt", stored_static);
     }
 
@@ -1414,7 +1422,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             self.failed.set(true);
             return;
         }
-        println!();
+        stdout::newline();
         let result = expand_list(rule_dir);
         let result: Vec<&String> = result.iter().collect();
         if result.is_empty() {
@@ -1449,7 +1457,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 .ok();
             }
         }
-        println!();
+        stdout::newline();
         let _ = self.output_open_close_message("closing_messages.txt", stored_static);
     }
 
@@ -1484,7 +1492,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         )
         .ok();
         if let Some(Action::DfirTimeline(_)) = stored_static.config.action {
-            println!();
+            stdout::newline();
             write_color_buffer(
                 &BufferWriter::stdout(ColorChoice::Always),
                 get_writable_color(
@@ -1562,18 +1570,31 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 &stored_static.error_log_stack,
             );
         }
-        println!();
+        stdout::newline();
         let _ = self.output_open_close_message("closing_messages.txt", stored_static);
 
         // When the debug flag is set, output statistics such as memory usage to the screen.
         if stored_static.config.debug {
             self.checkpoint.output_stocked_result();
-            println!();
-            println!("Memory usage stats:");
+            stdout::newline();
+            stdout::line("Memory usage stats:");
             unsafe {
                 mi_stats_print_out(None, null_mut());
             }
         }
+    }
+
+    /// A reader closing stdout cancels only a display-only scan. Finish requested
+    /// exports, HTML reports and changes to critical_systems.txt normally.
+    fn stop_scan(&self, stored_static: &StoredStatic) -> bool {
+        self.failed.get()
+            || (stdout::failure().is_some()
+                && stored_static.output_path.is_none()
+                && !stored_static.html_report_flag
+                && !matches!(
+                    stored_static.config.action,
+                    Some(Action::ConfigCriticalSystems(_))
+                ))
     }
 
     /// Determine the input source (live analysis, directory tree, or single file), collect the
@@ -1709,7 +1730,10 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             AlertMessage::alert(problem).ok();
             self.incomplete_input.set(true);
         }
-        println!("{label} images opened read-only: {}", inputs.image_count);
+        stdout::line(format_args!(
+            "{label} images opened read-only: {}",
+            inputs.image_count
+        ));
         let files = inputs.paths();
         stored_static.vhdx_files = inputs;
         if files.is_empty() {
@@ -1759,7 +1783,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
     ) -> Option<Vec<PathBuf>> {
         AlertMessage::alert("-l, --live-analysis needs to be run as Administrator on Windows.")
             .ok();
-        println!();
+        stdout::newline();
         None
     }
 
@@ -1784,7 +1808,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         } else {
             AlertMessage::alert("-l, --live-analysis needs to be run as Administrator on Windows.")
                 .ok();
-            println!();
+            stdout::newline();
             None
         }
     }
@@ -1895,7 +1919,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 stored_static,
                 &mut counts,
             );
-            println!();
+            stdout::newline();
             write_color_buffer(
                 &BufferWriter::stdout(ColorChoice::Always),
                 Some(Color::Rgb(0, 255, 0)),
@@ -2262,6 +2286,9 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             true,
         )
         .ok();
+        if self.stop_scan(stored_static) {
+            return;
+        }
         let mut total_file_size = ByteSize::b(0);
         for file_path in &evtx_files {
             let file_size = hayabusa::vhdx::file_size(file_path, stored_static);
@@ -2285,6 +2312,9 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             true,
         )
         .ok();
+        if self.stop_scan(stored_static) {
+            return;
+        }
         let status_append_output = self.run_scan_wizard(stored_static);
         let event_timeline_config = &stored_static.event_timeline_config;
         let target_event_ids = &stored_static.target_eventids;
@@ -2343,7 +2373,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             wait_message = "Currently scanning for log metrics. Please wait.";
         }
         if !wait_message.is_empty() {
-            println!();
+            stdout::newline();
             write_color_buffer(
                 &BufferWriter::stdout(ColorChoice::Always),
                 get_writable_color(
@@ -2355,8 +2385,11 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             )
             .ok();
         }
-        println!();
+        stdout::newline();
 
+        if self.stop_scan(stored_static) {
+            return;
+        }
         let mut rule_files = vec![];
         let need_rules = matches!(
             stored_static.config.action.as_ref().unwrap(),
@@ -2395,7 +2428,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                     true,
                 )
                 .ok();
-                println!();
+                stdout::newline();
                 let mut channel_filter = create_channel_filter(
                     &evtx_files,
                     &rule_files,
@@ -2447,7 +2480,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                         true,
                     )
                     .ok();
-                    println!();
+                    stdout::newline();
                 }
             }
             output_profile_name(
@@ -2456,7 +2489,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 stored_static.common_options.no_color,
                 html_reporter,
             );
-            println!();
+            stdout::newline();
             write_color_buffer(
                 &BufferWriter::stdout(ColorChoice::Always),
                 get_writable_color(
@@ -2467,7 +2500,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 true,
             )
             .ok();
-            println!();
+            stdout::newline();
         }
 
         evtx_files = apply_channel_filters(evtx_files, stored_static);
@@ -2535,7 +2568,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                     &mut result_state,
                 )
             };
-            if self.failed.get() {
+            if self.stop_scan(stored_static) {
                 progress_bar.finish_and_clear();
                 return;
             }
@@ -2706,7 +2739,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             eventkey_alias: Arc::new(stored_static.eventkey_alias.clone()),
             no_pwsh_field_extraction: stored_static.no_pwsh_field_extraction,
         };
-        while !self.failed.get() {
+        while !self.stop_scan(stored_static) {
             let mut records_per_detect = vec![];
             while records_per_detect.len() < MAX_DETECT_RECORDS {
                 // If parsing fails, output an error message.
@@ -2822,6 +2855,9 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
     }
 
     fn search_output_failed(&self, stored_static: &StoredStatic, error: io::Error) {
+        if stored_static.output_path.is_none() && error.kind() == io::ErrorKind::BrokenPipe {
+            return;
+        }
         self.failed.set(true);
         let destination = stored_static
             .output_path
@@ -3094,7 +3130,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             eventkey_alias: Arc::new(stored_static.eventkey_alias.clone()),
             no_pwsh_field_extraction: stored_static.no_pwsh_field_extraction,
         };
-        while !self.failed.get() {
+        while !self.stop_scan(stored_static) {
             let mut records_per_detect = vec![];
             while records_per_detect.len() < MAX_DETECT_RECORDS {
                 // Read the next record; stop this chunk when the iterator is exhausted.
@@ -3537,7 +3573,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                         true,
                     )
                     .ok();
-                    println!()
+                    stdout::newline()
                 }
             } else if let Some(contents) = ONE_CONFIG_MAP.get(file_path) {
                 let lines: Vec<&str> = contents.lines().collect();
@@ -3552,7 +3588,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                         true,
                     )
                     .ok();
-                    println!()
+                    stdout::newline()
                 }
             }
             write_color_buffer(&BufferWriter::stdout(ColorChoice::Always), None, "", false).ok();

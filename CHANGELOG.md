@@ -19,6 +19,7 @@
 - `search` now keeps the same output file open across batches. Moving an export no longer sends the remaining records to a replacement file. Multi-line JSON objects also stay separated across input files. If the export is moved, replaced or deleted during the search, Hayabusa says so and exits with a nonzero status. (#2007) (@YamatoSecurity)
 - `update-rules` now uses the same proxy settings as git: `http.proxy` in the git config and the `https_proxy` and `no_proxy` environment variables. Previously, it ignored them when downloading the rules and connected to GitHub directly, so it failed on networks that only allow traffic through a proxy. (#2006) (@Patriqueoostrom)
 - A failed rule or configuration update now returns a nonzero exit code. A blocked fetch no longer resets local rule edits, and failed downloads leave the existing live response files in place. (#2010) (@YamatoSecurity)
+- Fixed a crash when a program such as `head` or `less` stops reading Hayabusa’s output. Hayabusa now stops quietly and still finishes any requested file exports. (#2009) (@YamatoSecurity)
 
 ## 4.5.2 [2026/12/08] - December Release
 

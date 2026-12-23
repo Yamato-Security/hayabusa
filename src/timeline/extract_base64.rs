@@ -462,7 +462,7 @@ pub fn output_all(
             true,
         )
         .ok();
-        println!();
+        crate::stdout::newline();
         return Ok(());
     }
     if let Some(out_path) = out_path {
@@ -510,7 +510,7 @@ pub fn output_all(
             }
             table.add_row(&row[0..4]);
         }
-        println!("{table}");
+        crate::stdout::line(&table);
     }
     Ok(())
 }

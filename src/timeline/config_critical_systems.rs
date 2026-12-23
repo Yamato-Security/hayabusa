@@ -145,7 +145,7 @@ impl ConfigCriticalSystems {
                         )
                         .ok();
                     }
-                    println!();
+                    crate::stdout::newline();
                     // Theme for the dialoguer confirmation prompt: plain styles when --no-color
                     // is set, otherwise Hayabusa's usual color scheme.
                     let color_theme = if no_color {
@@ -219,7 +219,7 @@ impl ConfigCriticalSystems {
                             true,
                         )
                         .ok();
-                        println!();
+                        crate::stdout::newline();
                     }
                 }
                 None => {
@@ -231,7 +231,7 @@ impl ConfigCriticalSystems {
                         true,
                     )
                     .ok();
-                    println!();
+                    crate::stdout::newline();
                 }
             }
         }

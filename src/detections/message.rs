@@ -572,7 +572,7 @@ impl AlertMessage {
         error_logs.iter().for_each(|error_log| {
             writeln!(error_log_writer, "{error_log}").ok();
         });
-        println!();
+        crate::stdout::newline();
         let msg = format!("Errors were generated. Please check {file_path} for details.");
         write_color_buffer(
             &BufferWriter::stdout(ColorChoice::Always),
@@ -586,7 +586,7 @@ impl AlertMessage {
 
     /// Function to display an [ERROR] message on stderr.
     pub fn alert(contents: &str) -> io::Result<()> {
-        write_color_buffer(
+        utils::write_buffer(
             &BufferWriter::stderr(ColorChoice::Always),
             None,
             &format!("[ERROR] {contents}"),
@@ -596,7 +596,7 @@ impl AlertMessage {
 
     /// Function to display a [WARN] message on stderr.
     pub fn warn(contents: &str) -> io::Result<()> {
-        write_color_buffer(
+        utils::write_buffer(
             &BufferWriter::stderr(ColorChoice::Always),
             None,
             &format!("[WARN] {contents}"),

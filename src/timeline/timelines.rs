@@ -310,7 +310,7 @@ impl Timeline {
             column.set_constraint(*constraint);
         }
         if wtr.is_none() {
-            println!("{stats_tb}");
+            crate::stdout::line(&stats_tb);
         }
     }
 
@@ -462,12 +462,12 @@ impl Timeline {
             login_msgs.push("|     No logon events were detected.    |".to_string());
             login_msgs.push("-----------------------------------------\n".to_string());
             for msg_line in login_msgs.iter() {
-                println!("{msg_line}");
+                crate::stdout::line(msg_line);
             }
         } else {
             self.tm_loginstats_tb_dsp_msg("successful", output, no_color, stored_static);
             if output.is_none() {
-                println!("\n\n");
+                crate::stdout::line("\n\n");
             }
             self.tm_loginstats_tb_dsp_msg("failed", output, no_color, stored_static);
         }
@@ -651,9 +651,9 @@ impl Timeline {
         }
         // If there is no row data, display a message indicating no detections.
         if logins_stats_tb.row_iter().len() == 0 {
-            println!(" No logon {logon_res} events were detected.");
+            crate::stdout::line(format_args!(" No logon {logon_res} events were detected."));
         } else if output.is_none() {
-            println!("{logins_stats_tb}");
+            crate::stdout::line(&logins_stats_tb);
         }
     }
 
@@ -690,7 +690,7 @@ impl Timeline {
                 )
                 .ok();
             } else {
-                println!();
+                crate::stdout::newline();
                 computer_metrics::computer_metrics_dsp_msg(
                     &self.stats.stats_computer,
                     &computer_metrics_option.output,
@@ -765,9 +765,9 @@ impl Timeline {
                     }
                 }
                 if log_metrics.is_empty() {
-                    println!("No matches found.");
+                    crate::stdout::line("No matches found.");
                 } else {
-                    println!("{tb}");
+                    crate::stdout::line(&tb);
                 }
             }
         }

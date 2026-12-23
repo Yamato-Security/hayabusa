@@ -171,8 +171,8 @@ pub(crate) fn _get_serialized_disp_output(
                 .ok();
             } else {
                 // Line break after the last element of one record (plus a blank separator line).
-                println!();
-                println!();
+                crate::stdout::newline();
+                crate::stdout::newline();
             }
         }
     }

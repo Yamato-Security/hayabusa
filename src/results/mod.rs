@@ -226,6 +226,10 @@ pub struct OutputWriter {
 }
 
 impl OutputWriter {
+    fn display_stopped(&self) -> bool {
+        self.display_flag && crate::stdout::failure().is_some()
+    }
+
     pub(crate) fn flush(&mut self) -> io::Result<()> {
         if self.display_flag {
             return Ok(());
@@ -420,7 +424,10 @@ fn output_results_inner(
     html_reporter: &mut HtmlReporter,
 ) -> io::Result<()> {
     if output_writer.display_flag {
-        println!();
+        crate::stdout::newline();
+        if output_writer.display_stopped() && !stored_static.html_report_flag {
+            return Ok(());
+        }
     }
 
     // Sort the detections, then determine which ones to drop as duplicates if the
@@ -444,6 +451,9 @@ fn output_results_inner(
         output_writer,
         result_state,
     )?;
+    if output_writer.display_stopped() && !stored_static.html_report_flag {
+        return Ok(());
+    }
 
     // Calculate the statistics for the results summary.
     calc_statistic_info(
