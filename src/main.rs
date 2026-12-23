@@ -1157,6 +1157,8 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         }
     }
 
+    /// Updates the rules (or `encoded_rules.yml` and its config list). Any failed update or
+    /// download sets `failed`, so the command exits with 1 and scripts can tell the rules are old.
     fn run_update_rules(&self, stored_static: &mut StoredStatic) {
         let update_target = match &stored_static.config.action.as_ref().unwrap() {
             Action::UpdateRules(option) => Some(option.rules.to_owned()),
@@ -1190,6 +1192,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 }
                 Err(_) => {
                     AlertMessage::alert("Failed to update rules.").ok();
+                    self.failed.set(true);
                 }
             }
 
@@ -1213,6 +1216,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                     }
                     Err(_) => {
                         AlertMessage::alert("Failed to update config file.").ok();
+                        self.failed.set(true);
                     }
                 }
             }
@@ -1238,6 +1242,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                     } else {
                         AlertMessage::alert(&format!("Failed to update rules. {e:?}  ")).ok();
                     }
+                    self.failed.set(true);
                 }
             }
         }
