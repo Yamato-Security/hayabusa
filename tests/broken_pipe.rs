@@ -72,6 +72,11 @@ fn assert_quiet_success(output: Output) {
 #[test]
 fn closed_stdout_is_a_normal_stop_for_listings_and_scans() {
     let (_temp, binary) = package();
+    for args in [&[][..], &["search", "-h"]] {
+        let mut help = Command::new(&binary);
+        help.current_dir(binary.parent().unwrap()).args(args);
+        assert_quiet_success(closed_stdout(&mut help));
+    }
     for name in ["list-profiles", "list-contributors"] {
         assert_quiet_success(closed_stdout(&mut command(&binary, &[name])));
     }
@@ -79,6 +84,7 @@ fn closed_stdout_is_a_normal_stop_for_listings_and_scans() {
         &["search", "-r", ".*"][..],
         &["search", "-r", ".*", "-s"],
         &["dfir-timeline"],
+        &["dfir-timeline", "-s", "-T", "-t", "json"],
         &["eid-metrics"],
         &["log-metrics"],
         &["computer-metrics"],
@@ -89,6 +95,13 @@ fn closed_stdout_is_a_normal_stop_for_listings_and_scans() {
         let mut cmd = scan(&binary, args);
         cmd.arg("-f")
             .arg(Path::new(ROOT).join("test_files/vhdx/Security.evtx"));
+        // An open pipe must still get the complete output, including the final summary.
+        let normal = cmd.output().unwrap();
+        assert!(
+            normal.status.success()
+                && String::from_utf8_lossy(&normal.stdout).contains("Elapsed time:"),
+            "{args:?} {normal:?}"
+        );
         let output = closed_stdout(&mut cmd);
         assert!(
             output.status.success() && output.stderr.is_empty(),
@@ -98,7 +111,7 @@ fn closed_stdout_is_a_normal_stop_for_listings_and_scans() {
 }
 
 #[test]
-fn closing_the_reader_while_search_is_printing_hits_is_quiet() {
+fn closing_the_reader_while_printing_hits_is_quiet() {
     let (temp, binary) = package();
     let inputs = temp.path().join("inputs");
     fs::create_dir(&inputs).unwrap();
@@ -110,7 +123,17 @@ fn closing_the_reader_while_search_is_printing_hits_is_quiet() {
         )
         .unwrap();
     }
-    for args in [&["search", "-r", ".*"][..], &["search", "-r", ".*", "-s"]] {
+    for args in [
+        &["search", "-r", ".*"][..],
+        &["search", "-r", ".*", "-s"],
+        &["dfir-timeline"],
+        &["dfir-timeline", "-s", "-t", "jsonl"],
+    ] {
+        let marker = if args[0] == "search" {
+            "AllFieldInfo"
+        } else {
+            "VHDX Fixture Scheduled Task Creation"
+        };
         let mut child = scan(&binary, args)
             .args(["--threads", "2", "-d"])
             .arg(&inputs)
@@ -119,11 +142,9 @@ fn closing_the_reader_while_search_is_printing_hits_is_quiet() {
             .spawn()
             .unwrap();
         let reader = BufReader::new(child.stdout.take().unwrap());
-        let saw_header = reader
-            .lines()
-            .any(|line| line.unwrap().contains("AllFieldInfo"));
+        let saw_marker = reader.lines().any(|line| line.unwrap().contains(marker));
         let output = child.wait_with_output().unwrap();
-        assert!(saw_header, "{output:?}");
+        assert!(saw_marker, "{args:?} {output:?}");
         assert_quiet_success(output);
     }
 }
