@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**New Features:**
+
+- Added a `-y, --timestamp-check` option to the `dfir-timeline` command. Every `.evtx` record stores a timestamp in its record header as well as the `TimeCreated` timestamp in the event data, and this option compares the two. It adds three fields: `TimestampMatch` (`Y` or `N`) and, when the timestamps differ, `HeaderTimestamp` (the timestamp in the record header) and `TimestampGap` (the header timestamp minus the event data timestamp, in seconds). (#1698) (@and910805)
+
 **Enhancements:**
 
 - Sped up scans of `.evtx` files and JSON logs. Hayabusa copied every event that passed the filters before rule matching, and it did this on the main thread while the other threads waited. It now passes each event on without copying it. Scans of large logs took about 3 to 7% less time in testing, and detection results are unchanged. (#1981) (@h4sec)

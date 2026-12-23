@@ -13,7 +13,7 @@
 
 extern crate csv;
 
-use chrono::{Duration, TimeZone, Utc};
+use chrono::{DateTime, Duration, TimeZone, Utc};
 use compact_str::CompactString;
 use hashbrown::HashMap;
 use itertools::Itertools;
@@ -38,7 +38,7 @@ use crate::detections::rule::{
     self, AggResult, CorrelationType, RuleGate, RuleNode, extract_rule_gate,
 };
 use crate::detections::utils::{
-    create_recordinfos, format_time, get_writable_color, write_color_buffer,
+    check_header_timestamp, create_recordinfos, format_time, get_writable_color, write_color_buffer,
 };
 use crate::detections::utils::{get_serde_number_to_string, make_ascii_titlecase};
 use crate::filter;
@@ -46,10 +46,10 @@ use crate::level::LEVEL;
 use crate::options::htmlreport;
 use crate::options::pivot::insert_pivot_keyword;
 use crate::options::profile::Profile::{
-    self, Channel, Computer, EventID, EvtxFile, Level, MitreTactics, MitreTags, OtherTags,
-    Provider, RecordID, RecoveredRecord, RenderedMessage, RuleAuthor, RuleCreationDate, RuleFile,
-    RuleID, RuleModifiedDate, RuleTitle, SrcASN, SrcCity, SrcCountry, Status, TgtASN, TgtCity,
-    TgtCountry, Timestamp,
+    self, Channel, Computer, EventID, EvtxFile, HeaderTimestamp, Level, MitreTactics, MitreTags,
+    OtherTags, Provider, RecordID, RecoveredRecord, RenderedMessage, RuleAuthor, RuleCreationDate,
+    RuleFile, RuleID, RuleModifiedDate, RuleTitle, SrcASN, SrcCity, SrcCountry, Status, TgtASN,
+    TgtCity, TgtCountry, Timestamp, TimestampGap, TimestampMatch,
 };
 use crate::yaml::ParseYaml;
 
@@ -64,6 +64,7 @@ pub struct EvtxRecordInfo {
     pub data_string: String,   // Data within one record converted to a string.
     pub key_to_value: HashMap<String, String>, // Map of hierarchical keys joined by "." and their values.
     pub recovered_record: bool,                // Whether the record was recovered.
+    pub header_timestamp: Option<DateTime<Utc>>, // Timestamp in the evtx record header (None for JSON input).
 }
 
 impl EvtxRecordInfo {
@@ -683,8 +684,18 @@ impl Detection {
         };
 
         let default_time = Utc.with_ymd_and_hms(1970, 1, 1, 0, 0, 0).unwrap();
-        let time = message::get_event_time(&record_info.record, stored_static.json_input_flag)
-            .unwrap_or(default_time);
+        let event_time =
+            message::get_event_time(&record_info.record, stored_static.json_input_flag);
+        let time = event_time.unwrap_or(default_time);
+        let (timestamp_match, header_timestamp, timestamp_gap) = check_header_timestamp(
+            record_info.header_timestamp.as_ref(),
+            event_time.as_ref(),
+            &stored_static
+                .output_option
+                .as_ref()
+                .unwrap()
+                .time_format_options,
+        );
         let level_str = rule.yaml["level"].as_str().unwrap_or("-");
         let mut level = &LEVEL::from(level_str);
 
@@ -945,6 +956,19 @@ impl Detection {
                 RecoveredRecord(_) => {
                     profile_converter
                         .insert("RecoveredRecord", RecoveredRecord(recovered_record.into()));
+                }
+                TimestampMatch(_) => {
+                    profile_converter.insert(key.as_str(), TimestampMatch(timestamp_match.into()));
+                }
+                HeaderTimestamp(_) => {
+                    profile_converter.insert(
+                        key.as_str(),
+                        HeaderTimestamp(header_timestamp.to_string().into()),
+                    );
+                }
+                TimestampGap(_) => {
+                    profile_converter
+                        .insert(key.as_str(), TimestampGap(timestamp_gap.to_string().into()));
                 }
                 RenderedMessage(_) => {
                     let convert_value = if let Some(message) =
@@ -1382,6 +1406,16 @@ impl Detection {
                 }
                 RecoveredRecord(_) => {
                     profile_converter.insert("RecoveredRecord", RenderedMessage("".into()));
+                }
+                // An aggregation result is not a single record, so there is nothing to compare.
+                TimestampMatch(_) => {
+                    profile_converter.insert(key.as_str(), TimestampMatch("-".into()));
+                }
+                HeaderTimestamp(_) => {
+                    profile_converter.insert(key.as_str(), HeaderTimestamp("-".into()));
+                }
+                TimestampGap(_) => {
+                    profile_converter.insert(key.as_str(), TimestampGap("-".into()));
                 }
                 RenderedMessage(_) => {
                     profile_converter.insert(key.as_str(), RenderedMessage("-".into()));
@@ -2328,6 +2362,155 @@ mod tests {
                 }
             };
         }
+    }
+
+    #[test]
+    /// #1698: with --timestamp-check, a detection shows whether the timestamp in the evtx record
+    /// header matches the timestamp in the event data, and when it does not, the header timestamp
+    /// and the gap between the two.
+    fn test_create_log_record_timestamp_check() {
+        let stored_static = StoredStatic::create_static_data(Config {
+            action: Some(Action::DfirTimeline(DfirTimelineOption {
+                output_options: OutputOption {
+                    min_level: "informational".to_string(),
+                    no_summary: true,
+                    no_wizard: true,
+                    timestamp_check: true,
+                    time_format_options: crate::detections::configs::TimeFormatOptions {
+                        utc: true,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+                ..Default::default()
+            })),
+            debug: false,
+        });
+        let eventkey_alias = load_eventkey_alias(
+            utils::check_setting_path(
+                &CURRENT_EXE_PATH.to_path_buf(),
+                "rules/config/eventkey_alias.txt",
+                true,
+            )
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        );
+        let event: Value = serde_json::from_str(
+            r#"
+            {
+                "Event": {
+                    "EventData": {
+                        "CommandLine": "hoge"
+                    },
+                    "System": {
+                        "TimeCreated_attributes": {
+                            "SystemTime": "2021-05-06T07:08:09.123456Z"
+                        },
+                        "EventRecordID": "11111",
+                        "Channel": "Security",
+                        "EventID": "4688"
+                    }
+                }
+            }
+        "#,
+        )
+        .unwrap();
+        let dummy_rule = RuleNode::new("test-rule.yml".to_string(), Yaml::from_str(""));
+        let keys = detections::rule::get_detection_keys(&dummy_rule);
+        let mut record_info = utils::create_rec_info(
+            event,
+            "test.evtx".to_owned(),
+            &keys,
+            &false,
+            &false,
+            &eventkey_alias,
+        );
+        let timestamp_columns =
+            |detect_info: crate::detections::message::DetectInfo| -> Vec<(CompactString, Profile)> {
+                detect_info
+                    .output_fields
+                    .into_iter()
+                    .filter(|(key, _)| {
+                        ["TimestampMatch", "HeaderTimestamp", "TimestampGap"]
+                            .contains(&key.as_str())
+                    })
+                    .collect()
+            };
+        let utc_time = |time: &str| Some(time.parse::<chrono::DateTime<Utc>>().unwrap());
+
+        // The record header holds the same timestamp as the event data.
+        record_info.header_timestamp = utc_time("2021-05-06T07:08:09.1234567Z");
+        assert_eq!(
+            timestamp_columns(Detection::create_log_record(
+                &dummy_rule,
+                &record_info,
+                &stored_static
+            )),
+            vec![
+                ("TimestampMatch".into(), Profile::TimestampMatch("Y".into())),
+                (
+                    "HeaderTimestamp".into(),
+                    Profile::HeaderTimestamp("".into())
+                ),
+                ("TimestampGap".into(), Profile::TimestampGap("".into())),
+            ]
+        );
+
+        // The record header holds a different timestamp.
+        record_info.header_timestamp = utc_time("2021-05-06T19:08:09.5Z");
+        assert_eq!(
+            timestamp_columns(Detection::create_log_record(
+                &dummy_rule,
+                &record_info,
+                &stored_static
+            )),
+            vec![
+                ("TimestampMatch".into(), Profile::TimestampMatch("N".into())),
+                (
+                    "HeaderTimestamp".into(),
+                    Profile::HeaderTimestamp("2021-05-06 19:08:09.500 +00:00".into())
+                ),
+                (
+                    "TimestampGap".into(),
+                    Profile::TimestampGap("43200.376544".into())
+                ),
+            ]
+        );
+
+        // An aggregation result is not a single record, so the columns are not applicable.
+        let rule_str = r#"
+        enabled: true
+        detection:
+            selection1:
+                Channel: 'Security'
+            condition: selection1 | count() >= 1
+        "#;
+        let mut rule_yaml = YamlLoader::load_from_str(rule_str).unwrap().into_iter();
+        let mut rule_node = create_rule("testpath".to_string(), rule_yaml.next().unwrap());
+        rule_node.init(&create_dummy_stored_static()).ok();
+        let agg_result = AggResult::new(
+            2,
+            "_".to_string(),
+            vec![],
+            Utc.with_ymd_and_hms(2021, 5, 6, 7, 8, 9).unwrap(),
+            vec![],
+        );
+        assert_eq!(
+            timestamp_columns(Detection::create_agg_log_record(
+                &rule_node,
+                agg_result,
+                &stored_static
+            )),
+            vec![
+                ("TimestampMatch".into(), Profile::TimestampMatch("-".into())),
+                (
+                    "HeaderTimestamp".into(),
+                    Profile::HeaderTimestamp("-".into())
+                ),
+                ("TimestampGap".into(), Profile::TimestampGap("-".into())),
+            ]
+        );
     }
 
     #[test]

@@ -1821,6 +1821,10 @@ pub struct OutputOption {
     #[arg(help_heading = Some("General Options"), short='s', long = "sort", display_order = 451)]
     pub sort_events: bool,
 
+    /// Flag events whose record header and event data timestamps differ
+    #[arg(help_heading = Some("General Options"), short = 'y', long = "timestamp-check", conflicts_with = "json_input", display_order = 460)]
+    pub timestamp_check: bool,
+
     /// Enable all rules regardless of loaded evtx files (disable channel filter for rules)
     #[arg(help_heading = Some("Filtering"), short='A', long = "enable-all-rules", display_order = 300)]
     pub enable_all_rules: bool,
@@ -3035,6 +3039,39 @@ mod tests {
         ] {
             assert!(configs::Config::try_parse_from(args).is_err());
         }
+    }
+
+    #[test]
+    /// #1698: -y/--timestamp-check is a dfir-timeline option that needs evtx record headers, so it
+    /// cannot be combined with JSON input.
+    fn timestamp_check_is_a_dfir_timeline_option() {
+        let base = ["hayabusa", "dfir-timeline", "-f", "test.evtx"];
+        let parse = |extra: &[&'static str]| {
+            configs::Config::try_parse_from(base.iter().chain(extra).copied())
+        };
+
+        let config = parse(&[]).unwrap();
+        assert!(
+            !configs::extract_output_options(&config)
+                .unwrap()
+                .timestamp_check
+        );
+        for flag in ["-y", "--timestamp-check"] {
+            let config = parse(&[flag]).unwrap_or_else(|e| panic!("{flag}: {e}"));
+            assert!(
+                configs::extract_output_options(&config)
+                    .unwrap()
+                    .timestamp_check,
+                "{flag}"
+            );
+        }
+        assert!(parse(&["-y", "-J"]).is_err());
+        assert!(
+            configs::Config::try_parse_from([
+                "hayabusa", "search", "-f", "a.evtx", "-r", ".*", "-y"
+            ])
+            .is_err()
+        );
     }
 
     #[test]

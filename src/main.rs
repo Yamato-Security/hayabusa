@@ -243,6 +243,10 @@ struct BatchPolicy {
     update_time_range: bool,
 }
 
+/// One parsed record waiting to be run through detection: its JSON data, whether it was carved
+/// from slack space, and the timestamp in its evtx record header (None for JSON input).
+type ParsedRecord = (Value, bool, Option<DateTime<Utc>>);
+
 /// The inputs `create_rec_info_with_keys` needs, built once per scanned file so the alias config
 /// is cloned (and the rule keys sorted) a single time — into `Arc`s shared across every detection
 /// batch and per-record task — instead of for each batch. The `Arc`s are cheap to clone into each
@@ -2825,7 +2829,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 }
 
                 let recover_record_flag = record.allocation == RecordAllocation::EmptyPage;
-                records_per_detect.push((record.data, recover_record_flag));
+                records_per_detect.push((record.data, recover_record_flag, Some(record.timestamp)));
             }
             if records_per_detect.is_empty() {
                 break;
@@ -2882,11 +2886,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
     #[allow(clippy::too_many_arguments)]
     fn process_detection_batch(
         &self,
-        (records_per_detect, path, rec_ctx): (
-            Vec<(Value, bool)>,
-            &dyn Display,
-            &RecordBuildContext,
-        ),
+        (records_per_detect, path, rec_ctx): (Vec<ParsedRecord>, &dyn Display, &RecordBuildContext),
         mut detection: detection::Detection,
         timeline: &mut Timeline,
         stored_static: &StoredStatic,
@@ -3247,7 +3247,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                             (is_splunk_json, is_splunk_api_json),
                             &splunk_api_record,
                         ) {
-                            records_per_detect.push((splunk_api_record.to_owned(), false));
+                            records_per_detect.push((splunk_api_record.to_owned(), false, None));
                         }
                     }
                     continue;
@@ -3327,7 +3327,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                     (is_splunk_json, is_splunk_api_json),
                     &data,
                 ) {
-                    records_per_detect.push((data, false));
+                    records_per_detect.push((data, false, None));
                 }
             }
             if records_per_detect.is_empty() {
@@ -3363,7 +3363,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
     /// Convert a chunk of raw JSON records into EvtxRecordInfo structs in parallel on the Tokio
     /// runtime (one task per record).
     async fn create_rec_infos(
-        records_per_detect: Vec<(Value, bool)>,
+        records_per_detect: Vec<ParsedRecord>,
         path: &dyn Display,
         record_keys: Arc<utils::RecordKeys>,
         eventkey_alias: Arc<EventKeyAliasConfig>,
@@ -3373,20 +3373,22 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         let path = Arc::new(path.to_string());
         let threads: Vec<JoinHandle<EvtxRecordInfo>> = {
             let this = records_per_detect.into_iter().map(
-                |(rec, recovered_record_flag)| -> JoinHandle<EvtxRecordInfo> {
+                |(rec, recovered_record_flag, header_timestamp)| -> JoinHandle<EvtxRecordInfo> {
                     let arc_record_keys = Arc::clone(&record_keys);
                     let arc_path = Arc::clone(&path);
                     let arc_no_pwsh_field_extraction = Arc::clone(&no_pwsh_field_extraction);
                     let arc_eventkey_alias = Arc::clone(&eventkey_alias);
                     spawn(async move {
-                        utils::create_rec_info_with_keys(
+                        let mut rec_info = utils::create_rec_info_with_keys(
                             rec,
                             arc_path.to_string(),
                             &arc_record_keys,
                             &recovered_record_flag,
                             &arc_no_pwsh_field_extraction,
                             &arc_eventkey_alias,
-                        )
+                        );
+                        rec_info.header_timestamp = header_timestamp;
+                        rec_info
                     })
                 },
             );

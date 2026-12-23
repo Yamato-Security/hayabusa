@@ -121,6 +121,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
+  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -365,6 +366,32 @@ Steps on Linux:
 2. Edit config file with `sudo nano /etc/GeoIP.conf`
 3. Update the database files with `sudo geoipupdate`
 4. Add `-G /var/lib/GeoIP/` when you want to add GeoIP information.
+
+### Advanced - Record Header Timestamp Check
+
+Every record in an `.evtx` file stores a timestamp in its record header.
+This is separate from the `TimeCreated` timestamp in the event data, which Hayabusa outputs as `Timestamp`.
+Add `-y, --timestamp-check` to compare the two timestamps for each detection.
+
+The following 3 fields are added to the output:
+
+* `TimestampMatch`: `Y` when the two timestamps are the same and `N` when they differ.
+* `HeaderTimestamp`: The timestamp in the record header, in the same time format and time zone as `Timestamp`. Only outputted when `TimestampMatch` is `N`.
+* `TimestampGap`: The header timestamp minus the event data timestamp in seconds (ex: `0.015625`). The value is negative when the header timestamp is earlier. Only outputted when `TimestampMatch` is `N`.
+
+Example:
+
+```
+hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
+```
+
+Notes:
+
+* The timestamps are compared with microsecond precision, so two timestamps that look the same in the default time format may still differ. Check `TimestampGap` for the exact difference.
+* Different timestamps do not prove that a log was tampered with. In many logs the header timestamp is later than the event data timestamp, and is often the same as the timestamp of the next event in the log. The last record of such a log can have an empty header timestamp, which is outputted as `1601-01-01`. Use `TimestampGap` to look for unusual gaps.
+* With JSON/JSONL output, `HeaderTimestamp` and `TimestampGap` are left out when `TimestampMatch` is `Y`.
+* Results of `count` and correlation rules are not a single record, so the 3 fields are outputted as `-`.
+* This option cannot be used with `-J, --json-input` because JSON logs have no record headers.
 
 ### `dfir-timeline` command config files
 

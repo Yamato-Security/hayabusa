@@ -123,6 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
+  -y, --timestamp-check                Flag events whose record header and event data timestamps differ
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -367,6 +368,32 @@ Linuxでの手順:
 2. `sudo nano /etc/GeoIP.conf`で設定ファイルを編集する。
 3. `sudo geoipupdate`でデータベースファイルを更新する。
 4. GeoIP情報を追加する場合は、`-G /var/lib/GeoIP/`を追加する。
+
+### アドバンス - レコードヘッダーのタイムスタンプチェック
+
+`.evtx`ファイルの各レコードは、レコードヘッダーにタイムスタンプを持っています。
+これは、Hayabusaが`Timestamp`として出力するイベントデータ内の`TimeCreated`とは別のものです。
+`-y, --timestamp-check`を追加すると、検知ごとにこの2つのタイムスタンプを比較します。
+
+出力には以下の3つのフィールドが追加されます:
+
+* `TimestampMatch`: 2つのタイムスタンプが同じ場合は`Y`、異なる場合は`N`になります。
+* `HeaderTimestamp`: レコードヘッダーのタイムスタンプです。`Timestamp`と同じ時刻形式とタイムゾーンで出力されます。`TimestampMatch`が`N`の場合のみ出力されます。
+* `TimestampGap`: ヘッダーのタイムスタンプからイベントデータのタイムスタンプを引いた秒数です（例: `0.015625`）。ヘッダーのタイムスタンプの方が早い場合は負の値になります。`TimestampMatch`が`N`の場合のみ出力されます。
+
+例:
+
+```
+hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
+```
+
+注意:
+
+* タイムスタンプはマイクロ秒の精度で比較されるため、デフォルトの時刻形式では同じに見えても異なる場合があります。正確な差は`TimestampGap`で確認してください。
+* タイムスタンプが異なっていても、ログが改ざんされたとは限りません。多くのログでは、ヘッダーのタイムスタンプがイベントデータのタイムスタンプより遅く、ログ内の次のイベントのタイムスタンプと同じになっていることがよくあります。そのようなログの最後のレコードでは、ヘッダーのタイムスタンプが空で`1601-01-01`と出力されることがあります。`TimestampGap`を使って、異常な差を探してください。
+* JSON/JSONL出力では、`TimestampMatch`が`Y`の場合、`HeaderTimestamp`と`TimestampGap`は出力されません。
+* `count`ルールや相関ルールの結果は単一のレコードではないため、3つのフィールドは`-`と出力されます。
+* JSON形式のログにはレコードヘッダーがないため、このオプションは`-J, --json-input`と同時に使用できません。
 
 ### `dfir-timeline`コマンドの設定ファイル
 

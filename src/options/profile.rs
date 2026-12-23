@@ -15,10 +15,11 @@ use crate::detections::configs::{Action, CURRENT_EXE_PATH, StoredStatic};
 use crate::detections::message::AlertMessage;
 use crate::detections::utils::check_setting_path;
 use crate::options::profile::Profile::{
-    AllFieldInfo, Channel, Computer, Details, EventID, EvtxFile, ExtraFieldInfo, Level, Literal,
-    MitreTactics, MitreTags, OtherTags, Provider, RecordID, RecoveredRecord, RenderedMessage,
-    RuleAuthor, RuleCreationDate, RuleFile, RuleID, RuleModifiedDate, RuleTitle, SrcASN, SrcCity,
-    SrcCountry, Status, TgtASN, TgtCity, TgtCountry, Timestamp,
+    AllFieldInfo, Channel, Computer, Details, EventID, EvtxFile, ExtraFieldInfo, HeaderTimestamp,
+    Level, Literal, MitreTactics, MitreTags, OtherTags, Provider, RecordID, RecoveredRecord,
+    RenderedMessage, RuleAuthor, RuleCreationDate, RuleFile, RuleID, RuleModifiedDate, RuleTitle,
+    SrcASN, SrcCity, SrcCountry, Status, TgtASN, TgtCity, TgtCountry, Timestamp, TimestampGap,
+    TimestampMatch,
 };
 use crate::yaml;
 use compact_str::CompactString;
@@ -73,6 +74,9 @@ pub enum Profile {
     TgtCity(Cow<'static, str>),
     ExtraFieldInfo(Cow<'static, str>),
     RecoveredRecord(Cow<'static, str>),
+    TimestampMatch(Cow<'static, str>),
+    HeaderTimestamp(Cow<'static, str>),
+    TimestampGap(Cow<'static, str>),
     Literal(Cow<'static, str>), // For outputting fixed strings from profiles.yaml without conversion.
 }
 
@@ -85,7 +89,8 @@ impl Profile {
             | MitreTags(v) | OtherTags(v) | RuleAuthor(v) | RuleCreationDate(v)
             | RuleModifiedDate(v) | Status(v) | RuleID(v) | Provider(v) | Details(v)
             | RenderedMessage(v) | SrcASN(v) | SrcCountry(v) | SrcCity(v) | TgtASN(v)
-            | TgtCountry(v) | TgtCity(v) | RecoveredRecord(v) | ExtraFieldInfo(v) | Literal(v) => {
+            | TgtCountry(v) | TgtCity(v) | RecoveredRecord(v) | TimestampMatch(v)
+            | HeaderTimestamp(v) | TimestampGap(v) | ExtraFieldInfo(v) | Literal(v) => {
                 v.to_string()
             }
         }
@@ -122,6 +127,9 @@ impl Profile {
             TgtCity(_) => TgtCity(converted_string.to_owned().into()),
             ExtraFieldInfo(_) => ExtraFieldInfo(converted_string.to_owned().into()),
             RecoveredRecord(_) => RecoveredRecord(converted_string.to_owned().into()),
+            TimestampMatch(_) => TimestampMatch(converted_string.to_owned().into()),
+            HeaderTimestamp(_) => HeaderTimestamp(converted_string.to_owned().into()),
+            TimestampGap(_) => TimestampGap(converted_string.to_owned().into()),
             Details(_) => Details(converted_string.to_owned().into()),
             AllFieldInfo(_) => AllFieldInfo(converted_string.to_owned().into()),
             // Literal is the only variant left: fixed strings are never converted per record.
@@ -158,6 +166,9 @@ impl From<&str> for Profile {
             "%RenderedMessage%" => RenderedMessage(Default::default()),
             "%ExtraFieldInfo%" => ExtraFieldInfo(Default::default()),
             "%RecoveredRecord%" => RecoveredRecord(Default::default()),
+            "%TimestampMatch%" => TimestampMatch(Default::default()),
+            "%HeaderTimestamp%" => HeaderTimestamp(Default::default()),
+            "%TimestampGap%" => TimestampGap(Default::default()),
             s => Literal(s.to_string().into()), // For outputting fixed strings from profiles.yaml without conversion.
         }
     }
@@ -199,8 +210,10 @@ fn read_profile_data(profile_path: &str) -> Result<Vec<Yaml>, String> {
 
 /// Loads the output profile as an ordered list of (column name, field kind) pairs. The profile
 /// named by the --profile option is used if one was given; otherwise the default profile is
-/// loaded. Reserved GeoIP columns are appended when a GeoIP database has been loaded, and a
-/// RecoveredRecord column is appended when record recovery is enabled. Returns None if
+/// loaded. Reserved GeoIP columns are appended when a GeoIP database has been loaded, a
+/// RecoveredRecord column is appended when record recovery is enabled, and TimestampMatch,
+/// HeaderTimestamp and TimestampGap columns are appended when the timestamp check is enabled
+/// (unless the profile already defines them). Returns None if
 /// `opt_stored_static` is None or the profile cannot be loaded (in the latter case an alert has
 /// already been printed).
 pub fn load_profile(
@@ -305,6 +318,20 @@ pub fn load_profile(
             CompactString::from("RecoveredRecord"),
             RecoveredRecord(Cow::default()),
         ));
+    }
+    // Append the timestamp check columns unless the profile already defines them.
+    if let Some(opt) = &opt_stored_static.as_ref().unwrap().output_option
+        && opt.timestamp_check
+    {
+        for (column_name, column) in [
+            ("TimestampMatch", TimestampMatch(Cow::default())),
+            ("HeaderTimestamp", HeaderTimestamp(Cow::default())),
+            ("TimestampGap", TimestampGap(Cow::default())),
+        ] {
+            if !ret.iter().any(|(_, profile)| *profile == column) {
+                ret.push((CompactString::from(column_name), column));
+            }
+        }
     }
     Some(ret)
 }
@@ -456,6 +483,98 @@ mod tests {
         test_load_profile_no_exist_profile_files();
         test_load_profile_with_profile_option();
         test_get_profile_names();
+    }
+
+    #[test]
+    /// #1698: --timestamp-check appends the TimestampMatch, HeaderTimestamp and TimestampGap
+    /// columns.
+    fn test_load_profile_with_timestamp_check() {
+        let dummy_stored_static =
+            create_dummy_stored_static(Action::DfirTimeline(DfirTimelineOption {
+                output_options: OutputOption {
+                    profile: Some("minimal".to_string()),
+                    min_level: "informational".to_string(),
+                    timestamp_check: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }));
+        let profile = load_profile(
+            "test_files/config/default_profile.yaml",
+            "test_files/config/profiles.yaml",
+            Some(&dummy_stored_static),
+        )
+        .unwrap();
+        // The seven columns of the minimal profile, followed by the three added columns.
+        assert_eq!(profile.len(), 10);
+        assert_eq!(
+            profile[7..],
+            [
+                (
+                    CompactString::new("TimestampMatch"),
+                    Profile::TimestampMatch(Default::default()),
+                ),
+                (
+                    CompactString::new("HeaderTimestamp"),
+                    Profile::HeaderTimestamp(Default::default()),
+                ),
+                (
+                    CompactString::new("TimestampGap"),
+                    Profile::TimestampGap(Default::default()),
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    /// #1698: a column that the profile already defines is not appended a second time.
+    fn test_load_profile_with_timestamp_check_keeps_profile_columns() {
+        let dir = tempfile::tempdir().unwrap();
+        let profiles_path = dir.path().join("profiles.yaml");
+        std::fs::write(
+            &profiles_path,
+            "custom:\n    Timestamp: \"%Timestamp%\"\n    HeaderTime: \"%HeaderTimestamp%\"\n    RuleTitle: \"%RuleTitle%\"\n",
+        )
+        .unwrap();
+        let dummy_stored_static =
+            create_dummy_stored_static(Action::DfirTimeline(DfirTimelineOption {
+                output_options: OutputOption {
+                    profile: Some("custom".to_string()),
+                    min_level: "informational".to_string(),
+                    timestamp_check: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }));
+        assert_eq!(
+            load_profile(
+                "test_files/config/default_profile.yaml",
+                profiles_path.to_str().unwrap(),
+                Some(&dummy_stored_static),
+            ),
+            Some(vec![
+                (
+                    CompactString::new("Timestamp"),
+                    Profile::Timestamp(Default::default()),
+                ),
+                (
+                    CompactString::new("HeaderTime"),
+                    Profile::HeaderTimestamp(Default::default()),
+                ),
+                (
+                    CompactString::new("RuleTitle"),
+                    Profile::RuleTitle(Default::default()),
+                ),
+                (
+                    CompactString::new("TimestampMatch"),
+                    Profile::TimestampMatch(Default::default()),
+                ),
+                (
+                    CompactString::new("TimestampGap"),
+                    Profile::TimestampGap(Default::default()),
+                ),
+            ])
+        );
     }
 
     #[test]
