@@ -19,6 +19,7 @@
 
 **Bug Fixes:**
 
+- Fixed scans skipping the rest of an EVTX chunk after a damaged record. The bundled `hayabusa-evtx` 0.10.2 reports the damaged record and continues at the next valid record, so more events are recovered from damaged or partly overwritten logs. Such logs may also show more parse errors. Malformed BinXML data no longer crashes the parser. [hayabusa-evtx #100](https://github.com/Yamato-Security/hayabusa-evtx/issues/100), [fix #106](https://github.com/Yamato-Security/hayabusa-evtx/pull/106). (@and910805)
 - Fixed a crash with `-T, --visualize-timeline` on terminals about 34 to 44 columns wide, which also stopped the results summary from being printed. When the chart's timestamp labels do not fit, Hayabusa now prints a short message instead of the chart and continues with the results summary. (#1995) (@YamatoSecurity)
 - Fixed the `-L, --jsonl-output` option of the `search` command. Each result was written over several lines, and results from different files or batches could run together on one line, so JSONL tools could not read the output. Each result is now a complete JSON object on its own line. (#1998) (@AEP20)
 - `search` now rejects `-S, --tab-separator` with JSON (`-J`) or JSONL (`-L`) output. Previously, combining these options merged all `AllFieldInfo` fields into one property. Use `-S` only for CSV output. (#2000) (@YamatoSecurity)
