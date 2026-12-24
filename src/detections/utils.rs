@@ -1018,27 +1018,28 @@ pub fn format_time(
 }
 
 /// Compare the original EVTX times before rounding the magnitude up to seconds.
-/// A missing time or zero FILETIME makes the comparison unavailable.
+/// A missing, zero or out-of-range FILETIME makes the comparison unavailable.
 pub fn check_header_timestamp(
     times: Option<RecordTimestamps>,
     time_format_options: &TimeFormatOptions,
 ) -> (&'static str, CompactString, CompactString) {
-    const FILETIME_ZERO: i64 = -11_644_473_600;
+    const WINDOWS_TO_UNIX_SECONDS: i128 = 11_644_473_600;
     const NANOS_PER_SECOND: i128 = 1_000_000_000;
-    let valid = |time: DateTime<Utc>| {
-        time.timestamp() != FILETIME_ZERO || time.timestamp_subsec_nanos() != 0
+    // FileTimeToSystemTime requires fewer than 2^63 ticks of 100 ns since 1601.
+    // The EVTX parser can represent larger values, and zero denotes an unset time.
+    const FILETIME_LIMIT_NS: i128 = (1_i128 << 63) * 100;
+    let filetime_ns = |time: DateTime<Utc>| {
+        let ns = (i128::from(time.timestamp()) + WINDOWS_TO_UNIX_SECONDS) * NANOS_PER_SECOND
+            + i128::from(time.timestamp_subsec_nanos());
+        (0 < ns && ns < FILETIME_LIMIT_NS).then_some(ns)
     };
-    let Some(RecordTimestamps { header, event }) =
-        times.filter(|t| valid(t.header) && valid(t.event))
-    else {
+    let Some((header, gap)) = times.and_then(|t| {
+        let gap = filetime_ns(t.header)? - filetime_ns(t.event)?;
+        Some((t.header, gap))
+    }) else {
         return ("-", "-".into(), "-".into());
     };
 
-    // A signed i64 nanosecond timestamp cannot represent the full FILETIME range.
-    let nanos = |time: DateTime<Utc>| {
-        i128::from(time.timestamp()) * NANOS_PER_SECOND + i128::from(time.timestamp_subsec_nanos())
-    };
-    let gap = nanos(header) - nanos(event);
     if gap.abs() < NANOS_PER_SECOND {
         return ("Y", CompactString::default(), CompactString::default());
     }
@@ -1751,6 +1752,7 @@ mod tests {
 
         for unavailable in [
             None,
+            times("1600-12-31T23:59:59.9999999Z"),
             times("1601-01-01T00:00:00Z"),
             Some(RecordTimestamps {
                 header: event_time,

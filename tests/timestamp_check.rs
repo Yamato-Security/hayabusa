@@ -77,10 +77,23 @@ fn timestamp_check_uses_original_ticks_and_preserves_the_event_fields() {
         ("earlier", EVENT - 10_000_001, EVENT, "N", Some("-2s")),
         ("no_header", 0, EVENT, "-", Some("-")),
         ("no_body", EVENT, 0, "-", Some("-")),
+        ("first_tick", 1, 1, "Y", None),
+        ("last_tick", i64::MAX as u64, i64::MAX as u64, "Y", None),
+        ("invalid_header", 1 << 63, EVENT, "-", Some("-")),
+        ("invalid_body", EVENT, 1 << 63, "-", Some("-")),
+        ("invalid_both", u64::MAX, u64::MAX, "-", Some("-")),
     ] {
         data[HEADER..HEADER + 8].copy_from_slice(&header.to_le_bytes());
         data[BODY..BODY + 8].copy_from_slice(&event.to_le_bytes());
         fs::write(&input, &data).unwrap();
+        // Changing the event time can change the normal Timestamp. Compare with
+        // the same input without -y, including when SystemTime is invalid.
+        let expected = if event == EVENT {
+            plain.clone()
+        } else {
+            let out = dir.path().join(format!("{name}-plain.jsonl"));
+            read_json(timeline(binary, &input, &out).args(["-t", "jsonl"]), &out)
+        };
         for format in ["json", "jsonl"] {
             let out = dir.path().join(format!("{name}.{format}"));
             let row = read_json(
@@ -97,10 +110,8 @@ fn timestamp_check_uses_original_ticks_and_preserves_the_event_fields() {
                 }
                 _ => assert_eq!(row["HeaderTimestamp"], "2021-04-21T13:29:59.589460800Z"),
             }
-            if event == EVENT {
-                for (key, value) in plain.as_object().unwrap() {
-                    assert_eq!(&row[key], value, "{name}: {key}");
-                }
+            for (key, value) in expected.as_object().unwrap() {
+                assert_eq!(&row[key], value, "{name}: {key}");
             }
         }
     }
