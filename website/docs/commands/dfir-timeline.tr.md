@@ -123,6 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -357,6 +358,34 @@ Linux'ta adımlar:
 2. Yapılandırma dosyasını `sudo nano /etc/GeoIP.conf` ile düzenleyin.
 3. Veritabanı dosyalarını `sudo geoipupdate` ile güncelleyin.
 4. GeoIP bilgisi eklemek istediğinizde `-G /var/lib/GeoIP/` ekleyin.
+
+### Gelişmiş - Kayıt Başlığı Zaman Damgası Kontrolü
+
+Bir `.evtx` dosyasındaki her kayıt, kayıt başlığında bir zaman damgası saklar.
+Bu, olay verilerindeki ve Hayabusa'nın `Timestamp` olarak çıktı verdiği `TimeCreated` zaman damgasından ayrıdır.
+Her tespit için iki zaman damgasını karşılaştırmak üzere `-y, --timestamp-check` ekleyin.
+
+Çıktıya aşağıdaki 3 alan eklenir:
+
+* `TimestampMatch`: İki zaman damgası arasındaki fark bir saniyeden azsa `Y`, bir saniye veya daha fazlaysa `N`.
+* `HeaderTimestamp`: Kayıt başlığındaki zaman damgası; `Timestamp` ile aynı zaman biçiminde ve saat diliminde verilir. Yalnızca `TimestampMatch` `N` olduğunda çıktıya eklenir.
+* `TimestampGap`: Başlık zaman damgasından olay verisi zaman damgasının çıkarılmasıyla elde edilen fark; tam saniyeye yukarı yuvarlanır ve gün, saat, dakika ve saniye olarak yazılır (örn: `5s`, `10m`, `1h10m3s`, `3d4h`). Başlık zaman damgası daha erkense `-` ile başlar. Yalnızca `TimestampMatch` `N` olduğunda çıktıya eklenir.
+
+Örnek:
+
+```
+hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
+```
+
+Notlar:
+
+* Başlık zaman damgası çoğu zaman olay verisi zaman damgasıyla tam olarak aynı değildir. Genellikle saniyenin bir kesri kadar, çoğu zaman 15,625 milisaniyenin (Windows'un varsayılan zamanlayıcı aralığı) katları kadar daha geçtir. Bu nedenle bir saniyenin altındaki farklar eşleşme sayılır.
+* Farklı zaman damgaları, bir günlüğün değiştirildiğini kanıtlamaz. Birçok günlükte başlık zaman damgası olay verisi zaman damgasından daha geçtir ve çoğu zaman günlükteki bir sonraki olayın zaman damgasıyla aynıdır. Böyle bir günlüğün son kaydının başlık zaman damgası boş olabilir; bu durumda 3 alan `-` olarak çıktıya eklenir. Olağan dışı farkları bulmak için `TimestampGap` alanını kullanın.
+* Hayabusa, zaman damgalarını biçimlendirmeden önce özgün FILETIME değerlerini 100 ns hassasiyetle karşılaştırır. Zaman damgalarından biri eksik, geçersiz veya sıfırsa üç alanda da `-` görünür.
+* JSON/JSONL çıktısında, `TimestampMatch` `Y` olduğunda `HeaderTimestamp` ve `TimestampGap` çıktıya eklenmez.
+* Özel profillerde bu sütunların adlarını değiştirebilirsiniz. Başka bir alan `-y` seçeneğinin ekleyeceği bir sütunun adını kullanıyorsa taramadan önce mevcut sütunun adını değiştirin.
+* `count` kurallarının ve korelasyon kurallarının sonuçları tek bir kayıt olmadığından 3 alan `-` olarak çıktıya eklenir.
+* JSON günlüklerinde kayıt başlığı olmadığından bu seçenek `-J, --json-input` ile birlikte kullanılamaz.
 
 ### `dfir-timeline` komutu yapılandırma dosyaları
 

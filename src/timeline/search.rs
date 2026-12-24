@@ -771,6 +771,7 @@ mod tests {
             record,
             key_to_value: HashMap::new(),
             recovered_record: false,
+            timestamps: None,
         }
     }
 

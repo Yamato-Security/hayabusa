@@ -123,6 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -357,6 +358,34 @@ hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx --rfc-3339 -o timesketch-i
 2. แก้ไขไฟล์กำหนดค่าด้วย `sudo nano /etc/GeoIP.conf`
 3. อัปเดตไฟล์ฐานข้อมูลด้วย `sudo geoipupdate`
 4. เพิ่ม `-G /var/lib/GeoIP/` เมื่อคุณต้องการเพิ่มข้อมูล GeoIP
+
+### ขั้นสูง - การตรวจสอบ timestamp ในส่วนหัวของ record
+
+ทุก record ในไฟล์ `.evtx` จะเก็บ timestamp ไว้ในส่วนหัวของ record
+ซึ่งแยกจาก timestamp `TimeCreated` ในข้อมูลเหตุการณ์ที่ Hayabusa ส่งออกเป็น `Timestamp`
+เพิ่ม `-y, --timestamp-check` เพื่อเปรียบเทียบ timestamp ทั้งสองสำหรับการตรวจจับแต่ละรายการ
+
+ฟิลด์ 3 ฟิลด์ต่อไปนี้จะถูกเพิ่มลงในเอาต์พุต:
+
+* `TimestampMatch`: เป็น `Y` เมื่อ timestamp ทั้งสองห่างกันน้อยกว่าหนึ่งวินาที และเป็น `N` เมื่อห่างกันหนึ่งวินาทีขึ้นไป
+* `HeaderTimestamp`: timestamp ในส่วนหัวของ record ในรูปแบบเวลาและเขตเวลาเดียวกับ `Timestamp` จะถูกส่งออกเฉพาะเมื่อ `TimestampMatch` เป็น `N`
+* `TimestampGap`: timestamp ของส่วนหัวลบด้วย timestamp ของข้อมูลเหตุการณ์ ปัดขึ้นเป็นวินาทีเต็ม และเขียนเป็นวัน ชั่วโมง นาที และวินาที (เช่น `5s`, `10m`, `1h10m3s`, `3d4h`) จะขึ้นต้นด้วย `-` เมื่อ timestamp ของส่วนหัวเก่ากว่า จะถูกส่งออกเฉพาะเมื่อ `TimestampMatch` เป็น `N`
+
+ตัวอย่าง:
+
+```
+hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
+```
+
+หมายเหตุ:
+
+* timestamp ของส่วนหัวมักไม่ตรงกับ timestamp ของข้อมูลเหตุการณ์ทุกประการ โดยปกติจะช้ากว่าเพียงเศษเสี้ยววินาที และส่วนต่างมักเป็นผลคูณของ 15.625 มิลลิวินาที (ช่วงเวลาตัวจับเวลาเริ่มต้นของ Windows) ดังนั้นส่วนต่างที่น้อยกว่าหนึ่งวินาทีจะถือว่าตรงกัน
+* timestamp ที่ต่างกันไม่ได้พิสูจน์ว่าบันทึกถูกดัดแปลง ในบันทึกจำนวนมาก timestamp ของส่วนหัวจะช้ากว่า timestamp ของข้อมูลเหตุการณ์ และมักเท่ากับ timestamp ของเหตุการณ์ถัดไปในบันทึก record สุดท้ายของบันทึกลักษณะนี้อาจมี timestamp ของส่วนหัวว่างเปล่า ซึ่งในกรณีนี้ฟิลด์ทั้ง 3 จะถูกส่งออกเป็น `-` ใช้ `TimestampGap` เพื่อค้นหาส่วนต่างที่ผิดปกติ
+* Hayabusa เปรียบเทียบค่า FILETIME ต้นฉบับที่ความละเอียด 100 นาโนวินาทีก่อนจัดรูปแบบเวลา หาก timestamp ใดขาดหายไป ไม่ถูกต้อง หรือมีค่าเป็นศูนย์ ทั้งสามฟิลด์จะแสดง `-`
+* เมื่อใช้เอาต์พุต JSON/JSONL จะไม่มี `HeaderTimestamp` และ `TimestampGap` เมื่อ `TimestampMatch` เป็น `Y`
+* โปรไฟล์ที่กำหนดเองสามารถเปลี่ยนชื่อคอลัมน์เหล่านี้ได้ หากฟิลด์อื่นใช้ชื่อคอลัมน์ที่ `-y` จะเพิ่มอยู่แล้ว ให้เปลี่ยนชื่อคอลัมน์เดิมก่อนสแกน
+* ผลลัพธ์ของกฎ `count` และกฎ correlation ไม่ใช่ record เดียว ดังนั้นฟิลด์ทั้ง 3 จะถูกส่งออกเป็น `-`
+* ไม่สามารถใช้ตัวเลือกนี้ร่วมกับ `-J, --json-input` ได้ เนื่องจากบันทึก JSON ไม่มีส่วนหัวของ record
 
 ### ไฟล์กำหนดค่าของคำสั่ง `dfir-timeline`
 

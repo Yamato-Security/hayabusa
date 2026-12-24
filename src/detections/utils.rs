@@ -29,7 +29,7 @@ use std::{fs, io};
 
 use chrono::Local;
 use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
-use compact_str::{CompactString, ToCompactString};
+use compact_str::{CompactString, ToCompactString, format_compact};
 use hashbrown::{HashMap, HashSet};
 use itertools::Itertools;
 use memchr::memmem;
@@ -46,7 +46,7 @@ use crate::detections::field_extract::extract_fields;
 use crate::options::htmlreport;
 
 use super::configs::{EventKeyAliasConfig, OutputOption};
-use super::detection::EvtxRecordInfo;
+use super::detection::{EvtxRecordInfo, RecordTimestamps};
 use super::message::AlertMessage;
 use rust_embed::Embed;
 
@@ -661,6 +661,7 @@ pub fn create_rec_info_with_keys(
         data_string: data_str,
         key_to_value: flat_key_to_value,
         recovered_record: *recovered_record,
+        timestamps: None,
     }
 }
 
@@ -1014,6 +1015,59 @@ pub fn format_time(
     } else {
         format_rfc(&time.with_timezone(&Local), date_only, output_option)
     }
+}
+
+/// Compare the original EVTX times before rounding the magnitude up to seconds.
+/// A missing, zero or out-of-range FILETIME makes the comparison unavailable.
+pub fn check_header_timestamp(
+    times: Option<RecordTimestamps>,
+    time_format_options: &TimeFormatOptions,
+) -> (&'static str, CompactString, CompactString) {
+    const WINDOWS_TO_UNIX_SECONDS: i128 = 11_644_473_600;
+    const NANOS_PER_SECOND: i128 = 1_000_000_000;
+    // FileTimeToSystemTime requires fewer than 2^63 ticks of 100 ns since 1601.
+    // The EVTX parser can represent larger values, and zero denotes an unset time.
+    const FILETIME_LIMIT_NS: i128 = (1_i128 << 63) * 100;
+    let filetime_ns = |time: DateTime<Utc>| {
+        let ns = (i128::from(time.timestamp()) + WINDOWS_TO_UNIX_SECONDS) * NANOS_PER_SECOND
+            + i128::from(time.timestamp_subsec_nanos());
+        (0 < ns && ns < FILETIME_LIMIT_NS).then_some(ns)
+    };
+    let Some((header, gap)) = times.and_then(|t| {
+        let gap = filetime_ns(t.header)? - filetime_ns(t.event)?;
+        Some((t.header, gap))
+    }) else {
+        return ("-", "-".into(), "-".into());
+    };
+
+    if gap.abs() < NANOS_PER_SECOND {
+        return ("Y", CompactString::default(), CompactString::default());
+    }
+    let sign = if gap < 0 { "-" } else { "" };
+    let seconds = gap.unsigned_abs().div_ceil(NANOS_PER_SECOND as u128);
+    (
+        "N",
+        format_time(&header, false, time_format_options),
+        format_compact!("{sign}{}", format_duration(seconds)),
+    )
+}
+
+/// Writes a number of seconds as days, hours, minutes and seconds, leaving out the units that
+/// are zero: `59s`, `10m`, `1h10m3s`, `3d4h`.
+fn format_duration(seconds: u128) -> CompactString {
+    let mut out = CompactString::default();
+    let mut rest = seconds;
+    for (unit, size) in [("d", 86_400), ("h", 3_600), ("m", 60), ("s", 1)] {
+        let count = rest / size;
+        rest %= size;
+        if count > 0 {
+            out.push_str(&format_compact!("{count}{unit}"));
+        }
+    }
+    if out.is_empty() {
+        out.push_str("0s");
+    }
+    out
 }
 
 /// Formats the time according to the selected time format option (RFC 2822, RFC 3339, US,
@@ -1581,6 +1635,135 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(format_time(&time, true, &options), "2026-10-21");
+    }
+
+    #[test]
+    /// #1698: the record header and event data timestamps match when they are less than a second
+    /// apart, and the header timestamp and the gap are only returned when they do not.
+    fn test_check_header_timestamp() {
+        use super::{RecordTimestamps, check_header_timestamp};
+
+        let utc_time = |time: &str| {
+            DateTime::parse_from_rfc3339(time)
+                .unwrap()
+                .with_timezone(&Utc)
+        };
+        let options = TimeFormatOptions {
+            utc: true,
+            ..Default::default()
+        };
+        let event_time = utc_time("2026-10-20T23:45:30.123456Z");
+        let times = |header: &str| {
+            Some(RecordTimestamps {
+                header: utc_time(header),
+                event: event_time,
+            })
+        };
+
+        // Windows often writes the header some milliseconds later, so this is not a mismatch.
+        for header_time in [
+            "2026-10-20T23:45:30.123456Z",
+            "2026-10-20T23:45:30.1234569Z",
+            "2026-10-20T23:45:30.139081Z",
+            "2026-10-20T23:45:31.123455Z",
+            "2026-10-20T23:45:29.123457Z",
+            "2026-10-20T23:45:31.1234559Z",
+            "2026-10-20T23:45:29.1234561Z",
+        ] {
+            assert_eq!(
+                check_header_timestamp(times(header_time), &options),
+                ("Y", "".into(), "".into()),
+                "{header_time}"
+            );
+        }
+
+        // A second or more is a mismatch. The gap is the header timestamp minus the event data
+        // timestamp, rounded up to whole seconds, with `-` when the header is earlier.
+        for (header_time, expected_time, expected_gap) in [
+            (
+                "2026-10-20T23:45:31.123456Z",
+                "2026-10-20 23:45:31.123 +00:00",
+                "1s",
+            ),
+            (
+                "2026-10-20T23:45:31.139081Z",
+                "2026-10-20 23:45:31.139 +00:00",
+                "2s",
+            ),
+            (
+                "2026-10-20T23:45:29.123456Z",
+                "2026-10-20 23:45:29.123 +00:00",
+                "-1s",
+            ),
+            (
+                "2026-10-20T23:55:30.123456Z",
+                "2026-10-20 23:55:30.123 +00:00",
+                "10m",
+            ),
+            (
+                "2026-10-21T00:55:33.123456Z",
+                "2026-10-21 00:55:33.123 +00:00",
+                "1h10m3s",
+            ),
+            (
+                "2026-10-20T22:45:30.123456Z",
+                "2026-10-20 22:45:30.123 +00:00",
+                "-1h",
+            ),
+            (
+                "2026-10-24T03:45:30.123456Z",
+                "2026-10-24 03:45:30.123 +00:00",
+                "3d4h",
+            ),
+        ] {
+            assert_eq!(
+                check_header_timestamp(times(header_time), &options),
+                ("N", expected_time.into(), expected_gap.into()),
+                "{header_time}"
+            );
+        }
+
+        // The header timestamp follows the selected time format and time zone.
+        let iso_8601 = TimeFormatOptions {
+            iso_8601: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            check_header_timestamp(times("2026-10-20T23:45:31.1234567Z"), &iso_8601),
+            ("N", "2026-10-20T23:45:31.123456700Z".into(), "2s".into())
+        );
+
+        // The seventh digit can change the comparison and rounding in either direction.
+        let event = utc_time("2026-10-20T23:45:30.1234567Z");
+        for (ticks, expected) in [
+            (9_999_999, ""),
+            (-9_999_999, ""),
+            (10_000_000, "1s"),
+            (-10_000_000, "-1s"),
+            (10_000_001, "2s"),
+            (-10_000_001, "-2s"),
+        ] {
+            let header = event + chrono::Duration::nanoseconds(ticks * 100);
+            let (flag, _, gap) =
+                check_header_timestamp(Some(RecordTimestamps { header, event }), &options);
+            assert_eq!(flag, if expected.is_empty() { "Y" } else { "N" });
+            assert_eq!(gap, expected, "{ticks} ticks");
+        }
+
+        for unavailable in [
+            None,
+            times("1600-12-31T23:59:59.9999999Z"),
+            times("1601-01-01T00:00:00Z"),
+            Some(RecordTimestamps {
+                header: event_time,
+                event: utc_time("1601-01-01T00:00:00Z"),
+            }),
+        ] {
+            assert_eq!(
+                check_header_timestamp(unavailable, &options),
+                ("-", "-".into(), "-".into()),
+            );
+        }
     }
 
     #[test]

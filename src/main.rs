@@ -32,7 +32,7 @@ use hayabusa::detections::configs::{
     Action, CURRENT_EXE_PATH, ConfigReader, EventKeyAliasConfig, ONE_CONFIG_MAP, OutputType,
     StoredStatic, TargetEventTime, TargetIds, load_pivot_keywords, resolve_config_file,
 };
-use hayabusa::detections::detection::{self, EvtxRecordInfo};
+use hayabusa::detections::detection::{self, EvtxRecordInfo, RecordTimestamps};
 use hayabusa::detections::message::{AlertMessage, DetectInfo, get_event_time};
 use hayabusa::detections::rule::{RuleNode, get_detection_keys};
 use hayabusa::detections::utils;
@@ -242,6 +242,10 @@ struct BatchPolicy {
     /// this; the JSON path does not.
     update_time_range: bool,
 }
+
+/// One parsed record waiting to be run through detection: its JSON data, whether it was carved
+/// from slack space, and the original timestamp pair when the profile requests a comparison.
+type ParsedRecord = (Value, bool, Option<RecordTimestamps>);
 
 /// The inputs `create_rec_info_with_keys` needs, built once per scanned file so the alias config
 /// is cloned (and the rule keys sorted) a single time — into `Arc`s shared across every detection
@@ -476,6 +480,8 @@ impl App {
             return;
         }
         if stored_static.profiles.is_none() {
+            // Profile loading has already reported the error. Do not signal a successful scan.
+            self.failed.set(true);
             return;
         }
 
@@ -2723,7 +2729,15 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         }
 
         let mut parser = parser.unwrap();
-        let mut records = parser.records_json_value();
+        let timestamp_check = stored_static.uses_timestamp_check();
+        let mut records = parser.serialized_records(move |record| {
+            let record = record?;
+            if timestamp_check {
+                record.into_json_value_with_event_time()
+            } else {
+                record.into_json_value().map(|r| (r, None))
+            }
+        });
 
         let verbose_flag = stored_static.verbose_flag;
         let quiet_errors_flag = stored_static.quiet_errors_flag;
@@ -2750,8 +2764,8 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 record_cnt += 1;
                 let record_result = next_rec.unwrap();
 
-                if record_result.is_ok()
-                    && record_result.as_ref().unwrap().allocation == RecordAllocation::EmptyPage
+                if let Ok((record, _)) = &record_result
+                    && record.allocation == RecordAllocation::EmptyPage
                 {
                     recover_records_cnt += 1;
                 }
@@ -2775,7 +2789,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                     continue;
                 }
 
-                let record = record_result.unwrap();
+                let (record, binary_time) = record_result.unwrap();
                 let data = &record.data;
                 if stored_static.computer_metrics_flag {
                     countup_event_by_computer(data, &stored_static.eventkey_alias, &mut timeline);
@@ -2825,7 +2839,17 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 }
 
                 let recover_record_flag = record.allocation == RecordAllocation::EmptyPage;
-                records_per_detect.push((record.data, recover_record_flag));
+                // Some EVTX producers store SystemTime as text. Use that parsed value
+                // when there is no binary FILETIME. Keep filtering and sorting unchanged.
+                let times = if timestamp_check {
+                    binary_time.or(timestamp).map(|event| RecordTimestamps {
+                        header: record.timestamp,
+                        event,
+                    })
+                } else {
+                    None
+                };
+                records_per_detect.push((record.data, recover_record_flag, times));
             }
             if records_per_detect.is_empty() {
                 break;
@@ -2882,11 +2906,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
     #[allow(clippy::too_many_arguments)]
     fn process_detection_batch(
         &self,
-        (records_per_detect, path, rec_ctx): (
-            Vec<(Value, bool)>,
-            &dyn Display,
-            &RecordBuildContext,
-        ),
+        (records_per_detect, path, rec_ctx): (Vec<ParsedRecord>, &dyn Display, &RecordBuildContext),
         mut detection: detection::Detection,
         timeline: &mut Timeline,
         stored_static: &StoredStatic,
@@ -3247,7 +3267,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                             (is_splunk_json, is_splunk_api_json),
                             &splunk_api_record,
                         ) {
-                            records_per_detect.push((splunk_api_record.to_owned(), false));
+                            records_per_detect.push((splunk_api_record.to_owned(), false, None));
                         }
                     }
                     continue;
@@ -3327,7 +3347,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                     (is_splunk_json, is_splunk_api_json),
                     &data,
                 ) {
-                    records_per_detect.push((data, false));
+                    records_per_detect.push((data, false, None));
                 }
             }
             if records_per_detect.is_empty() {
@@ -3363,7 +3383,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
     /// Convert a chunk of raw JSON records into EvtxRecordInfo structs in parallel on the Tokio
     /// runtime (one task per record).
     async fn create_rec_infos(
-        records_per_detect: Vec<(Value, bool)>,
+        records_per_detect: Vec<ParsedRecord>,
         path: &dyn Display,
         record_keys: Arc<utils::RecordKeys>,
         eventkey_alias: Arc<EventKeyAliasConfig>,
@@ -3373,20 +3393,22 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         let path = Arc::new(path.to_string());
         let threads: Vec<JoinHandle<EvtxRecordInfo>> = {
             let this = records_per_detect.into_iter().map(
-                |(rec, recovered_record_flag)| -> JoinHandle<EvtxRecordInfo> {
+                |(rec, recovered_record_flag, timestamps)| -> JoinHandle<EvtxRecordInfo> {
                     let arc_record_keys = Arc::clone(&record_keys);
                     let arc_path = Arc::clone(&path);
                     let arc_no_pwsh_field_extraction = Arc::clone(&no_pwsh_field_extraction);
                     let arc_eventkey_alias = Arc::clone(&eventkey_alias);
                     spawn(async move {
-                        utils::create_rec_info_with_keys(
+                        let mut rec_info = utils::create_rec_info_with_keys(
                             rec,
                             arc_path.to_string(),
                             &arc_record_keys,
                             &recovered_record_flag,
                             &arc_no_pwsh_field_extraction,
                             &arc_eventkey_alias,
-                        )
+                        );
+                        rec_info.timestamps = timestamps;
+                        rec_info
                     })
                 },
             );

@@ -123,6 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -357,6 +358,34 @@ Linux에서의 단계:
 2. `sudo nano /etc/GeoIP.conf`로 설정 파일을 편집하십시오.
 3. `sudo geoipupdate`로 데이터베이스 파일을 업데이트하십시오.
 4. GeoIP 정보를 추가하려면 `-G /var/lib/GeoIP/`를 추가하십시오.
+
+### 고급 - 레코드 헤더 타임스탬프 확인
+
+`.evtx` 파일의 모든 레코드는 레코드 헤더에 타임스탬프를 저장합니다.
+이는 Hayabusa가 `Timestamp`로 출력하는 이벤트 데이터의 `TimeCreated` 타임스탬프와는 별개입니다.
+`-y, --timestamp-check`를 추가하면 탐지마다 두 타임스탬프를 비교합니다.
+
+출력에 다음 3개의 필드가 추가됩니다:
+
+* `TimestampMatch`: 두 타임스탬프의 차이가 1초 미만이면 `Y`, 1초 이상이면 `N`입니다.
+* `HeaderTimestamp`: 레코드 헤더의 타임스탬프이며, `Timestamp`와 같은 시간 형식과 시간대로 출력됩니다. `TimestampMatch`가 `N`인 경우에만 출력됩니다.
+* `TimestampGap`: 헤더 타임스탬프에서 이벤트 데이터 타임스탬프를 뺀 차이이며, 초 단위로 올림하여 일, 시간, 분, 초로 표시됩니다(예: `5s`, `10m`, `1h10m3s`, `3d4h`). 헤더 타임스탬프가 더 이른 경우 `-`로 시작합니다. `TimestampMatch`가 `N`인 경우에만 출력됩니다.
+
+예시:
+
+```
+hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
+```
+
+참고:
+
+* 헤더 타임스탬프는 이벤트 데이터 타임스탬프와 정확히 일치하지 않는 경우가 많습니다. 보통 1초 미만만큼 늦으며, 그 차이는 대개 15.625밀리초(Windows의 기본 타이머 간격)의 배수입니다. 따라서 1초 미만의 차이는 일치로 간주됩니다.
+* 타임스탬프가 다르다고 해서 로그가 변조되었다는 증거는 아닙니다. 많은 로그에서 헤더 타임스탬프는 이벤트 데이터 타임스탬프보다 늦으며, 로그의 다음 이벤트의 타임스탬프와 같은 경우가 많습니다. 이러한 로그의 마지막 레코드는 헤더 타임스탬프가 비어 있을 수 있으며, 이 경우 3개의 필드는 `-`로 출력됩니다. 비정상적인 차이를 찾으려면 `TimestampGap`을 사용하십시오.
+* Hayabusa는 화면에 표시할 형식으로 변환하기 전에 원래 FILETIME 값을 100나노초 단위로 비교합니다. 두 타임스탬프 중 하나라도 없거나 유효하지 않거나 0이면 세 필드 모두에 `-`가 표시됩니다.
+* JSON/JSONL 출력에서는 `TimestampMatch`가 `Y`인 경우 `HeaderTimestamp`와 `TimestampGap`이 출력되지 않습니다.
+* 사용자 지정 프로필에서 이 열들의 이름을 바꿀 수 있습니다. `-y`가 추가할 열의 이름을 다른 필드에서 이미 사용하고 있다면 스캔 전에 해당 열의 이름을 바꾸세요.
+* `count` 규칙과 상관관계 규칙의 결과는 단일 레코드가 아니므로 3개의 필드는 `-`로 출력됩니다.
+* JSON 로그에는 레코드 헤더가 없으므로 이 옵션은 `-J, --json-input`과 함께 사용할 수 없습니다.
 
 ### `dfir-timeline` 명령어 설정 파일
 

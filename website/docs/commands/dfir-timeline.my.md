@@ -123,6 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -357,6 +358,34 @@ Linux တွင် အဆင့်များ -
 2. `sudo nano /etc/GeoIP.conf` ဖြင့် config file ကို တည်းဖြတ်ပါ။
 3. `sudo geoipupdate` ဖြင့် database file များကို update လုပ်ပါ။
 4. GeoIP အချက်အလက် ထည့်လိုသည့်အခါ `-G /var/lib/GeoIP/` ကို ထည့်ပါ။
+
+### Advanced - Record Header Timestamp Check
+
+`.evtx` ဖိုင်ရှိ record တိုင်းသည် ၎င်း၏ record header တွင် timestamp တစ်ခုကို သိမ်းဆည်းထားပါသည်။
+၎င်းသည် Hayabusa က `Timestamp` အဖြစ် output ထုတ်သော event data ထဲရှိ `TimeCreated` timestamp နှင့် သီးခြားဖြစ်ပါသည်။
+detection တစ်ခုချင်းစီအတွက် timestamp နှစ်ခုကို နှိုင်းယှဉ်ရန် `-y, --timestamp-check` ကို ထည့်ပါ။
+
+output တွင် အောက်ပါ field ၃ ခုကို ထည့်ပါမည် -
+
+* `TimestampMatch`: timestamp နှစ်ခု၏ ကွာခြားချက်သည် တစ်စက္ကန့်အောက် ဖြစ်လျှင် `Y`၊ တစ်စက္ကန့် သို့မဟုတ် ထို့ထက်ပို၍ ကွာလျှင် `N` ဖြစ်ပါသည်။
+* `HeaderTimestamp`: record header ထဲရှိ timestamp ဖြစ်ပြီး `Timestamp` နှင့် တူညီသော time format နှင့် time zone ဖြင့် output ထုတ်ပါသည်။ `TimestampMatch` သည် `N` ဖြစ်မှသာ output ထုတ်ပါမည်။
+* `TimestampGap`: header timestamp မှ event data timestamp ကို နုတ်ထားသော ကွာခြားချက်ဖြစ်ပြီး စက္ကန့်အပြည့်သို့ အပေါ်ဘက် round up လုပ်ကာ ရက်၊ နာရီ၊ မိနစ်နှင့် စက္ကန့်ဖြင့် ရေးပါသည် (ဥပမာ - `5s`၊ `10m`၊ `1h10m3s`၊ `3d4h`)။ header timestamp က စောနေလျှင် `-` ဖြင့် စပါသည်။ `TimestampMatch` သည် `N` ဖြစ်မှသာ output ထုတ်ပါမည်။
+
+ဥပမာ -
+
+```
+hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
+```
+
+မှတ်ချက်များ -
+
+* header timestamp သည် event data timestamp နှင့် အတိအကျ တူညီလေ့မရှိပါ။ ပုံမှန်အားဖြင့် တစ်စက္ကန့်၏ အပိုင်းအစခန့် နောက်ကျပြီး ကွာခြားချက်သည် 15.625 millisecond (Windows ၏ default timer interval) ၏ ဆတိုးကိန်း ဖြစ်လေ့ရှိပါသည်။ ထို့ကြောင့် တစ်စက္ကန့်အောက် ကွာခြားချက်များကို ကိုက်ညီသည်ဟု သတ်မှတ်ပါသည်။
+* timestamp များ မတူညီခြင်းသည် log ကို ပြင်ဆင်ခဲ့ကြောင်း သက်သေမပြပါ။ log အများအပြားတွင် header timestamp သည် event data timestamp ထက် နောက်ကျပြီး log ထဲရှိ နောက် event ၏ timestamp နှင့် တူညီလေ့ရှိပါသည်။ ထိုသို့သော log ၏ နောက်ဆုံး record တွင် header timestamp လွတ်နေနိုင်ပြီး ထိုအခါ field ၃ ခုလုံးကို `-` အဖြစ် output ထုတ်ပါမည်။ ပုံမှန်မဟုတ်သော ကွာခြားချက်များကို ရှာရန် `TimestampGap` ကို အသုံးပြုပါ။
+* Hayabusa သည် အချိန်ဖော်ပြပုံကို မပြောင်းမီ မူရင်း FILETIME တန်ဖိုးများကို 100 ns တိကျမှုဖြင့် နှိုင်းယှဉ်ပါသည်။ timestamp တစ်ခုခု ပျောက်နေပါက၊ မမှန်ကန်ပါက သို့မဟုတ် သုညဖြစ်ပါက field သုံးခုလုံးတွင် `-` ကို ပြပါသည်။
+* JSON/JSONL output တွင် `TimestampMatch` သည် `Y` ဖြစ်လျှင် `HeaderTimestamp` နှင့် `TimestampGap` ကို ချန်လှပ်ထားပါသည်။
+* စိတ်ကြိုက် profile တွင် ဤကော်လံအမည်များကို ပြောင်းနိုင်ပါသည်။ `-y` က ထည့်မည့်ကော်လံအမည်ကို အခြား field တစ်ခုက သုံးထားပြီးဖြစ်ပါက scan မလုပ်မီ ထိုကော်လံအမည်ကို ပြောင်းပါ။
+* `count` rule များနှင့် correlation rule များ၏ ရလဒ်များသည် record တစ်ခုတည်း မဟုတ်သောကြောင့် field ၃ ခုလုံးကို `-` အဖြစ် output ထုတ်ပါမည်။
+* JSON log များတွင် record header မရှိသောကြောင့် ဤ option ကို `-J, --json-input` နှင့် တွဲ၍ အသုံးမပြုနိုင်ပါ။
 
 ### `dfir-timeline` command config files
 

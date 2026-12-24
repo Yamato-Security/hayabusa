@@ -123,6 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -357,6 +358,34 @@ Etapas no Linux:
 2. Edite o arquivo de configuração com `sudo nano /etc/GeoIP.conf`.
 3. Atualize os arquivos do banco de dados com `sudo geoipupdate`.
 4. Adicione `-G /var/lib/GeoIP/` quando quiser adicionar informações de GeoIP.
+
+### Avançado - Verificação do Timestamp do Cabeçalho do Registro
+
+Cada registro de um arquivo `.evtx` armazena um timestamp no cabeçalho do registro.
+Ele é separado do timestamp `TimeCreated` dos dados do evento, que o Hayabusa exibe como `Timestamp`.
+Adicione `-y, --timestamp-check` para comparar os dois timestamps em cada detecção.
+
+Os 3 campos a seguir são adicionados à saída:
+
+* `TimestampMatch`: `Y` quando os dois timestamps estão a menos de um segundo de distância e `N` quando estão a um segundo ou mais.
+* `HeaderTimestamp`: O timestamp do cabeçalho do registro, no mesmo formato de hora e fuso horário de `Timestamp`. Exibido somente quando `TimestampMatch` é `N`.
+* `TimestampGap`: O timestamp do cabeçalho menos o timestamp dos dados do evento, arredondado para cima em segundos inteiros e escrito em dias, horas, minutos e segundos (ex.: `5s`, `10m`, `1h10m3s`, `3d4h`). Começa com `-` quando o timestamp do cabeçalho é anterior. Exibido somente quando `TimestampMatch` é `N`.
+
+Exemplo:
+
+```
+hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
+```
+
+Observações:
+
+* O timestamp do cabeçalho muitas vezes não é exatamente igual ao timestamp dos dados do evento. Normalmente ele é posterior por uma fração de segundo, muitas vezes um múltiplo de 15,625 milissegundos (o intervalo padrão do timer do Windows). Por isso, diferenças menores que um segundo contam como correspondência.
+* Timestamps diferentes não provam que um log foi adulterado. Em muitos logs, o timestamp do cabeçalho é posterior ao timestamp dos dados do evento e costuma ser igual ao timestamp do próximo evento do log. O último registro desse tipo de log pode ter o timestamp do cabeçalho vazio, e os 3 campos são então exibidos como `-`. Use `TimestampGap` para procurar diferenças incomuns.
+* O Hayabusa compara os valores FILETIME originais com precisão de 100 ns antes de formatar os timestamps. Se um dos timestamps estiver ausente, for inválido ou tiver valor zero, os três campos exibirão `-`.
+* Com a saída JSON/JSONL, `HeaderTimestamp` e `TimestampGap` são omitidos quando `TimestampMatch` é `Y`.
+* Perfis personalizados permitem renomear essas colunas. Se outro campo já usar o nome de uma coluna que `-y` vai adicionar, renomeie a coluna existente antes da análise.
+* Os resultados das regras `count` e das regras de correlação não são um único registro, então os 3 campos são exibidos como `-`.
+* Esta opção não pode ser usada com `-J, --json-input`, porque logs JSON não têm cabeçalhos de registro.
 
 ### Arquivos de configuração do comando `dfir-timeline`
 

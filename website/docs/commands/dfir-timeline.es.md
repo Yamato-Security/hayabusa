@@ -123,6 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -357,6 +358,34 @@ Pasos en Linux:
 2. Edite el archivo de configuración con `sudo nano /etc/GeoIP.conf`.
 3. Actualice los archivos de la base de datos con `sudo geoipupdate`.
 4. Añada `-G /var/lib/GeoIP/` cuando desee añadir información de GeoIP.
+
+### Avanzado - Comprobación de la marca de tiempo del encabezado del registro
+
+Cada registro de un archivo `.evtx` guarda una marca de tiempo en su encabezado.
+Es distinta de la marca de tiempo `TimeCreated` de los datos del evento, que Hayabusa muestra como `Timestamp`.
+Añada `-y, --timestamp-check` para comparar las dos marcas de tiempo en cada detección.
+
+Se añaden los siguientes 3 campos a la salida:
+
+* `TimestampMatch`: `Y` cuando las dos marcas de tiempo están a menos de un segundo de distancia y `N` cuando están a un segundo o más.
+* `HeaderTimestamp`: La marca de tiempo del encabezado del registro, en el mismo formato de hora y la misma zona horaria que `Timestamp`. Solo se muestra cuando `TimestampMatch` es `N`.
+* `TimestampGap`: La marca de tiempo del encabezado menos la de los datos del evento, redondeada hacia arriba a segundos enteros y expresada en días, horas, minutos y segundos (ej.: `5s`, `10m`, `1h10m3s`, `3d4h`). Empieza por `-` cuando la marca de tiempo del encabezado es anterior. Solo se muestra cuando `TimestampMatch` es `N`.
+
+Ejemplo:
+
+```
+hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
+```
+
+Notas:
+
+* La marca de tiempo del encabezado no suele coincidir exactamente con la de los datos del evento. Normalmente es posterior por una fracción de segundo, a menudo un múltiplo de 15,625 milisegundos (el intervalo predeterminado del temporizador de Windows). Por eso, las diferencias de menos de un segundo cuentan como coincidencia.
+* Que las marcas de tiempo sean distintas no demuestra que un log haya sido manipulado. En muchos logs, la marca de tiempo del encabezado es posterior a la de los datos del evento y suele coincidir con la marca de tiempo del siguiente evento del log. El último registro de esos logs puede tener la marca de tiempo del encabezado vacía, y entonces los 3 campos se muestran como `-`. Use `TimestampGap` para buscar diferencias inusuales.
+* Hayabusa compara los valores FILETIME originales con una precisión de 100 ns antes de darles formato. Si alguna de las marcas de tiempo falta, no es válida o vale cero, los tres campos muestran `-`.
+* Con la salida JSON/JSONL, `HeaderTimestamp` y `TimestampGap` se omiten cuando `TimestampMatch` es `Y`.
+* Los perfiles personalizados permiten cambiar los nombres de estas columnas. Si otro campo ya utiliza el nombre de una columna que `-y` va a añadir, cambie el nombre de la columna existente antes del análisis.
+* Los resultados de las reglas `count` y de las reglas de correlación no son un único registro, por lo que los 3 campos se muestran como `-`.
+* Esta opción no se puede usar junto con `-J, --json-input`, porque los logs JSON no tienen encabezados de registro.
 
 ### Archivos de configuración del comando `dfir-timeline`
 

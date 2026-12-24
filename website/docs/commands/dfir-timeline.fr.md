@@ -123,6 +123,7 @@ General Options:
   -s, --sort                           Sort results before saving the file (warning: this uses much more memory!)
       --target-file-ext <FILE-EXT...>  Specify additional evtx file extensions (ex: evtx_data)
       --threads <NUMBER>               Number of threads (default: optimal number for performance)
+  -y, --timestamp-check                Flag record header and event timestamps that differ by at least one second
   -V, --validate-checksums             Enable checksum validation
 
 Filtering:
@@ -357,6 +358,34 @@ Vous pouvez installer l'outil MaxMind `geoipupdate` [ici](https://github.com/max
 2. Modifiez le fichier de configuration avec `sudo nano /etc/GeoIP.conf`.
 3. Mettez à jour les fichiers de base de données avec `sudo geoipupdate`.
 4. Ajoutez `-G /var/lib/GeoIP/` lorsque vous voulez ajouter des informations GeoIP.
+
+### Avancé - Vérification de l'horodatage de l'en-tête des enregistrements
+
+Chaque enregistrement d'un fichier `.evtx` stocke un horodatage dans son en-tête.
+Il est distinct de l'horodatage `TimeCreated` des données de l'événement, que Hayabusa affiche dans `Timestamp`.
+Ajoutez `-y, --timestamp-check` pour comparer les deux horodatages pour chaque détection.
+
+Les 3 champs suivants sont ajoutés à la sortie :
+
+* `TimestampMatch` : `Y` lorsque les deux horodatages sont espacés de moins d'une seconde et `N` lorsqu'ils sont espacés d'une seconde ou plus.
+* `HeaderTimestamp` : L'horodatage de l'en-tête de l'enregistrement, dans le même format d'heure et le même fuseau horaire que `Timestamp`. Uniquement affiché lorsque `TimestampMatch` vaut `N`.
+* `TimestampGap` : L'horodatage de l'en-tête moins celui des données de l'événement, arrondi à la seconde supérieure et exprimé en jours, heures, minutes et secondes (ex. : `5s`, `10m`, `1h10m3s`, `3d4h`). Il commence par `-` lorsque l'horodatage de l'en-tête est antérieur. Uniquement affiché lorsque `TimestampMatch` vaut `N`.
+
+Exemple :
+
+```
+hayabusa.exe dfir-timeline -d ../hayabusa-sample-evtx -w -y -o results.csv
+```
+
+Remarques :
+
+* L'horodatage de l'en-tête ne correspond souvent pas exactement à celui des données de l'événement. Il est généralement plus tardif d'une fraction de seconde, souvent un multiple de 15,625 millisecondes (l'intervalle par défaut du minuteur de Windows). Les écarts de moins d'une seconde sont donc considérés comme une correspondance.
+* Des horodatages différents ne prouvent pas qu'un journal a été falsifié. Dans de nombreux journaux, l'horodatage de l'en-tête est postérieur à celui des données de l'événement et correspond souvent à l'horodatage de l'événement suivant du journal. Le dernier enregistrement d'un tel journal peut avoir un horodatage d'en-tête vide, et les 3 champs sont alors affichés comme `-`. Utilisez `TimestampGap` pour repérer les écarts inhabituels.
+* Hayabusa compare les valeurs FILETIME d’origine avec une précision de 100 ns avant leur mise en forme. Si l’un des horodatages est absent, invalide ou égal à zéro, les trois champs affichent `-`.
+* Avec la sortie JSON/JSONL, `HeaderTimestamp` et `TimestampGap` sont omis lorsque `TimestampMatch` vaut `Y`.
+* Les profils personnalisés permettent de renommer ces colonnes. Si un autre champ utilise déjà le nom d’une colonne que `-y` doit ajouter, renommez la colonne existante avant l’analyse.
+* Les résultats des règles `count` et des règles de corrélation ne correspondent pas à un seul enregistrement, les 3 champs sont donc affichés comme `-`.
+* Cette option ne peut pas être utilisée avec `-J, --json-input`, car les journaux JSON n'ont pas d'en-têtes d'enregistrement.
 
 ### Fichiers de configuration de la commande `dfir-timeline`
 
