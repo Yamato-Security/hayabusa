@@ -13,7 +13,7 @@
 
 [package]
 name = "hayabusa"
-version = "4.5.2"
+version = "4.6.0"
 repository = "https://github.com/Yamato-Security/hayabusa"
 authors = ["Yamato Security @SecurityYamato"]
 license = "RPL-1.5"
@@ -63,7 +63,7 @@ itertools = "*"
 krapslog = "0.6"
 lazy_static = "1.5.*"
 libmimalloc-sys = { version = "*",  features = ["extended"] }
-maxminddb = "0.33"
+maxminddb = "0.34"
 memchr = "2.*"
 mimalloc = { version = "*", default-features = false }
 nested="*"
@@ -91,12 +91,12 @@ encoding_rs = "0.8.35"
 uuid = { version = "1.29.3", features = ["v4"] }
 same-file = "1"
 
-# Juntei's portable read-only NTFS image API, using its RPL-1.5 license option.
-ys_vhdx_mount = { package = "ys-vhdx-mount", git = "https://github.com/Yamato-Security/ys-vhdx-parser", rev = "7d6ba875f245aa787f34d8132fd8451d72d57386" }
+# Juntei's portable read-only NTFS image API, using its RPL-1.5 license option (v1.5.0 tag).
+ys_vhdx_mount = { package = "ys-vhdx-mount", git = "https://github.com/Yamato-Security/ys-vhdx-parser", rev = "49953b00dd5c4fad83141ca9ffa6ce0b662a43ed" }
 
 # Read-only EWF container decoding, under its RPL-1.5 option with the Apache-2.0 component.
-# The existing NTFS API provides file streams.
-ewf_image = { package = "ys-e01-parser", git = "https://github.com/Yamato-Security/ys-e01-parser", rev = "59fc3fb692418bedbde907a47684dca62f679d70", default-features = false, features = ["verify"] }
+# The existing NTFS API provides file streams (v1.0.0 tag).
+ewf_image = { package = "ys-e01-parser", git = "https://github.com/Yamato-Security/ys-e01-parser", rev = "9c48972923556400f80f8440adc0169ab98b23ed", default-features = false, features = ["verify"] }
 
 [dev-dependencies]
 tempfile = "3"
