@@ -3,7 +3,7 @@
 !!! info "情報"
     このページはプロジェクトの [`CHANGELOG.md`](https://github.com/Yamato-Security/hayabusa/blob/main/CHANGELOG-Japanese.md) を反映したものです。ダウンロードは [リリースページ](https://github.com/Yamato-Security/hayabusa/releases) をご覧ください。
 
-## 未リリース
+## 4.6.0 [2026/12/25] - Christmas Release
 
 **新機能:**
 
@@ -28,6 +28,10 @@
 - `update-rules` がgitと同じプロキシ設定（gitの設定の `http.proxy`、環境変数 `https_proxy` と `no_proxy`）を使うようにした。これまではルールのダウンロード時にこれらの設定を無視してGitHubに直接接続していたため、プロキシ経由でしか外部に接続できないネットワークでは失敗していた。 (#2006) (@Patriqueoostrom)
 - ルールや設定の更新に失敗した場合に0以外の終了コードを返すようにした。フェッチに失敗してもローカルのルールの変更は失われず、ダウンロードに失敗してもライブレスポンス版の既存ファイルは保持される。 (#2010) (@YamatoSecurity)
 - `head` や `less` などが標準出力の読み取りを途中で終了すると、Hayabusaが異常終了する問題を修正した。エラーを表示せずに終了し、ファイルへの出力を指定した場合は最後まで書き込むようにした。 (#2009) (@YamatoSecurity)
+
+**その他:**
+
+- Rustの依存クレートを更新し、VHDXとE01イメージのリーダー（`ys-vhdx-mount`）を1.5.0に、GeoIPリーダー（`maxminddb`）を0.34に更新した。VHDXとE01イメージのスキャン時に、これまで何も表示せずにスキップしていたBitLocker、BitLocker To Go、ReFSのパーティションと、イメージの末尾を越えるパーティションを表示するようになった。ネイティブ4KiBセクターのNTFSボリュームも読み取れるようになった。Linuxで `update-rules` が使用するOpenSSLライブラリは4.1になった。 (@YamatoSecurity)
 
 ## 4.5.2 [2026/12/08] - December Release
 

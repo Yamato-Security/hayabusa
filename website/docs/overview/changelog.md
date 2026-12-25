@@ -3,7 +3,7 @@
 !!! info
     This page mirrors the project [`CHANGELOG.md`](https://github.com/Yamato-Security/hayabusa/blob/main/CHANGELOG.md). See the [Releases page](https://github.com/Yamato-Security/hayabusa/releases) for downloads.
 
-## Unreleased
+## 4.6.0 [2026/12/25] - Christmas Release
 
 **New Features:**
 
@@ -28,6 +28,10 @@
 - `update-rules` now uses the same proxy settings as git: `http.proxy` in the git config and the `https_proxy` and `no_proxy` environment variables. Previously, it ignored them when downloading the rules and connected to GitHub directly, so it failed on networks that only allow traffic through a proxy. (#2006) (@Patriqueoostrom)
 - A failed rule or configuration update now returns a nonzero exit code. A blocked fetch no longer resets local rule edits, and failed downloads leave the existing live response files in place. (#2010) (@YamatoSecurity)
 - Fixed a crash when a program such as `head` or `less` stops reading Hayabusa’s output. Hayabusa now stops quietly and still finishes any requested file exports. (#2009) (@YamatoSecurity)
+
+**Other:**
+
+- Updated the Rust dependencies, including the VHDX and E01 image reader (`ys-vhdx-mount`) to 1.5.0 and the GeoIP reader (`maxminddb`) to 0.34. When scanning VHDX and E01 images, Hayabusa now lists BitLocker, BitLocker To Go and ReFS partitions, which it skipped silently before, and partitions that extend past the end of the image. It also reads NTFS volumes with native 4 KiB sectors. The OpenSSL library that `update-rules` uses on Linux is now 4.1. (@YamatoSecurity)
 
 ## 4.5.2 [2026/12/08] - December Release
 
