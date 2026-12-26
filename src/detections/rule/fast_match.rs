@@ -165,7 +165,10 @@ pub fn check_fast_match(
                 }
             }
             FastMatch::Contains(s) | FastMatch::AllOnly(s) => {
-                if pipes.contains(&PipeElement::Cased) {
+                if pipes.contains(&PipeElement::Cased)
+                    || pipes.contains(&PipeElement::Base64)
+                    || pipes.contains(&PipeElement::Base64offset)
+                {
                     Some(utils::contains_str(event_value_str, s))
                 } else {
                     Some(utils::contains_str(&event_value_str.to_lowercase(), s))

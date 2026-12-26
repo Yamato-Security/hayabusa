@@ -2953,6 +2953,62 @@ fn test_base64offset_contains_not_match() {
 }
 
 #[test]
+fn test_base64_contains_is_case_sensitive() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection:
+                Payload|base64|contains:
+                    - "http://"
+        details: 'command=%CommandLine%'
+        "#;
+    let valid = r#"{"Event": {"System": {"EventID": 4103, "Channel": "Security"}, "EventData": {"Payload": "aHR0cDovLw"}}}"#;
+    let wrong_case = r#"{"Event": {"System": {"EventID": 4103, "Channel": "Security"}, "EventData": {"Payload": "AHR0CDOVLW"}}}"#;
+    check_select(rule_str, valid, true);
+    check_select(rule_str, wrong_case, false);
+}
+
+#[test]
+fn test_base64_contains_cased_stays_base64_encoded() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection:
+                Payload|base64|contains|cased:
+                    - "http://"
+        details: 'command=%CommandLine%'
+        "#;
+    let encoded = r#"{"Event": {"System": {"EventID": 4103, "Channel": "Security"}, "EventData": {"Payload": "aHR0cDovLw"}}}"#;
+    let plaintext = r#"{"Event": {"System": {"EventID": 4103, "Channel": "Security"}, "EventData": {"Payload": "http://"}}}"#;
+    check_select(rule_str, encoded, true);
+    check_select(rule_str, plaintext, false);
+}
+
+#[test]
+fn test_base64offset_single_byte_and_empty_patterns() {
+    let single_byte = r#"
+        enabled: true
+        detection:
+            selection:
+                Payload|base64offset|contains:
+                    - "a"
+        details: 'x'
+        "#;
+    let unrelated = r#"{"Event": {"System": {"EventID": 4103, "Channel": "Security"}, "EventData": {"Payload": "zzzz"}}}"#;
+    check_select(single_byte, unrelated, false);
+
+    let empty = r#"
+        enabled: true
+        detection:
+            selection:
+                Payload|base64offset|contains:
+                    - ""
+        details: 'x'
+        "#;
+    check_select(empty, unrelated, false);
+}
+
+#[test]
 fn test_cidr_ipv4_detect() {
     // IPs matching CIDR.
     let rule_str = r#"
