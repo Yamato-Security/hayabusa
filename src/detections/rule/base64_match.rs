@@ -35,6 +35,9 @@ pub fn convert_to_base64_str(
             Ok(b64_str) => {
                 let b64_s_null_filtered = b64_str.replace('\0', "");
                 let b64_offset_contents = base64_offset(offset, b64_str, b64_s_null_filtered);
+                if b64_offset_contents.is_empty() {
+                    continue;
+                }
                 if let Some(fm) = convert_to_fast_match(&format!("*{b64_offset_contents}*"), false)
                 {
                     fastmatches.extend(fm);
@@ -104,31 +107,17 @@ fn make_base64_str(
 ///   padding the last group is complete and nothing is dropped (find() returns None and
 ///   unwrap_or_default() yields 0, which selects the fall-through arm).
 fn base64_offset(offset: usize, b64_str: String, b64_str_null_filtered: String) -> String {
-    match b64_str.find('=').unwrap_or_default() % 4 {
-        2 => {
-            if offset == 0 {
-                b64_str_null_filtered[..b64_str_null_filtered.len() - 3].to_string()
-            } else {
-                b64_str_null_filtered[(offset + 1)..b64_str_null_filtered.len() - 3].to_string()
-            }
-        }
-        3 => {
-            if offset == 0 {
-                b64_str_null_filtered[..b64_str_null_filtered.len() - 2].to_string()
-            } else {
-                b64_str_null_filtered.replace('\0', "")
-                    [(offset + 1)..b64_str_null_filtered.len() - 2]
-                    .to_string()
-            }
-        }
-        _ => {
-            if offset == 0 {
-                b64_str_null_filtered
-            } else {
-                b64_str_null_filtered[(offset + 1)..].to_string()
-            }
-        }
+    let start = if offset == 0 { 0 } else { offset + 1 };
+    let trim_end = match b64_str.find('=').unwrap_or_default() % 4 {
+        2 => 3,
+        3 => 2,
+        _ => 0,
+    };
+    let end = b64_str_null_filtered.len().saturating_sub(trim_end);
+    if start >= end {
+        return String::new();
     }
+    b64_str_null_filtered[start..end].to_string()
 }
 
 /// Base64-encodes `input` as UTF-8 without padding, so that the result can be used as a substring
@@ -337,5 +326,26 @@ mod tests {
         // Special UTF-8 characters
         assert_eq!(to_base64_utf8("🎉"), "8J+OiQ");
         assert_eq!(to_base64_utf8("café"), "Y2Fmw6k");
+    }
+
+    #[test]
+    fn test_convert_to_base64_str_empty_does_not_panic() {
+        let mut err_msgs = vec![];
+        assert_eq!(convert_to_base64_str(None, "", &mut err_msgs), None);
+        assert!(err_msgs.is_empty());
+    }
+
+    #[test]
+    fn test_convert_to_base64_str_single_byte_skips_empty_variant() {
+        let mut err_msgs = vec![];
+        let matches = convert_to_base64_str(None, "a", &mut err_msgs).unwrap();
+        assert!(err_msgs.is_empty());
+        assert_eq!(
+            matches,
+            vec![
+                FastMatch::Contains("Y".to_string()),
+                FastMatch::Contains("h".to_string()),
+            ]
+        );
     }
 }

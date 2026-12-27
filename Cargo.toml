@@ -13,7 +13,7 @@
 
 [package]
 name = "hayabusa"
-version = "4.6.0"
+version = "4.6.1"
 repository = "https://github.com/Yamato-Security/hayabusa"
 authors = ["Yamato Security @SecurityYamato"]
 license = "RPL-1.5"

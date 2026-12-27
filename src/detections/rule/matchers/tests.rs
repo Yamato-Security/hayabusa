@@ -2953,6 +2953,90 @@ fn test_base64offset_contains_not_match() {
 }
 
 #[test]
+fn test_base64_contains_is_case_sensitive() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection:
+                Payload|base64|contains:
+                    - "http://"
+        details: 'command=%CommandLine%'
+        "#;
+    let valid = r#"{"Event": {"System": {"EventID": 4103, "Channel": "Security"}, "EventData": {"Payload": "aHR0cDovLw"}}}"#;
+    let wrong_case = r#"{"Event": {"System": {"EventID": 4103, "Channel": "Security"}, "EventData": {"Payload": "AHR0CDOVLW"}}}"#;
+    check_select(rule_str, valid, true);
+    check_select(rule_str, wrong_case, false);
+}
+
+#[test]
+fn test_base64_contains_cased_stays_base64_encoded() {
+    let rule_str = r#"
+        enabled: true
+        detection:
+            selection:
+                Payload|base64|contains|cased:
+                    - "http://"
+        details: 'command=%CommandLine%'
+        "#;
+    let encoded = r#"{"Event": {"System": {"EventID": 4103, "Channel": "Security"}, "EventData": {"Payload": "aHR0cDovLw"}}}"#;
+    let plaintext = r#"{"Event": {"System": {"EventID": 4103, "Channel": "Security"}, "EventData": {"Payload": "http://"}}}"#;
+    check_select(rule_str, encoded, true);
+    check_select(rule_str, plaintext, false);
+}
+
+fn check_base64_selection(selection: &str, payload: &str, expected: bool) {
+    let rule = format!("enabled: true\ndetection:\n  selection:\n    Payload|{selection}");
+    let record = serde_json::json!({
+        "Event": {"System": {"EventID": 4103, "Channel": "Security"}, "EventData": {"Payload": payload}}
+    });
+    check_select(&rule, &record.to_string(), expected);
+}
+
+#[test]
+fn test_base64_short_valid_patterns() {
+    // A single character can represent multiple bytes before the Base64 step.
+    check_base64_selection("base64|contains: 'a'", "YQ==", true);
+    check_base64_selection("base64|contains: 'a'", "Yg==", false);
+    check_base64_selection("base64offset|contains: 'á'", "w6E=", true);
+    check_base64_selection("wide|base64offset|contains: 'a'", "YQA=", true);
+    check_base64_selection("utf16be|base64offset|contains: 'a'", "AGE=", true);
+}
+
+#[test]
+fn test_base64_contains_all_requires_every_encoded_value() {
+    for encoding in ["base64", "base64offset"] {
+        let selection = format!("{encoding}|contains|all: ['cat', 'dog']");
+        check_base64_selection(&selection, "Y2F0ZG9n", true); // catdog
+        check_base64_selection(&selection, "Y2F0", false); // cat only
+        check_base64_selection(&selection, "ZG9n", false); // dog only
+        check_base64_selection(&selection, "y2f0zg9N", false);
+        check_base64_selection(&selection, "catdog", false);
+    }
+}
+
+#[test]
+fn test_base64offset_all_allows_independent_alignments() {
+    let selection = "base64offset|contains|all: ['cat', 'dog']";
+    check_base64_selection(selection, "Y2F0eGRvZw==", true); // catxdog
+    check_base64_selection(selection, "Y2F0eHhkb2c=", true); // catxxdog
+    let negated = "base64offset|contains|all|neq: ['cat', 'dog']";
+    check_base64_selection(negated, "Y2F0eGRvZw==", false);
+    check_base64_selection(negated, "Y2F0", true);
+}
+
+#[test]
+fn test_base64_contains_all_with_utf16_and_cased() {
+    for encoding in ["base64", "base64offset"] {
+        let selection = format!("wide|{encoding}|contains|all: ['cat', 'dog']");
+        check_base64_selection(&selection, "YwBhAHQAZABvAGcA", true);
+        check_base64_selection(&selection, "Y2F0ZG9n", false);
+        let reordered = format!("all|wide|{encoding}|contains|cased: ['cat', 'dog']");
+        check_base64_selection(&reordered, "YwBhAHQAZABvAGcA", true);
+        check_base64_selection(&reordered, "YwBhAHQA", false);
+    }
+}
+
+#[test]
 fn test_cidr_ipv4_detect() {
     // IPs matching CIDR.
     let rule_str = r#"

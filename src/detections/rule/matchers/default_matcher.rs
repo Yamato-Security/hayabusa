@@ -181,6 +181,46 @@ impl MatchPlan {
         Some(plan)
     }
 
+    /// A regex fallback would search for plaintext if an encoded contains search failed
+    /// to compile. Reject invalid patterns at rule load, before matching any events.
+    fn for_pattern(pipes: &[PipeElement], pattern: &str) -> Result<Option<Self>, &'static str> {
+        let plan = Self::from_pipes(pipes);
+        let encoded = pipes
+            .iter()
+            .any(|p| matches!(p, PipeElement::Base64 | PipeElement::Base64offset));
+        if encoded && pattern.is_empty() {
+            return Err("Base64 patterns cannot be empty.");
+        }
+        // At offset 1 a single byte supplies no complete Base64 character. Any nonempty
+        // UTF-16 input already supplies at least two bytes, even for one ASCII character.
+        if pattern.len() == 1
+            && plan
+                .as_ref()
+                .is_some_and(|p| p.encoding == Encoding::Base64offset && p.utf16 == Utf16Kind::None)
+        {
+            return Err("base64offset requires at least 2 bytes before Base64 encoding.");
+        }
+        if !encoded || !pipes.contains(&PipeElement::Contains) {
+            if pipes.len() >= 4 {
+                return Err("Multiple pipe elements cannot be used.");
+            }
+            return Ok(plan);
+        }
+
+        // Allow one encoding and one contains, plus optional UTF-16, cased and all.
+        // The count also excludes duplicate or conflicting modifiers after normalization.
+        let unsupported = "Unsupported Base64 modifier combination. Check for duplicate or incompatible modifiers.";
+        let plan = plan.ok_or(unsupported)?;
+        let expected = 2
+            + usize::from(plan.utf16 != Utf16Kind::None)
+            + usize::from(plan.cased)
+            + usize::from(plan.all);
+        if plan.windash || pipes.len() != expected {
+            return Err(unsupported);
+        }
+        Ok(Some(plan))
+    }
+
     /// Builds the `FastMatch` list for a recognized plan, or `None` when the fast path does not
     /// handle the combination (the caller then falls back to the regex path). Windash uses one
     /// compact regex rather than materializing every permutation as fast matchers.
@@ -234,17 +274,19 @@ impl MatchPlan {
             }
             Encoding::Base64 => {
                 // |base64|contains, optionally UTF-16-encoded first (|utf16|base64|contains).
-                if self.wrap != Wrap::Contains || self.cased || self.windash || self.all {
+                // Base64 is already case-sensitive. The selection tree handles |all across
+                // children, so each leaf still searches for its own encoded value.
+                if self.wrap != Wrap::Contains || self.windash {
                     return None;
                 }
                 let encoded = encoding::base64_encoded(&self.utf16, pattern[0].as_str());
                 let wrapped = wrap_pattern(&PipeElement::Contains, encoded);
-                convert_to_fast_match(&wrapped, true)
+                convert_to_fast_match(&wrapped, false)
             }
             Encoding::Base64offset => {
                 // |base64offset|contains (all three byte-alignment variants), optionally UTF-16
                 // encoded first. Plain |utf16| tries both byte orders.
-                if self.wrap != Wrap::Contains || self.cased || self.windash || self.all {
+                if self.wrap != Wrap::Contains || self.windash {
                     return None;
                 }
                 encoding::base64offset_fast_match(&self.utf16, pattern[0].as_str(), err_msgs)
@@ -377,31 +419,26 @@ impl LeafMatcher for DefaultMatcher {
         if !err_msgs.is_empty() {
             return Err(err_msgs);
         }
-        // Four or more pipe modifiers are not supported.
-        if self.pipes.len() >= 4 {
-            let errmsg = format!(
-                "Multiple pipe elements cannot be used. key:{}",
+        let plan = MatchPlan::for_pattern(&self.pipes, &pattern[0]).map_err(|reason| {
+            vec![format!(
+                "{reason} [key:{}]",
                 utils::concat_selection_key(key_list)
-            );
-            return Err(vec![errmsg]);
+            )]
+        })?;
+        self.fast_match = plan.and_then(|plan| plan.build_fast_match(&pattern, &mut err_msgs));
+        if !err_msgs.is_empty() {
+            return Err(err_msgs);
         }
-        // Normalize the pipe modifiers into a canonical MatchPlan and build the fast matcher from
-        // it in one pass, replacing the former hand-enumerated table of pipe-count/tuple cases. An
-        // unrecognized combination yields no fast matcher and the regex path below handles it.
-        self.fast_match = MatchPlan::from_pipes(&self.pipes)
-            .and_then(|plan| plan.build_fast_match(&pattern, &mut err_msgs));
 
-        if self.fast_match.is_some()
-            && matches!(
-                &self.fast_match.as_ref().unwrap()[0],
-                FastMatch::Exact(_) | FastMatch::Contains(_)
-            )
-            && !self.key_list.is_empty()
+        if matches!(
+            self.fast_match.as_deref(),
+            Some([FastMatch::Exact(_) | FastMatch::Contains(_), ..])
+        ) && !self.key_list.is_empty()
             && !self.pipes.contains(&PipeElement::Windash)
         {
             // No regex needs to be compiled when the pattern was fully replaced with a
-            // FastMatch::Exact/Contains search. (Grep searches with an empty key list still need
-            // the regex, so they are excluded here.)
+            // FastMatch::Exact/Contains search.
+            // (Grep searches with an empty key list still need the regex, so they are excluded.)
             return Ok(());
         }
         let is_eqfield = self.pipes.iter().any(|pipe_element| {
