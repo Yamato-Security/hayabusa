@@ -3,6 +3,12 @@
 !!! info
     This page mirrors the project [`CHANGELOG.md`](https://github.com/Yamato-Security/hayabusa/blob/main/CHANGELOG.md). See the [Releases page](https://github.com/Yamato-Security/hayabusa/releases) for downloads.
 
+## 4.6.1 [2026/12/27] - Christmas Release
+
+**Bug Fixes:**
+
+- Base64 matching in Sigma rules is now case-sensitive. `|base64|contains` and `|base64offset|contains` now check every encoded value when combined with `|all`. Hayabusa rejects empty Base64 patterns and one-byte `base64offset` inputs when loading rules to prevent missed detections and false positives. (#2016) (@h4sec) (@YamatoSecurity)
+
 ## 4.6.0 [2026/12/25] - Christmas Release
 
 **New Features:**

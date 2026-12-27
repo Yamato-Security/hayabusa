@@ -1,5 +1,11 @@
 # 変更点
 
+## 4.6.1 [2026/12/27] - Christmas Release
+
+**バグ修正:**
+
+- SigmaルールのBase64照合で大文字と小文字を区別するようにした。`|base64|contains` と `|base64offset|contains` を `|all` と組み合わせた場合に、エンコードした各値をすべて照合するようにした。検知漏れや誤検知を防ぐため、空のBase64パターンと1バイトの `base64offset` の値は、ルールの読み込み時にエラーとするようにした。 (#2016) (@h4sec) (@YamatoSecurity)
+
 ## 4.6.0 [2026/12/25] - Christmas Release
 
 **新機能:**
