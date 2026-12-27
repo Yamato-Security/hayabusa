@@ -406,6 +406,23 @@ impl DetectionNode {
         key_list: &Nested<String>,
         yaml: &Yaml,
     ) -> Box<dyn SelectionNode> {
+        // Empty lists and maps have no leaves to validate, and an empty AND matches every
+        // event. Treat missing Base64 patterns as empty strings so matcher initialization
+        // reports the same field-specific error. Preserve normal null checks on other fields.
+        if (yaml.is_null()
+            || yaml.as_vec().is_some_and(Vec::is_empty)
+            || yaml.as_hash().is_some_and(|map| map.is_empty()))
+            && key_list.get(0).is_some_and(|key| {
+                key.split('|')
+                    .skip(1)
+                    .any(|p| matches!(p, "base64" | "base64offset"))
+            })
+        {
+            return Box::new(selectionnodes::LeafSelectionNode::new(
+                key_list.clone(),
+                Yaml::String(String::new()),
+            ));
+        }
         if yaml.as_hash().is_some() {
             // Associative arrays are interpreted as AND conditions.
             let yaml_hash = yaml.as_hash().unwrap();
@@ -1215,6 +1232,50 @@ pub(crate) mod tests {
                     .to_string()
             ])
         );
+    }
+
+    #[test]
+    fn test_invalid_base64_patterns_are_rejected_at_rule_load() {
+        let config = create_dummy_stored_static();
+        for (modifiers, value, reason) in [
+            ("base64|contains", "''", "empty"),
+            ("base64offset|contains", "''", "empty"),
+            ("utf16|base64|contains", "''", "empty"),
+            ("base64|contains|all", "['ok', '']", "empty"),
+            ("base64|contains", "null", "empty"),
+            ("base64offset|contains", "", "empty"),
+            ("base64offset|contains|all", "[]", "empty"),
+            ("base64|contains", "{}", "empty"),
+            ("base64|contains|all", "['ok', null]", "empty"),
+            ("base64|contains|windash", "'valid'", "Unsupported"),
+            ("base64offset|contains|re", "'valid'", "Unsupported"),
+            ("base64offset|contains|all|all", "'valid'", "Unsupported"),
+            ("base64offset", "'a'", "at least 2 bytes"),
+            ("base64offset|contains", "'a'", "at least 2 bytes"),
+            (
+                "base64offset|contains|cased",
+                "['ok', 'a']",
+                "at least 2 bytes",
+            ),
+            (
+                "contains|base64offset|all|neq",
+                "['a', 'ok']",
+                "at least 2 bytes",
+            ),
+        ] {
+            let key = format!("Payload|{modifiers}");
+            let rule = format!("enabled: true\ndetection:\n  selection:\n    {key}: {value}");
+            let yaml = YamlLoader::load_from_str(&rule).unwrap().remove(0);
+            let errors = create_rule("testpath".to_string(), yaml)
+                .init(&config)
+                .unwrap_err();
+            assert!(
+                errors
+                    .iter()
+                    .any(|msg| msg.contains(&key) && msg.contains(reason)),
+                "{rule} produced {errors:?}"
+            );
+        }
     }
 
     #[test]
