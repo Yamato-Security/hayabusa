@@ -82,6 +82,8 @@ tokio = { version = "1", features = ["full"] }
 # Keep the ring TLS provider for the updater across release targets, including 32-bit Windows.
 rustls = { version = "0.23.48", default-features = false, features = ["ring"] }
 ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+# Unicode simple case folding, matching the regex engine's Unicode 16 tables.
+unicode-case-mapping = "1.0.0"
 url = "2.5"
 wildmatch = "2.*"
 # YAML files are loaded as UTF-8 strings; the optional encoding decoder is unused.

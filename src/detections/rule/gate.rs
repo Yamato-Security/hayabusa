@@ -21,7 +21,7 @@ use crate::detections::rule::selectionnodes::{LeafSelectionNode, SelectionNode};
 /// Sound per-rule log-source prefilter derived directly from the compiled `SelectionNode` AST.
 ///
 /// Whenever `rule.detection.select(record)` returns `true`, the record's `(Channel, EventID)` pair
-/// (each ASCII-lowercased to match `fast_match::eq_ignore_case` and `EventID` integer matching) is
+/// (each case-folded to match `fast_match::eq_ignore_case` and `EventID` integer matching) is
 /// guaranteed to be admitted by its [`RuleGate`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuleGate {
@@ -29,9 +29,9 @@ pub enum RuleGate {
     Never,
     /// Unconstrained: rule must evaluate every record in the batch.
     All,
-    /// Constrained to a non-empty set of ASCII-lowercased `Channel` values.
+    /// Constrained to a non-empty set of case-folded `Channel` values.
     ChannelOnly(Vec<CompactString>),
-    /// Constrained to a non-empty set of ASCII-lowercased `EventID` values (e.g. wildcard Channel).
+    /// Constrained to a non-empty set of case-folded `EventID` values (e.g. wildcard Channel).
     EventIdOnly(Vec<CompactString>),
     /// Constrained to both non-empty `Channel` and `EventID` sets.
     ChannelAndEventId {

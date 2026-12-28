@@ -60,7 +60,7 @@ impl DefaultMatcher {
     }
 
     /// Returns the unescaped exact literal if this matcher is a plain, un-negated exact match
-    /// (ASCII case-insensitive equality via `FastMatch::Exact`). Any pipe modifier, negation,
+    /// (Unicode case-insensitive equality via `FastMatch::Exact`). Any pipe modifier, negation,
     /// wildcard, or regex fallback returns `None`.
     pub(in crate::detections::rule) fn exact_literal(&self) -> Option<&str> {
         if self.neg_match || !self.pipes.is_empty() {

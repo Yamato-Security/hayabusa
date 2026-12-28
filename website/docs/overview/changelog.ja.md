@@ -3,6 +3,12 @@
 !!! info "情報"
     このページはプロジェクトの [`CHANGELOG.md`](https://github.com/Yamato-Security/hayabusa/blob/main/CHANGELOG-Japanese.md) を反映したものです。ダウンロードは [リリースページ](https://github.com/Yamato-Security/hayabusa/releases) をご覧ください。
 
+## 未リリース
+
+**バグ修正:**
+
+- 完全一致の条件で、ルールに `arrêté` と指定してもイベントの `ARRÊTÉ` に一致しないなど、ASCII 以外の文字の大文字と小文字を区別してしまう問題を修正した。完全一致の照合とチャンネルのフィルタリングで、大文字と小文字を区別しない正規表現と同じ Unicode ケースフォールディングを使うようにした。 (#2017) (@h4sec) (@YamatoSecurity)
+
 ## 4.6.1 [2026/12/27] - Christmas Release
 
 **バグ修正:**

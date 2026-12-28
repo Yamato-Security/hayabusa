@@ -21,6 +21,7 @@ use serde_json::Value;
 use std::{sync::Arc, vec};
 use yaml_rust2::Yaml;
 
+use super::fold_key;
 use super::matchers::{self, DefaultMatcher};
 
 /// Trait implemented by every node under the detection-selection section of a rule file.
@@ -345,7 +346,7 @@ impl LeafSelectionNode {
     }
 
     /// If this leaf strictly matches an exact `Channel` or `EventID` value (no pipe modifiers,
-    /// no wildcards, no null, not negated), returns `Some(("Channel" | "EventID", lowercased))`.
+    /// no wildcards, no null, not negated), returns `Some(("Channel" | "EventID", case-folded))`.
     pub(super) fn exact_channel_or_event_id(&self) -> Option<(&'static str, CompactString)> {
         let matcher = self.matcher.as_ref()?;
         if self.select_value.is_null() || self.key_list.len() != 1 {
@@ -359,13 +360,13 @@ impl LeafSelectionNode {
                 let lit = matcher
                     .downcast_ref::<DefaultMatcher>()
                     .and_then(DefaultMatcher::exact_literal)?;
-                Some(("EventID", CompactString::from(lit.to_ascii_lowercase())))
+                Some(("EventID", CompactString::from(fold_key(lit))))
             }
             "Channel" => {
                 let lit = matcher
                     .downcast_ref::<DefaultMatcher>()
                     .and_then(DefaultMatcher::exact_literal)?;
-                Some(("Channel", CompactString::from(lit.to_ascii_lowercase())))
+                Some(("Channel", CompactString::from(fold_key(lit))))
             }
             _ => None,
         }

@@ -3,6 +3,12 @@
 !!! info
     This page mirrors the project [`CHANGELOG.md`](https://github.com/Yamato-Security/hayabusa/blob/main/CHANGELOG.md). See the [Releases page](https://github.com/Yamato-Security/hayabusa/releases) for downloads.
 
+## Unreleased
+
+**Bug Fixes:**
+
+- Fixed a bug that prevented an exact rule value such as `arrêté` from matching `ARRÊTÉ` in an event. Exact matches and channel filters now use the same Unicode case folding as case-insensitive regular expressions. (#2017) (@h4sec) (@YamatoSecurity)
+
 ## 4.6.1 [2026/12/27] - Christmas Release
 
 **Bug Fixes:**

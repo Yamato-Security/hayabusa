@@ -165,18 +165,14 @@ impl BatchIndex {
 
         for (idx, rec) in records.iter().enumerate() {
             let has_eid = if let Some(eid_raw) = rec.get_value("EventID") {
-                eid_buf.clear();
-                eid_buf.push_str(eid_raw);
-                eid_buf.make_ascii_lowercase();
+                rule::fold_key_into(eid_raw, &mut eid_buf);
                 true
             } else {
                 false
             };
 
             if let Some(ch_raw) = rec.get_value("Channel") {
-                ch_buf.clear();
-                ch_buf.push_str(ch_raw);
-                ch_buf.make_ascii_lowercase();
+                rule::fold_key_into(ch_raw, &mut ch_buf);
                 if let Some(bucket) = by_channel.get_mut(ch_buf.as_str()) {
                     slices[bucket.all_slice].push(idx);
                     if has_eid {
@@ -2819,6 +2815,46 @@ mod tests {
             &false,
             &config.eventkey_alias,
         )
+    }
+
+    #[test]
+    fn unicode_exact_rules_reach_the_same_records_with_the_batch_index() {
+        use super::{BatchIndex, CandidateRecords};
+
+        let config = create_dummy_stored_static();
+        for (selection, channel, id) in [
+            ("Channel: Système", "SYSTÈME", "4"),
+            ("Channel: Security, EventID: 4", "ſecurity", "4"),
+            ("Channel: κόσμος, EventID: µ", "ΚΌΣΜΟΣ", "Μ"),
+            ("EventID: K", "System", "k"),
+        ] {
+            let yaml =
+                format!("detection:\n    selection: {{{selection}}}\n    condition: selection");
+            let mut rule = create_rule(
+                "unicode.yml".into(),
+                YamlLoader::load_from_str(&yaml).unwrap().remove(0),
+            );
+            rule.init(&config).unwrap();
+            let record = utils::create_rec_info(
+                serde_json::json!({"Event": {"System": {"Channel": channel, "EventID": id}}}),
+                "unicode.evtx".into(),
+                &nested::Nested::from_iter(["Channel", "EventID"]),
+                &false,
+                &false,
+                &config.eventkey_alias,
+            );
+            assert!(
+                rule.detection.select(&record, &config.eventkey_alias),
+                "{selection}"
+            );
+            let detection = Detection::new(vec![rule]);
+            let index = BatchIndex::build(&[record], detection.has_event_id_only_gates);
+            let gate = &detection.rule_gates[0];
+            let CandidateRecords::SingleSlice(slice) = index.candidates_for(gate) else {
+                panic!("expected the matching record for {selection} with {gate:?}");
+            };
+            assert_eq!(index.slices[slice], [0]);
+        }
     }
 
     #[test]

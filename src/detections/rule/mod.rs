@@ -24,5 +24,6 @@ pub(crate) mod sacl;
 mod selectionnodes;
 
 pub use count::AggResult;
+pub(crate) use fast_match::{fold_key, fold_key_into};
 pub use gate::{RuleGate, extract_rule_gate};
 pub use rulenode::*;

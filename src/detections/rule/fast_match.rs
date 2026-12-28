@@ -27,12 +27,50 @@ pub enum FastMatch {
     AllOnly(String),
 }
 
-/// ASCII case-insensitive string equality.
-pub fn eq_ignore_case(event_value_str: &str, match_str: &str) -> bool {
-    if match_str.len() == event_value_str.len() {
-        return match_str.eq_ignore_ascii_case(event_value_str);
+/// Use the same one-character case equivalence as regex `(?i)`. Lowercasing misses
+/// Greek final sigma (ς ≡ σ) and can expand a single character (İ) into two.
+fn simple_fold(c: char) -> char {
+    if c.is_ascii() {
+        return c.to_ascii_lowercase();
     }
-    false
+    unicode_case_mapping::case_folded(c)
+        .and_then(|cp| char::from_u32(cp.get()))
+        .unwrap_or(c)
+}
+
+/// Reuse the batch index's buffers across records.
+pub(crate) fn fold_key_into(value: &str, out: &mut String) {
+    out.clear();
+    if value.is_ascii() {
+        out.push_str(value);
+        out.make_ascii_lowercase();
+    } else {
+        out.extend(value.chars().map(simple_fold));
+    }
+}
+
+/// Rule literals and channel prefilters must produce the same keys as the batch index.
+pub(crate) fn fold_key(value: &str) -> String {
+    let mut key = String::with_capacity(value.len());
+    fold_key_into(value, &mut key);
+    key
+}
+
+/// Allocation-free, case-insensitive literal equality.
+pub fn eq_ignore_case(event_value_str: &str, match_str: &str) -> bool {
+    if event_value_str.eq_ignore_ascii_case(match_str) {
+        return true;
+    }
+    // If the shared byte span is ASCII on both sides, a longer suffix cannot
+    // change the result. Avoid scanning a long field for a short literal.
+    let len = event_value_str.len().min(match_str.len());
+    if event_value_str.as_bytes()[..len].is_ascii() && match_str.as_bytes()[..len].is_ascii() {
+        return false;
+    }
+    event_value_str
+        .chars()
+        .map(simple_fold)
+        .eq(match_str.chars().map(simple_fold))
 }
 
 /// ASCII case-insensitive starts_with. Returns None when the event value is not pure ASCII, in
@@ -70,7 +108,7 @@ pub fn ends_with_ignore_case(event_value_str: &str, match_str: &str) -> Option<b
 /// (len/starts_with/ends_with/contains) where possible, returning None for patterns that only
 /// the regex engine can handle. When `ignore_case` is true, Contains patterns are stored
 /// lowercased and check_fast_match() lowercases the event value before comparing;
-/// Exact/StartsWith/EndsWith compare ASCII case-insensitively at match time instead.
+/// Exact uses Unicode simple case folding. StartsWith/EndsWith fall back to regex for Unicode.
 pub fn convert_to_fast_match(pattern: &str, ignore_case: bool) -> Option<Vec<FastMatch>> {
     let tokens = parse_sigma_pattern(pattern);
     let contains_raw_wildcard = pattern
@@ -79,7 +117,7 @@ pub fn convert_to_fast_match(pattern: &str, ignore_case: bool) -> Option<Vec<Fas
 
     // `?`, complex `*` layouts, and non-ASCII patterns containing wildcard characters are
     // evaluated by the regex path. This includes escaped wildcards in non-ASCII patterns because
-    // the regex engine provides Unicode case folding while the fast comparisons are ASCII-only.
+    // the wildcard fast paths cannot cover all Unicode case equivalences.
     if tokens
         .iter()
         .any(|token| matches!(token, SigmaPatternToken::AnyChar))
@@ -197,6 +235,39 @@ mod tests {
         assert!(eq_ignore_case("AbC", "abc"));
         assert!(!eq_ignore_case("abc", "ab"));
         assert!(!eq_ignore_case("ab", "abc"));
+        assert!(eq_ignore_case("über", "ÜBER"));
+        assert!(eq_ignore_case("café", "CAFÉ"));
+        assert!(eq_ignore_case("привет", "Привет"));
+        assert!(!eq_ignore_case("über", "unter"));
+    }
+
+    #[test]
+    fn unicode_exact_matches_use_the_same_folding_as_regex() {
+        for (literal, value, expected) in [
+            ("κόσμος", "ΚΌΣΜΟΣ", true), // Greek final sigma
+            ("µ", "Μ", true),
+            ("s", "ſ", true),
+            ("Keys", "Keys", true), // different UTF-8 byte lengths
+            ("ß", "ẞ", true),
+            ("İ", "i\u{307}", false), // lowercasing would expand this into two characters
+            ("straße", "STRASSE", false),
+            ("é", "e\u{301}", false),
+            ("a", "aK", false),
+            ("", "µ", false),
+        ] {
+            let re = regex::Regex::new(&format!(r"(?i)\A{}\z", regex::escape(literal))).unwrap();
+            assert_eq!(re.is_match(value), expected, "{literal} / {value}");
+            assert_eq!(
+                eq_ignore_case(value, literal),
+                expected,
+                "{literal} / {value}"
+            );
+            assert_eq!(
+                eq_ignore_case(literal, value),
+                expected,
+                "{value} / {literal}"
+            );
+        }
     }
 
     #[test]

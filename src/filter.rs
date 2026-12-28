@@ -13,7 +13,7 @@
 
 use crate::detections::configs::{self, ONE_CONFIG_MAP, StoredStatic};
 use crate::detections::message::AlertMessage;
-use crate::detections::rule::RuleNode;
+use crate::detections::rule::{RuleNode, fold_key};
 use hashbrown::HashMap;
 use itertools::Itertools;
 use nested::Nested;
@@ -176,22 +176,24 @@ fn extract_channel_from_rules(
     fn visit_value(
         key: &str,
         value: &Yaml,
-        evtx_channels: &HashSet<String>,
+        evtx_channels: &HashMap<String, Vec<String>>,
         intersection_channels: &mut Vec<String>,
     ) {
         match *value {
             Yaml::String(ref s) if key == "Channel" => {
-                if s.contains('*') {
+                let folded = fold_key(s);
+                if folded.contains('*') {
                     // The rule uses a wildcard in its Channel value: strip the leading/trailing
                     // wildcards and treat the remainder as a substring match against each evtx
                     // channel name.
-                    for ch in evtx_channels {
-                        if ch.contains(s.trim_matches('*')) {
-                            intersection_channels.push(ch.to_string());
+                    let needle = folded.trim_matches('*');
+                    for (channel, names) in evtx_channels {
+                        if channel.contains(needle) {
+                            intersection_channels.extend(names.iter().cloned());
                         }
                     }
-                } else if evtx_channels.contains(s) {
-                    intersection_channels.push(s.clone());
+                } else if let Some(names) = evtx_channels.get(&folded) {
+                    intersection_channels.extend(names.iter().cloned());
                 }
             }
             Yaml::Hash(ref map) => {
@@ -212,11 +214,19 @@ fn extract_channel_from_rules(
             _ => {}
         }
     }
+    // Keep all original spellings for the file lookup, even if they fold to one key.
+    let mut by_folded_name: HashMap<String, Vec<String>> = HashMap::new();
+    for channel in evtx_channels {
+        by_folded_name
+            .entry(fold_key(channel))
+            .or_default()
+            .push(channel.clone());
+    }
     let mut intersection_channels = vec![];
     let mut filtered_rule_paths = vec![];
     for rule in rule_files {
         let before_visit_len = intersection_channels.len();
-        visit_value("", &rule.yaml, evtx_channels, &mut intersection_channels);
+        visit_value("", &rule.yaml, &by_folded_name, &mut intersection_channels);
         // If the visit added any channel, this rule targets at least one loaded evtx channel.
         if before_visit_len < intersection_channels.len() {
             filtered_rule_paths.push(rule.rule_path.to_string());
@@ -411,6 +421,24 @@ mod tests {
         let evtx_channels = HashSet::from_iter(vec!["Microsoft-Windows-Sysmon/Operational".into()]);
         let (result, _) = extract_channel_from_rules(&rule_files, &evtx_channels);
         assert_eq!(result, vec!["test_files/evtx/test1.evtx"]);
+    }
+
+    #[test]
+    fn unicode_channel_filter_keeps_each_original_channel_name() {
+        let yaml = "detection:\n    selection:\n        Channel: [Système, Security, 'ΚΌΣΜΟΣ*']";
+        let rule = RuleNode::new(
+            "unicode.yml".into(),
+            YamlLoader::load_from_str(yaml).unwrap().remove(0),
+        );
+        let channels = HashSet::from_iter(
+            ["Système", "SYSTÈME", "ſecurity", "κόσμος/Log", "Other"].map(String::from),
+        );
+        let (paths, matched) = extract_channel_from_rules(&vec![rule], &channels);
+        assert_eq!(paths, ["unicode.yml"]);
+        assert_eq!(
+            matched.into_iter().collect::<HashSet<_>>(),
+            HashSet::from_iter(["Système", "SYSTÈME", "ſecurity", "κόσμος/Log"].map(String::from))
+        );
     }
 
     #[test]
