@@ -193,6 +193,54 @@ fn a_complete_custom_config_folder_is_used() {
 }
 
 #[test]
+fn pivot_output_uses_only_active_entries_and_reports_failures() {
+    let package = Package::new();
+    package.install_configs(&[]);
+    fs::copy(
+        source_root().join("test_files/rules/yaml/1.yml"),
+        package.directory.join("rules/1.yml"),
+    )
+    .unwrap();
+    let config = package.cwd.join("custom");
+    copy_tree(&source_root().join("rules/config"), &config, &[]);
+    let scan = |contents: &str, prefix: &str| {
+        fs::write(config.join("pivot_keywords.txt"), contents).unwrap();
+        package
+            .command("pivot-keywords-list")
+            .args(["-w", "-Q", "--threads", "2", "-o", prefix, "-c"])
+            .arg(&config)
+            .arg("-f")
+            .arg(source_root().join("test_files/vhdx/Security.evtx"))
+            .output()
+            .unwrap()
+    };
+
+    let mixed = " # Disabled.Image\n# See https://example.org\n \t.Image\nEmpty. \t\n Subject Users . SubjectUserName \n";
+    success(&scan(mixed, "out"));
+    let data = fs::read_to_string(package.cwd.join("out-Subject Users.txt")).unwrap();
+    assert!(data.starts_with("Subject Users: ( %SubjectUserName% ):"));
+    assert_eq!(fs::read_dir(&package.cwd).unwrap().count(), 2);
+
+    for (contents, prefix, diagnostic) in [
+        (
+            "# Users.Image\nbad\n .Image\n",
+            "empty",
+            "pivot_keywords.txt",
+        ),
+        ("Users.Image\n", "missing/out", "out-Users.txt"),
+    ] {
+        let output = scan(contents, prefix);
+        let message = text(&output);
+        assert_eq!(output.status.code(), Some(1), "{message}");
+        assert!(
+            message.contains("[ERROR]") && message.contains(diagnostic),
+            "{message}"
+        );
+        assert!(!message.contains("results were saved"), "{message}");
+    }
+}
+
+#[test]
 fn missing_empty_and_incomplete_bundles_emit_one_actionable_error() {
     for state in [
         "missing",
