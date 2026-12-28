@@ -1609,6 +1609,21 @@ fn test_allonly_text_does_not_collide_with_internal_match_type() {
 }
 
 #[test]
+fn unicode_exact_match_respects_cased_and_neq() {
+    let record = r#"{"Event":{"EventData":{"TargetUserName":"ΚΌΣΜΟΣ"}}}"#;
+    for (modifier, expected) in [
+        ("", true),
+        ("|neq", false),
+        ("|cased", false),
+        ("|cased|neq", true),
+    ] {
+        let rule =
+            format!("detection:\n    selection:\n        TargetUserName{modifier}: 'κόσμος'");
+        check_select(&rule, record, expected);
+    }
+}
+
+#[test]
 fn test_non_ascii_escaped_wildcard_uses_unicode_case_folding() {
     let rule_str = r#"
         enabled: true
