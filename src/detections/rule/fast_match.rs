@@ -27,12 +27,16 @@ pub enum FastMatch {
     AllOnly(String),
 }
 
-/// ASCII case-insensitive string equality.
+/// Case-insensitive string equality with an ASCII fast path and zero-allocation Unicode fallback.
 pub fn eq_ignore_case(event_value_str: &str, match_str: &str) -> bool {
-    if match_str.len() == event_value_str.len() {
-        return match_str.eq_ignore_ascii_case(event_value_str);
+    if event_value_str.is_ascii() && match_str.is_ascii() {
+        return match_str.len() == event_value_str.len()
+            && match_str.eq_ignore_ascii_case(event_value_str);
     }
-    false
+    event_value_str
+        .chars()
+        .flat_map(char::to_lowercase)
+        .eq(match_str.chars().flat_map(char::to_lowercase))
 }
 
 /// ASCII case-insensitive starts_with. Returns None when the event value is not pure ASCII, in
@@ -197,6 +201,10 @@ mod tests {
         assert!(eq_ignore_case("AbC", "abc"));
         assert!(!eq_ignore_case("abc", "ab"));
         assert!(!eq_ignore_case("ab", "abc"));
+        assert!(eq_ignore_case("über", "ÜBER"));
+        assert!(eq_ignore_case("café", "CAFÉ"));
+        assert!(eq_ignore_case("привет", "Привет"));
+        assert!(!eq_ignore_case("über", "unter"));
     }
 
     #[test]
