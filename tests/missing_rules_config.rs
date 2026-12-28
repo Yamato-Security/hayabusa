@@ -192,8 +192,7 @@ fn a_complete_custom_config_folder_is_used() {
     assert!(records.iter().all(|row| row.get(channel) == Some("CUSTOM")));
 }
 
-#[test]
-fn pivot_output_uses_only_active_entries_and_reports_failures() {
+fn pivot_package() -> Package {
     let package = Package::new();
     package.install_configs(&[]);
     fs::copy(
@@ -201,6 +200,12 @@ fn pivot_output_uses_only_active_entries_and_reports_failures() {
         package.directory.join("rules/1.yml"),
     )
     .unwrap();
+    package
+}
+
+#[test]
+fn pivot_output_uses_only_active_entries_and_reports_failures() {
+    let package = pivot_package();
     let config = package.cwd.join("custom");
     copy_tree(&source_root().join("rules/config"), &config, &[]);
     let scan = |contents: &str, prefix: &str| {
@@ -238,6 +243,30 @@ fn pivot_output_uses_only_active_entries_and_reports_failures() {
         );
         assert!(!message.contains("results were saved"), "{message}");
     }
+}
+
+#[test]
+fn failed_pivot_scan_preserves_existing_output_even_with_clobber() {
+    // The only rule is medium, so a critical-only scan cannot start.
+    let package = pivot_package();
+    fs::write(
+        package.directory.join("rules/config/pivot_keywords.txt"),
+        "Users.SubjectUserName\n",
+    )
+    .unwrap();
+    let previous = package.cwd.join("out-Users.txt");
+    fs::write(&previous, "previous results\n").unwrap();
+    let output = package
+        .command("pivot-keywords-list")
+        .args(["-w", "-Q", "-C", "-m", "critical", "-o", "out", "-f"])
+        .arg(source_root().join("test_files/vhdx/Security.evtx"))
+        .output()
+        .unwrap();
+    let message = text(&output);
+    assert_eq!(output.status.code(), Some(1), "{message}");
+    assert!(message.contains("No rules were loaded"), "{message}");
+    assert_eq!(fs::read_to_string(previous).unwrap(), "previous results\n");
+    assert!(!message.contains("results were saved"), "{message}");
 }
 
 #[test]

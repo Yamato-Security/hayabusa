@@ -926,12 +926,9 @@ impl App {
                     stored_static,
                     &mut html_reporter,
                 );
-                if self.failed.get()
-                    && stored_static
-                        .output_option
-                        .as_ref()
-                        .is_some_and(|o| o.input_args.image_input())
-                {
+                // Never replace existing lists after a fatal scan error. Recoverable
+                // input errors use incomplete_input and still keep readable results.
+                if self.failed.get() {
                     return;
                 }
 
