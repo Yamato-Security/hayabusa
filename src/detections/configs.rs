@@ -2600,16 +2600,13 @@ pub fn load_pivot_keywords(path: &str, pivot_keyword: &RwLock<PivotKeywordMap>) 
     };
 
     read_result.iter().for_each(|line| {
-        let mut map = line.split('.').take(2);
-        if let Some(size) = map.size_hint().1 {
-            if size < 2 {
-                return;
-            }
-        } else {
+        let mut parts = line.split('.');
+        let (Some(key), Some(value)) = (parts.next(), parts.next()) else {
+            return;
+        };
+        if key.is_empty() || value.is_empty() {
             return;
         }
-        let key = map.next().unwrap();
-        let value = map.next().unwrap();
 
         // Create an empty entry for this keyword if it is not registered yet, then add the field.
         let mut pivots = pivot_keyword.write().unwrap();
@@ -3471,5 +3468,22 @@ mod tests {
             super::resolve_config_file(dir.path(), "pivot_keywords.txt"),
             dir.path().join("pivot_keywords.txt")
         );
+    }
+
+    #[test]
+    fn load_pivot_keywords_skips_malformed_and_blank_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("custom_pivot_keywords.txt");
+        std::fs::write(
+            &file,
+            "\n# comment without dot\nUsers.SubjectUserName\nmissing_dot\n.leading_dot\ntrailing_dot.\nProcesses.Image\n",
+        )
+        .unwrap();
+        let map = std::sync::RwLock::new(super::PivotKeywordMap::new());
+        super::load_pivot_keywords(file.to_str().unwrap(), &map);
+        let pivots = map.read().unwrap();
+        assert_eq!(pivots.len(), 2);
+        assert!(pivots["Users"].fields.contains("SubjectUserName"));
+        assert!(pivots["Processes"].fields.contains("Image"));
     }
 }
