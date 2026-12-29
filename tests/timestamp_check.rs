@@ -134,6 +134,46 @@ fn timestamp_check_uses_original_ticks_and_preserves_the_event_fields() {
 }
 
 #[test]
+fn recover_records_flags_a_record_in_chunk_slack() {
+    let dir = tempfile::tempdir().unwrap();
+    let binary = Path::new(env!("CARGO_BIN_EXE_hayabusa"));
+    let input = dir.path().join("slack.evtx");
+    let mut data = fs::read("test_files/vhdx/Security.evtx").unwrap();
+    // Make the chunk header describe only the first record, as after Windows reuses a
+    // chunk buffer. Security 4698, the second record, is then left in the chunk slack.
+    const CHUNK: usize = 4096;
+    const SECOND: usize = 0xdd8;
+    assert_eq!(&data[CHUNK + SECOND..CHUNK + SECOND + 4], b"\x2a\x2a\0\0");
+    // Last record number and ID, last record offset and free space offset.
+    data[CHUNK + 16..CHUNK + 24].copy_from_slice(&1u64.to_le_bytes());
+    data[CHUNK + 32..CHUNK + 40].copy_from_slice(&1u64.to_le_bytes());
+    data[CHUNK + 44..CHUNK + 48].copy_from_slice(&0x200u32.to_le_bytes());
+    data[CHUNK + 48..CHUNK + 52].copy_from_slice(&(SECOND as u32).to_le_bytes());
+    fs::write(&input, &data).unwrap();
+
+    let live = dir.path().join("live.jsonl");
+    let result = timeline(binary, &input, &live)
+        .args(["-t", "jsonl"])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert!(
+        fs::read_to_string(&live)
+            .unwrap_or_default()
+            .trim()
+            .is_empty()
+    );
+
+    let recovered = dir.path().join("recovered.jsonl");
+    let row = read_json(
+        timeline(binary, &input, &recovered).args(["-t", "jsonl", "-x"]),
+        &recovered,
+    );
+    assert_eq!(row["EventID"], 4698);
+    assert_eq!(row["RecoveredRecord"], "Y");
+}
+
+#[test]
 fn comparison_columns_respect_custom_names_and_reject_collisions() {
     let (dir, binary) = common::isolated_package();
     let profiles = binary.parent().unwrap().join("config/profiles.yaml");

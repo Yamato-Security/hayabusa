@@ -687,8 +687,8 @@ dependencies = [
 
 [[package]]
 name = "evtx"
-version = "0.10.2"
-source = "git+https://github.com/Yamato-Security/hayabusa-evtx.git?rev=02ccbfbe00721967e224db1cb6d864eb980f7cac#02ccbfbe00721967e224db1cb6d864eb980f7cac"
+version = "0.11.0"
+source = "git+https://github.com/Yamato-Security/hayabusa-evtx.git?rev=251b7d2a327ce7a22dd34a8a5cac3d32a57dfe9b#251b7d2a327ce7a22dd34a8a5cac3d32a57dfe9b"
 dependencies = [
  "anyhow",
  "bitflags 2.13.2",

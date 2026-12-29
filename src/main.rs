@@ -2767,8 +2767,9 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 record_cnt += 1;
                 let record_result = next_rec.unwrap();
 
+                // Recovered records come from empty chunks and from chunk slack.
                 if let Ok((record, _)) = &record_result
-                    && record.allocation == RecordAllocation::EmptyPage
+                    && record.allocation != RecordAllocation::Allocated
                 {
                     recover_records_cnt += 1;
                 }
@@ -2841,7 +2842,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                     continue;
                 }
 
-                let recover_record_flag = record.allocation == RecordAllocation::EmptyPage;
+                let recover_record_flag = record.allocation != RecordAllocation::Allocated;
                 // Some EVTX producers store SystemTime as text. Use that parsed value
                 // when there is no binary FILETIME. Keep filtering and sorting unchanged.
                 let times = if timestamp_check {

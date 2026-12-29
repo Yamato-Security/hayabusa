@@ -28,7 +28,7 @@ fn search_command(input: &Path) -> (tempfile::TempDir, Command) {
     let mut command = Command::new(binary);
     command
         .current_dir(temp.path())
-        .args(["search", "-q", "-K", "-Q"])
+        .args(["search", "-q", "-K"])
         .args(["--threads", "2", "-c"])
         .arg(root.join("rules/config"))
         .arg(if input.is_dir() { "-d" } else { "-f" })
@@ -39,7 +39,7 @@ fn search_command(input: &Path) -> (tempfile::TempDir, Command) {
 fn search(input: &Path, output: &Path, args: &[&str]) -> Output {
     let (_temp, mut command) = search_command(input);
     command
-        .args(["-r", ".*", "-o"])
+        .args(["-Q", "-r", ".*", "-o"])
         .arg(output)
         .args(args)
         .output()
@@ -141,7 +141,7 @@ fn search_maps_output_after_matching_raw_keyword_and_filter() {
     let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_files/vhdx/Security.evtx");
     let (_temp, mut command) = search_command(&input);
     let result = command
-        .args(["-k", "%%1937", "-F", "TokenElevationType: %%1937"])
+        .args(["-Q", "-k", "%%1937", "-F", "TokenElevationType: %%1937"])
         .output()
         .unwrap();
     assert!(result.status.success(), "{result:?}");
@@ -268,4 +268,36 @@ fn search_only_replaces_existing_output_with_clobber() {
 
     search_jsonl(&fixture, &output, &["-L", "--clobber"], 4);
     search_jsonl(&fixture, &output, &["-L", "-C", "-F", "EventID:999999"], 0);
+}
+
+#[test]
+fn search_keeps_complete_records_and_logs_a_truncated_last_record() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_files/vhdx/Security.evtx");
+    let data = fs::read(fixture).unwrap();
+    // Leave all three complete records plus the beginning of the fourth in a short chunk.
+    let last = 4096 + u32::from_le_bytes(data[4096 + 44..4096 + 48].try_into().unwrap()) as usize;
+    assert_eq!(&data[last..last + 4], b"**\0\0");
+    let temp = tempfile::tempdir().unwrap();
+    let input = temp.path().join("short.evtx");
+    fs::write(&input, &data[..last + 56]).unwrap();
+    let output = temp.path().join("short.csv");
+    let (package, mut command) = search_command(&input);
+    let run = command
+        .args(["-r", ".*", "-o"])
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    let mut csv = csv::Reader::from_path(output).unwrap();
+    let ids: Vec<_> = csv
+        .deserialize::<std::collections::HashMap<String, String>>()
+        .map(|row| row.unwrap()["Record ID"].clone())
+        .collect();
+    assert_eq!(ids, ["352963", "352964", "352965"]);
+    let logs: Vec<_> = fs::read_dir(package.path().join("logs"))
+        .unwrap()
+        .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
+        .collect();
+    assert_eq!(logs.len(), 1);
+    assert_eq!(logs[0].matches("chunk offset 8512").count(), 1);
 }
