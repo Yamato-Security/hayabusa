@@ -446,15 +446,22 @@ pub fn parse_message(
             // Preserve explicit aliases for indexed placeholders. For example, an alias named
             // `Samples[2]` can point at an array outside EventData.Data. Unaliased indexed
             // placeholders retain the historical behavior of indexing EventData.Data.
-            let array = if eventkey_alias.get_event_key(target_str).is_some() {
-                utils::get_event_value(target_str, event_record, eventkey_alias)
-            } else {
-                utils::get_event_value("Data", event_record, eventkey_alias)
-            };
-            (
-                array.and_then(|data| data.get((suffix - 1) as usize)),
-                target_str,
-            )
+            let alias = eventkey_alias.get_event_key(target_str);
+            let key = if alias.is_some() { target_str } else { "Data" };
+            let value =
+                utils::get_event_value(key, event_record, eventkey_alias).and_then(|data| {
+                    // A single unnamed <Data> can be represented as a scalar or a one-item array.
+                    match data {
+                        Value::Array(items) => items.get(usize::try_from(suffix - 1).ok()?),
+                        Value::String(_) | Value::Number(_) | Value::Bool(_)
+                            if target_str == "Data[1]" && alias.is_none() =>
+                        {
+                            Some(data)
+                        }
+                        _ => None,
+                    }
+                });
+            (value, target_str)
         } else {
             (
                 utils::get_event_value(target_str, event_record, eventkey_alias),
@@ -1084,6 +1091,57 @@ mod tests {
             )
             .0,
             expected,
+        );
+    }
+
+    #[test]
+    fn test_parse_message_single_data_is_the_first_item() {
+        // MsiInstaller 11724 can contain a single unnamed Data element.
+        let template = CompactString::new("Product: %Data[1]% ¦ Next: %Data[2]%");
+        for (data, first, next) in [
+            (json!("Program"), "Program", "n/a"),
+            (json!(42), "42", "n/a"),
+            (json!(false), "false", "n/a"),
+            (json!(null), "n/a", "n/a"),
+            (json!({ "nested": "other" }), "n/a", "n/a"),
+            (json!([]), "n/a", "n/a"),
+            (json!(["Program"]), "Program", "n/a"),
+            (json!(["one", "two"]), "one", "two"),
+        ] {
+            let record = json!({ "Event": { "EventData": { "Data": data } } });
+            for json_output in [false, true] {
+                let (message, fields) = parse_message(
+                    &record,
+                    &template,
+                    &EventKeyAliasConfig::new(),
+                    json_output,
+                    &FieldDataMapKey::default(),
+                    &None,
+                );
+                assert_eq!(fields[0].as_str(), format!("Product: {first}"));
+                assert_eq!(fields[1].as_str(), format!("Next: {next}"));
+                if !json_output {
+                    assert_eq!(message.as_str(), format!("Product: {first} ¦ Next: {next}"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_parse_message_scalar_data_does_not_fill_other_indexes_or_aliases() {
+        let record = json!({ "Event": { "EventData": { "Data": "Program" } } });
+        let template = CompactString::new("Other: %Samples[1]% ¦ Zero: %Data[0]%");
+        assert_eq!(
+            parse_message(
+                &record,
+                &template,
+                &EventKeyAliasConfig::new(),
+                false,
+                &FieldDataMapKey::default(),
+                &None
+            )
+            .0,
+            "Other: n/a ¦ Zero: n/a"
         );
     }
 

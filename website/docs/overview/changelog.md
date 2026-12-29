@@ -13,6 +13,7 @@
 
 - Fixed a bug that prevented an exact rule value such as `arrêté` from matching `ARRÊTÉ` in an event. Exact matches and channel filters now use the same Unicode case folding as case-insensitive regular expressions. (#2017) (@h4sec) (@YamatoSecurity)
 - Fixed `pivot-keywords-list` crashing on blank or malformed entries in `pivot_keywords.txt`. It now ignores lines starting with `#`, trims whitespace around category and field names, and reports an error if no valid entries remain or an output file cannot be written. A failed scan no longer overwrites existing lists with empty results when using `-C`. (#2018) (@h4sec) (@YamatoSecurity)
+- Fixed `%Data[1]%` showing `n/a` for a single unnamed value, such as the product name in MsiInstaller event 11724. (#2020) (@YamatoSecurity)
 - Fixed a missing final group of records when an EVTX file ends partway through a chunk. Hayabusa reads complete records in the last chunk and logs an error if the file cuts off a record. (#2019) (@YamatoSecurity)
 - Fixed a hang on corrupt EVTX files whose string or template tables link back to themselves, and a stack overflow crash on records with deeply nested BinXML. These records are now reported as parse errors. (#2021) (@h4sec)
 
