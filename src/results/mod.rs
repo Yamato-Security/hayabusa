@@ -23,6 +23,7 @@ use std::sync::Arc;
 use ::csv::{QuoteStyle, Writer, WriterBuilder};
 use chrono::{DateTime, Offset, TimeZone, Utc};
 use compact_str::CompactString;
+use hashbrown::hash_map::Entry;
 use hashbrown::{HashMap, HashSet};
 use strum::IntoEnumIterator;
 use termcolor::{Buffer, BufferWriter, ColorChoice, ColorSpec, WriteColor};
@@ -526,44 +527,60 @@ pub fn sort_detect_info(detect_infos: &mut [DetectInfo]) {
     });
 }
 
-/// Returns the indexes of detections considered duplicates of an earlier detection with the
-/// same timestamp, comparing every profile field except EvtxFile (so the same event ingested
-/// from overlapping evtx files counts as a duplicate). Assumes `detect_infos` is already sorted
-/// by detected time, so records sharing a timestamp are contiguous. Within each timestamp group
-/// the first occurrence is kept and every later record with identical fields is flagged, so of N
-/// identical detections exactly one survives.
+/// Returns the indexes of detections considered duplicates of another detection with the
+/// same timestamp, comparing every profile field except EvtxFile and RecoveredRecord. The same
+/// event ingested from overlapping evtx files counts as a duplicate, including a copy that `-x`
+/// recovered from one file while another file still holds the live record. Assumes
+/// `detect_infos` is already sorted by detected time, so records sharing a timestamp are
+/// contiguous. Within each timestamp group the first occurrence is kept and every later record
+/// with identical fields is flagged, so of N identical detections exactly one survives. A live
+/// record is kept over a recovered copy even when the copy comes first.
 pub fn get_duplicate_indices(detect_infos: &mut [DetectInfo]) -> HashSet<usize> {
-    // Collect the indexes of duplicate events.
-    let mut filtered_detect_infos = HashSet::new();
-    let mut prev_detect_infos = HashSet::new();
+    let mut duplicates = HashSet::new();
+    // The surviving detection of each set of identical fields in the current timestamp group.
+    let mut kept: HashMap<Vec<&(CompactString, Profile)>, usize> = HashMap::new();
     for (i, detect_info) in detect_infos.iter().enumerate() {
         // Records are sorted by time, so a change of timestamp starts a new group; reset the
-        // comparison set so duplicates are only matched within a single timestamp.
+        // comparison map so duplicates are only matched within a single timestamp.
         if i > 0
             && detect_infos[i - 1]
                 .detected_time
                 .cmp(&detect_info.detected_time)
                 != Ordering::Equal
         {
-            prev_detect_infos.clear();
+            kept.clear();
         }
 
         let fields: Vec<&(CompactString, Profile)> = detect_info
             .output_fields
             .iter()
-            .filter(|(_, profile)| !matches!(profile, Profile::EvtxFile(_)))
+            .filter(|(_, profile)| {
+                !matches!(profile, Profile::EvtxFile(_) | Profile::RecoveredRecord(_))
+            })
             .collect();
-        // Remember this record as the surviving occurrence for its timestamp group.
-        // HashSet::insert returns false when an identical earlier record is already present,
-        // which flags this one as a duplicate in a single hash lookup. Inserting the first
-        // record of each group (which the previous logic skipped) is what lets the second
-        // identical copy be flagged instead of slipping through.
-        if !prev_detect_infos.insert(fields) {
-            filtered_detect_infos.insert(i);
+        match kept.entry(fields) {
+            Entry::Vacant(entry) => {
+                entry.insert(i);
+            }
+            Entry::Occupied(mut entry) => {
+                if is_recovered(&detect_infos[*entry.get()]) && !is_recovered(detect_info) {
+                    duplicates.insert(entry.insert(i));
+                } else {
+                    duplicates.insert(i);
+                }
+            }
         }
     }
 
-    filtered_detect_infos
+    duplicates
+}
+
+/// Whether the detection comes from a record that `-x, --recover-records` recovered.
+fn is_recovered(detect_info: &DetectInfo) -> bool {
+    detect_info
+        .output_fields
+        .iter()
+        .any(|(_, profile)| matches!(profile, Profile::RecoveredRecord(value) if value == "Y"))
 }
 
 /// Converts one collected detection timestamp to the epoch seconds behind an axis marker of the
@@ -1542,6 +1559,58 @@ mod tests {
         let mut got: Vec<usize> = dup.into_iter().collect();
         got.sort_unstable();
         assert_eq!(got, vec![1, 4]);
+    }
+
+    /// `-x` can recover a copy of an event that another input file still holds as a live
+    /// record. `get_duplicate_indices` must ignore the RecoveredRecord column and keep the live
+    /// detection, whichever order the copies come in.
+    #[test]
+    fn test_get_duplicate_indices_keeps_the_live_copy_of_a_recovered_record() {
+        fn make(time: DateTime<Utc>, detail: &str, recovered: bool) -> DetectInfo {
+            DetectInfo {
+                detected_time: time,
+                rule_path: CompactString::from("rule.yml"),
+                ruleid: CompactString::from("id"),
+                ruletitle: CompactString::from("title"),
+                ruleauthor: CompactString::from("author"),
+                level: LEVEL::HIGH,
+                computername: CompactString::from("computer"),
+                rec_id: CompactString::from("1"),
+                eventid: CompactString::from("1"),
+                detail: CompactString::default(),
+                output_fields: vec![
+                    (
+                        CompactString::from("Details"),
+                        Profile::Details(detail.to_string().into()),
+                    ),
+                    (
+                        CompactString::from("RecoveredRecord"),
+                        Profile::RecoveredRecord(if recovered { "Y" } else { "" }.into()),
+                    ),
+                ],
+                agg_result: None,
+                details_convert_map: HashMap::default(),
+            }
+        }
+
+        let t1 = Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap();
+        let t2 = Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 1).unwrap();
+        let t3 = Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 2).unwrap();
+        let mut detect_infos = vec![
+            make(t1, "A", true),  // 0: recovered copy seen first -> replaced by 1
+            make(t1, "A", false), // 1: live record -> kept
+            make(t1, "A", true),  // 2: another recovered copy -> duplicate
+            make(t1, "B", true),  // 3: recovered with no live copy -> kept
+            make(t2, "A", false), // 4: live record first -> kept
+            make(t2, "A", true),  // 5: recovered copy -> duplicate
+            make(t3, "A", true),  // 6: only recovered copies -> first kept
+            make(t3, "A", true),  // 7: duplicate
+        ];
+
+        let dup = get_duplicate_indices(&mut detect_infos);
+        let mut got: Vec<usize> = dup.into_iter().collect();
+        got.sort_unstable();
+        assert_eq!(got, vec![0, 2, 5, 7]);
     }
 
     #[test]

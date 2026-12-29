@@ -18,13 +18,15 @@ use std::process;
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone};
 use csv::{QuoteStyle, ReaderBuilder, StringRecord, WriterBuilder};
-use hashbrown::HashSet;
+use hashbrown::HashMap;
+use hashbrown::hash_map::Entry;
 
 use crate::detections::configs::SortCsvOption;
 use crate::detections::message::AlertMessage;
 
 const TIMESTAMP_COLUMN: &str = "Timestamp";
 const EVTX_FILE_COLUMN: &str = "EvtxFile";
+const RECOVERED_RECORD_COLUMN: &str = "RecoveredRecord";
 
 /// Timestamp formats Hayabusa can write for the `Timestamp` column (see `format_time` in
 /// `utils.rs`). `%.f` matches whatever fractional-second precision was used (`.3f`/`.6f`/none),
@@ -152,8 +154,9 @@ fn read_csv(path: &Path) -> Option<(Vec<String>, Vec<StringRecord>)> {
 }
 
 /// Order `rows` by `key_of` and keep only the first of any set of rows that are identical apart
-/// from the `EvtxFile` column, so the same detection collected from overlapping/backup `.evtx`
-/// files collapses to one entry (same logic as `-X, --remove-duplicate-detections`).
+/// from the `EvtxFile` and `RecoveredRecord` columns, so the same detection collected from
+/// overlapping/backup `.evtx` files collapses to one entry (same logic as
+/// `-X, --remove-duplicate-detections`). A live row is kept over a copy that `-x` recovered.
 ///
 /// `key_of` drives both the sort and the dedup, and the caller deliberately cannot supply them
 /// separately. The dedup key contains the `Timestamp` column, so two rows that are duplicates of
@@ -167,6 +170,7 @@ fn read_csv(path: &Path) -> Option<(Vec<String>, Vec<StringRecord>)> {
 fn sort_and_dedup<K, F>(
     rows: &[StringRecord],
     evtx_idx: Option<usize>,
+    recovered_idx: Option<usize>,
     mut key_of: F,
 ) -> Vec<&StringRecord>
 where
@@ -179,11 +183,14 @@ where
     // which would deep-compare rows O(n log n) times. The rule that settles: rows sharing a
     // timestamp are emitted in input order, i.e. path order, so the surviving row of a duplicate
     // group is the one from the first input file rather than the one that sorts first by content.
+    // The exception is a recovered row: a later live copy takes its place.
     let mut order: Vec<usize> = (0..rows.len()).collect();
     order.sort_by_key(|&i| key_of(i));
 
-    let mut output_rows = vec![];
-    let mut seen: HashSet<Vec<&str>> = HashSet::new();
+    let is_recovered = |row: &StringRecord| recovered_idx.and_then(|i| row.get(i)) == Some("Y");
+    let mut output_rows: Vec<&StringRecord> = vec![];
+    // Position in `output_rows` of the row kept for each dedup key in the current key group.
+    let mut seen: HashMap<Vec<&str>, usize> = HashMap::new();
     let mut prev_key: Option<K> = None;
     for idx in order {
         let key = key_of(idx);
@@ -192,17 +199,23 @@ where
             prev_key = Some(key);
         }
         let row = &rows[idx];
-        let dedup_key: Vec<&str> = match evtx_idx {
-            Some(i) => row
-                .iter()
-                .enumerate()
-                .filter(|(j, _)| *j != i)
-                .map(|(_, cell)| cell)
-                .collect(),
-            None => row.iter().collect(),
-        };
-        if seen.insert(dedup_key) {
-            output_rows.push(row);
+        let dedup_key: Vec<&str> = row
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| Some(*j) != evtx_idx && Some(*j) != recovered_idx)
+            .map(|(_, cell)| cell)
+            .collect();
+        match seen.entry(dedup_key) {
+            Entry::Vacant(entry) => {
+                entry.insert(output_rows.len());
+                output_rows.push(row);
+            }
+            Entry::Occupied(entry) => {
+                let kept = &mut output_rows[*entry.get()];
+                if is_recovered(kept) && !is_recovered(row) {
+                    *kept = row;
+                }
+            }
         }
     }
     output_rows
@@ -245,6 +258,7 @@ pub fn sort_csv(opt: &SortCsvOption) {
         process::exit(1);
     };
     let evtx_idx = header.iter().position(|col| col == EVTX_FILE_COLUMN);
+    let recovered_idx = header.iter().position(|col| col == RECOVERED_RECORD_COLUMN);
 
     // Sentinel for a timestamp none of the known formats matched. `parsed` is only read when
     // `all_parsed` is true, so this value can never take part in the ordering. Storing a plain
@@ -270,9 +284,11 @@ pub fn sort_csv(opt: &SortCsvOption) {
     // Sort and dedup on the parsed timestamp. If any row's timestamp is in a format we don't
     // recognize, fall back to the raw timestamp string, which orders lexically.
     let output_rows = if all_parsed {
-        sort_and_dedup(&rows, evtx_idx, |i| parsed[i])
+        sort_and_dedup(&rows, evtx_idx, recovered_idx, |i| parsed[i])
     } else {
-        sort_and_dedup(&rows, evtx_idx, |i| rows[i].get(timestamp_idx))
+        sort_and_dedup(&rows, evtx_idx, recovered_idx, |i| {
+            rows[i].get(timestamp_idx)
+        })
     };
 
     if let Err(err) = write_output(opt, &header, &output_rows) {
@@ -391,6 +407,26 @@ mod tests {
         let _ = fs::remove_file(&in_path);
         let _ = fs::remove_file(&out_path);
         result.lines().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn a_live_row_replaces_a_recovered_copy_of_it() {
+        // `-x` recovered a copy of the event from a.evtx while b.evtx still holds the live
+        // record. The rows differ only in EvtxFile and RecoveredRecord, so they are duplicates,
+        // and the live row is kept even though the recovered one comes first in input order.
+        let input = "\"Timestamp\",\"RuleTitle\",\"Computer\",\"EvtxFile\",\"RecoveredRecord\"\n\
+\"2021-12-13 09:00:00.000 +09:00\",\"Dup\",\"host1\",\"a.evtx\",\"Y\"\n\
+\"2021-12-13 09:00:00.000 +09:00\",\"Other\",\"host1\",\"a.evtx\",\"Y\"\n\
+\"2021-12-13 09:00:00.000 +09:00\",\"Dup\",\"host1\",\"b.evtx\",\"\"\n\
+\"2021-12-13 09:00:00.000 +09:00\",\"Dup\",\"host1\",\"c.evtx\",\"Y\"\n";
+        let lines = run_sort_csv("recovered", input);
+
+        assert_eq!(lines.len(), 3);
+        assert_eq!(
+            lines[1],
+            "\"2021-12-13 09:00:00.000 +09:00\",\"Dup\",\"host1\",\"b.evtx\",\"\""
+        );
+        assert!(lines[2].contains("Other"));
     }
 
     #[test]

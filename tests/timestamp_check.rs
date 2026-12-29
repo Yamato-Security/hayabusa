@@ -133,14 +133,11 @@ fn timestamp_check_uses_original_ticks_and_preserves_the_event_fields() {
     }
 }
 
-#[test]
-fn recover_records_flags_a_record_in_chunk_slack() {
-    let dir = tempfile::tempdir().unwrap();
-    let binary = Path::new(env!("CARGO_BIN_EXE_hayabusa"));
-    let input = dir.path().join("slack.evtx");
+/// The public Security fixture with the chunk header describing only the first record, as
+/// after Windows reuses a chunk buffer. Security 4698, the second record, is then left in the
+/// chunk slack.
+fn security_4698_in_slack() -> Vec<u8> {
     let mut data = fs::read("test_files/vhdx/Security.evtx").unwrap();
-    // Make the chunk header describe only the first record, as after Windows reuses a
-    // chunk buffer. Security 4698, the second record, is then left in the chunk slack.
     const CHUNK: usize = 4096;
     const SECOND: usize = 0xdd8;
     assert_eq!(&data[CHUNK + SECOND..CHUNK + SECOND + 4], b"\x2a\x2a\0\0");
@@ -149,7 +146,15 @@ fn recover_records_flags_a_record_in_chunk_slack() {
     data[CHUNK + 32..CHUNK + 40].copy_from_slice(&1u64.to_le_bytes());
     data[CHUNK + 44..CHUNK + 48].copy_from_slice(&0x200u32.to_le_bytes());
     data[CHUNK + 48..CHUNK + 52].copy_from_slice(&(SECOND as u32).to_le_bytes());
-    fs::write(&input, &data).unwrap();
+    data
+}
+
+#[test]
+fn recover_records_flags_a_record_in_chunk_slack() {
+    let dir = tempfile::tempdir().unwrap();
+    let binary = Path::new(env!("CARGO_BIN_EXE_hayabusa"));
+    let input = dir.path().join("slack.evtx");
+    fs::write(&input, security_4698_in_slack()).unwrap();
 
     let live = dir.path().join("live.jsonl");
     let result = timeline(binary, &input, &live)
@@ -171,6 +176,48 @@ fn recover_records_flags_a_record_in_chunk_slack() {
     );
     assert_eq!(row["EventID"], 4698);
     assert_eq!(row["RecoveredRecord"], "Y");
+}
+
+#[test]
+fn remove_duplicates_keeps_a_live_record_over_a_recovered_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let binary = Path::new(env!("CARGO_BIN_EXE_hayabusa"));
+    // a.evtx has Security 4698 in its chunk slack and b.evtx still holds it as a live record.
+    let logs = dir.path().join("logs");
+    fs::create_dir(&logs).unwrap();
+    fs::write(logs.join("a.evtx"), security_4698_in_slack()).unwrap();
+    fs::copy("test_files/vhdx/Security.evtx", logs.join("b.evtx")).unwrap();
+    for (name, extra, expected) in [
+        ("both", &["-x"][..], &["", "Y"][..]),
+        ("live", &["-x", "-s", "-X"], &[""]),
+    ] {
+        let out = dir.path().join(format!("{name}.jsonl"));
+        let result = Command::new(binary)
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .args(["dfir-timeline", "-w", "-K", "-q", "-Q", "-O", "-t", "jsonl"])
+            .args(["--threads", "1", "-r", "test_files/vhdx/events.yml", "-d"])
+            .arg(&logs)
+            .arg("-o")
+            .arg(&out)
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{name}: {result:?}");
+        let mut flags: Vec<String> = fs::read_to_string(&out)
+            .unwrap()
+            .lines()
+            .map(|line| {
+                let row: Value = serde_json::from_str(line).unwrap();
+                assert_eq!(row["EventID"], 4698, "{name}");
+                row["RecoveredRecord"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string()
+            })
+            .collect();
+        flags.sort();
+        assert_eq!(flags, expected, "{name}");
+    }
 }
 
 #[test]
