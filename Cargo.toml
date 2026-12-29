@@ -49,7 +49,7 @@ csv = "1.4.*"
 dashmap = "*"
 dialoguer = "*"
 downcast-rs = "2.*"
-evtx = { version = "0.11.0", git = "https://github.com/Yamato-Security/hayabusa-evtx.git", features = ["fast-alloc"], rev = "af5d4a5a241ac5ceb9089b88de7cb35f7a562ff5" }
+evtx = { version = "0.11.0", git = "https://github.com/Yamato-Security/hayabusa-evtx.git", features = ["fast-alloc"], rev = "251b7d2a327ce7a22dd34a8a5cac3d32a57dfe9b" }
 # update-rules needs HTTPS. Vendor OpenSSL on targets where libgit2 uses it.
 git2 = { version = "0.21", features = ["https", "vendored-openssl"] }
 hashbrown = "0.17.2"
