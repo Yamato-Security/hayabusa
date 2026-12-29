@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 4.7.0 [2026/12/29] - Kampa Release
 
 **Enhancements:**
 
