@@ -5,6 +5,7 @@
 **Enhancements:**
 
 - `-x, --recover-records` now also recovers records left in the slack space after the last record of a chunk that is still in use, not only records in empty chunks. Records recovered from slack are marked in the `RecoveredRecord` column and counted as recovered records. Exact copies of live records are skipped. (#2021) (@HeyAvijitRoy) (@YamatoSecurity)
+- `-X` now also removes a record that `-x` recovered when another input file still holds the same event as a live record, such as with overlapping exports of the same log. It keeps the live record. `sort-csv` removes these duplicates the same way. (#2022) (@YamatoSecurity)
 
 **Bug Fixes:**
 
