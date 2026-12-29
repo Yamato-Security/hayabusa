@@ -69,7 +69,7 @@ use std::cell::Cell;
 use std::ffi::{OsStr, OsString};
 use std::fmt::Display;
 use std::fmt::Write as _;
-use std::io::{BufRead, BufWriter, Write};
+use std::io::{BufRead, Write};
 use std::path::Path;
 use std::ptr::null_mut;
 use std::sync::Arc;
@@ -892,6 +892,10 @@ impl App {
                         .unwrap(),
                     &stored_static.pivot_keyword,
                 );
+                if stored_static.pivot_keyword.read().unwrap().is_empty() {
+                    self.failed.set(true);
+                    return;
+                }
                 // When outputting a file with the pivot feature, if a file with the same name already exists, output an error and terminate.
                 let mut error_flag = false;
                 if let Some(csv_path) = &stored_static.output_path {
@@ -922,16 +926,17 @@ impl App {
                     stored_static,
                     &mut html_reporter,
                 );
-                if self.failed.get()
-                    && stored_static
-                        .output_option
-                        .as_ref()
-                        .is_some_and(|o| o.input_args.image_input())
-                {
+                // Never replace existing lists after a fatal scan error. Recoverable
+                // input errors use incomplete_input and still keep readable results.
+                if self.failed.get() {
                     return;
                 }
 
-                Self::run_pivot_keywords_output(stored_static);
+                if let Err(message) = Self::run_pivot_keywords_output(stored_static) {
+                    AlertMessage::alert(&message).ok();
+                    self.failed.set(true);
+                    return;
+                }
             }
             Action::UpdateRules(_) => {
                 self.run_update_rules(stored_static);
@@ -1055,22 +1060,28 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
         }
     }
 
-    fn run_pivot_keywords_output(stored_static: &StoredStatic) {
+    fn run_pivot_keywords_output(stored_static: &StoredStatic) -> Result<(), String> {
         let pivot_key_unions = stored_static.pivot_keyword.read().unwrap();
         if let Some(pivot_file) = &stored_static.output_path {
-            // For file output
-            pivot_key_unions.iter().for_each(|(key, pivot_keyword)| {
-                let mut writer = BufWriter::new(
-                    File::create(pivot_file.as_path().display().to_string() + "-" + key + ".txt")
-                        .unwrap(),
-                );
-                writer
-                    .write_all(
-                        create_output(String::default(), key, pivot_keyword, "file", stored_static)
-                            .as_bytes(),
-                    )
-                    .unwrap();
-            });
+            let clobber = stored_static
+                .output_option
+                .as_ref()
+                .is_some_and(|o| o.is_clobber_enabled());
+            let mut output = String::new();
+            for (key, pivot_keyword) in pivot_key_unions.iter() {
+                let path = format!("{}-{key}.txt", pivot_file.display());
+                let content =
+                    create_output(String::new(), key, pivot_keyword, "file", stored_static);
+                // An output can appear during the scan, after the initial collision check.
+                let file = if clobber {
+                    File::create(&path)
+                } else {
+                    File::create_new(&path)
+                };
+                file.and_then(|mut f| f.write_all(content.as_bytes()))
+                    .map_err(|e| format!("Failed to write pivot keywords to {path}. {e}"))?;
+                writeln!(output, "{path}").ok();
+            }
             stdout::newline();
             stdout::newline();
             write_color_buffer(
@@ -1083,15 +1094,6 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 true,
             )
             .ok();
-            let mut output = "".to_string();
-            pivot_key_unions.iter().for_each(|(key, _)| {
-                writeln!(
-                    output,
-                    "{}",
-                    (pivot_file.as_path().display().to_string() + "-" + key + ".txt")
-                )
-                .ok();
-            });
             write_color_buffer(
                 &BufferWriter::stdout(ColorChoice::Always),
                 get_writable_color(None, stored_static.common_options.no_color),
@@ -1132,6 +1134,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                 }
             });
         }
+        Ok(())
     }
 
     /// The rules folder (or `encoded_rules.yml`) a command reads, resolved the way the command

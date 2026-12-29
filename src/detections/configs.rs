@@ -2588,8 +2588,7 @@ pub fn load_eventkey_alias(path: &str) -> EventKeyAliasConfig {
     config
 }
 
-/// Loads the pivot keyword config file and registers each "keyword.field" line into the given
-/// pivot keyword map.
+/// Register each "keyword.field" entry, ignoring blank lines and full-line comments.
 pub fn load_pivot_keywords(path: &str, pivot_keyword: &RwLock<PivotKeywordMap>) {
     let read_result = match utils::read_txt(path) {
         Ok(lines) => lines,
@@ -2599,26 +2598,33 @@ pub fn load_pivot_keywords(path: &str, pivot_keyword: &RwLock<PivotKeywordMap>) 
         }
     };
 
-    read_result.iter().for_each(|line| {
-        let mut map = line.split('.').take(2);
-        if let Some(size) = map.size_hint().1 {
-            if size < 2 {
-                return;
-            }
-        } else {
-            return;
+    let mut pivots = pivot_keyword.write().unwrap();
+    for line in read_result.iter() {
+        let line = line.trim_start_matches('\u{feff}').trim_start();
+        if line.starts_with('#') {
+            continue;
         }
-        let key = map.next().unwrap();
-        let value = map.next().unwrap();
+        // Keep spaces inside names and the original first-two-components behavior.
+        let mut parts = line.split('.').map(str::trim);
+        let (Some(key), Some(value)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        if key.is_empty() || value.is_empty() {
+            continue;
+        }
 
-        // Create an empty entry for this keyword if it is not registered yet, then add the field.
-        let mut pivots = pivot_keyword.write().unwrap();
         pivots
             .entry(key.to_string())
             .or_default()
             .fields
             .insert(value.to_string());
-    });
+    }
+    if pivots.is_empty() {
+        AlertMessage::alert(&format!(
+            "No valid pivot keywords in {path}. Add at least one Category.Field entry."
+        ))
+        .ok();
+    }
 }
 
 /// Returns the set of file extensions to scan: the extra extensions added with
@@ -3471,5 +3477,51 @@ mod tests {
             super::resolve_config_file(dir.path(), "pivot_keywords.txt"),
             dir.path().join("pivot_keywords.txt")
         );
+    }
+
+    #[test]
+    fn load_pivot_keywords_skips_malformed_and_blank_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("custom_pivot_keywords.txt");
+        std::fs::write(
+            &file,
+            "\n# comment without dot\nUsers.SubjectUserName\nmissing_dot\n.leading_dot\ntrailing_dot.\nProcesses.Image\n",
+        )
+        .unwrap();
+        let map = std::sync::RwLock::new(super::PivotKeywordMap::new());
+        super::load_pivot_keywords(file.to_str().unwrap(), &map);
+        let pivots = map.read().unwrap();
+        assert_eq!(pivots.len(), 2);
+        assert!(pivots["Users"].fields.contains("SubjectUserName"));
+        assert!(pivots["Processes"].fields.contains("Image"));
+    }
+
+    #[test]
+    fn pivot_keywords_ignore_comments_and_trim_both_parts() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("custom_pivot_keywords.txt");
+        std::fs::write(
+            &file,
+            concat!(
+                "\u{feff}# Users.Disabled\r\n",
+                "  # See https://example.org/config.txt\r\n",
+                "  \t .Image\r\n",
+                "Empty. \t \r\n",
+                "\tSubject Users  .  SubjectUserName \r\n",
+                "Subject Users.SubjectUserName\r\n",
+                "Subject Users.TargetUserName.extra\r\n",
+                "Processes . Image\r\n",
+            ),
+        )
+        .unwrap();
+        let map = std::sync::RwLock::new(super::PivotKeywordMap::new());
+        super::load_pivot_keywords(file.to_str().unwrap(), &map);
+        let pivots = map.read().unwrap();
+        assert_eq!(pivots.len(), 2);
+        let fields = &pivots["Subject Users"].fields;
+        assert_eq!(fields.len(), 2);
+        assert!(fields.contains("SubjectUserName"));
+        assert!(fields.contains("TargetUserName"));
+        assert!(pivots["Processes"].fields.contains("Image"));
     }
 }
