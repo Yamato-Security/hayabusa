@@ -335,33 +335,56 @@ impl TimeFrameInfo {
 }
 
 /// Function that returns the result of converting the timeframe value stored in TimeFrameInfo to seconds.
+fn log_timeframe_error(errmsg: &str, stored_static: &StoredStatic) {
+    if stored_static.verbose_flag {
+        AlertMessage::alert(errmsg).ok();
+    }
+    if !stored_static.quiet_errors_flag {
+        stored_static
+            .error_log_stack
+            .lock()
+            .unwrap()
+            .push(format!("[ERROR] {errmsg}"));
+    }
+}
+
 pub fn get_sec_timeframe(rule: &RuleNode, stored_static: &StoredStatic) -> Option<i64> {
     let timeframe = rule.detection.timeframe.as_ref();
     let timeframe_info = timeframe?;
     match &timeframe_info.time_value {
         Ok(time_value) => {
-            if timeframe_info.time_unit == "d" {
-                Some(time_value * 86400)
+            if *time_value < 0 {
+                log_timeframe_error(
+                    &format!("Timeframe must be non-negative. Input value:{time_value}"),
+                    stored_static,
+                );
+                return Option::None;
+            }
+            let mult: i64 = if timeframe_info.time_unit == "d" {
+                86400
             } else if timeframe_info.time_unit == "h" {
-                Some(time_value * 3600)
+                3600
             } else if timeframe_info.time_unit == "m" {
-                Some(time_value * 60)
+                60
             } else {
-                Some(*time_value)
+                1
+            };
+            match time_value.checked_mul(mult) {
+                Some(secs) => Some(secs),
+                None => {
+                    log_timeframe_error(
+                        &format!("Timeframe overflows seconds range. Input value:{time_value}"),
+                        stored_static,
+                    );
+                    Option::None
+                }
             }
         }
         Err(err) => {
-            let errmsg = format!("Timeframe number is invalid. timeframe. {err}");
-            if stored_static.verbose_flag {
-                AlertMessage::alert(&errmsg).ok();
-            }
-            if !stored_static.quiet_errors_flag {
-                stored_static
-                    .error_log_stack
-                    .lock()
-                    .unwrap()
-                    .push(format!("[ERROR] {errmsg}"));
-            }
+            log_timeframe_error(
+                &format!("Timeframe number is invalid. timeframe. {err}"),
+                stored_static,
+            );
             Option::None
         }
     }
@@ -573,9 +596,9 @@ fn _is_in_timeframe(left: i64, right: i64, frame: i64, records: &[AggRecordTimeI
     let mut right_time = _get_timestamp(right, records);
     let right_time_nano = _get_timestamp_subsec_nano(right, records);
     if right_time_nano > left_time_nano {
-        right_time += 1;
+        right_time = right_time.saturating_add(1);
     }
-    right_time - left_time <= frame
+    right_time.saturating_sub(left_time) <= frame
 }
 
 /// Function that slides a window over the time-sorted records of one grouping key and returns an
@@ -599,7 +622,7 @@ pub fn judge_timeframe(
     // elements as the timeframe.
     let def_frame =
         records.last().unwrap().time.timestamp() - records.first().unwrap().time.timestamp();
-    let frame = get_sec_timeframe(rule, stored_static).unwrap_or(def_frame);
+    let frame = get_sec_timeframe(rule, stored_static).unwrap_or(def_frame).max(0);
 
     // Consider data[i] in the range left <= i < right to be data within the timeframe.
     let mut left: i64 = 0;
@@ -615,7 +638,7 @@ pub fn judge_timeframe(
         }
 
         let cnt = counter.count();
-        if select_aggcon(cnt, rule) {
+        if right > left && select_aggcon(cnt, rule) {
             // A timeframe satisfying the condition was found.
             ret.push(counter.create_agg_result(&records[left as usize..right as usize], cnt, key));
             left = right;
@@ -627,8 +650,13 @@ pub fn judge_timeframe(
             // — already known to be outside the timeframe from records[left] — into the window; when
             // its field value was new that could push count(field) over the threshold across a span
             // longer than the timeframe, producing a false-positive AggResult (issue #1811).
-            counter.remove_data(left, &records, rule);
+            if right > left {
+                counter.remove_data(left, &records, rule);
+            }
             left += 1;
+            if right < left {
+                right = left;
+            }
         }
     }
 
@@ -2111,4 +2139,85 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn test_timeframe_overflow_and_negative_do_not_panic_or_go_negative() {
+        use super::{AggRecordTimeInfo, _is_in_timeframe, get_sec_timeframe, judge_timeframe};
+        let dummy = create_dummy_stored_static();
+        let make_rule = |tf: &str| {
+            let yaml_str = format!(
+                r#"
+title: Timeframe Bounds
+id: 00000000-0000-0000-0000-000000000099
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4624
+    timeframe: {tf}
+    condition: selection | count() >= 2
+"#
+            );
+            let y = YamlLoader::load_from_str(&yaml_str).unwrap().into_iter().next().unwrap();
+            let mut r = create_rule("testpath".to_string(), y);
+            let _ = r.init(&dummy);
+            r
+        };
+
+        let overflow_rule = make_rule("999999999999999d");
+        assert_eq!(get_sec_timeframe(&overflow_rule, &dummy), None);
+
+        let neg_rule = make_rule("-5m");
+        assert_eq!(get_sec_timeframe(&neg_rule, &dummy), None);
+
+        // Even with unsorted/inverted def_frame or negative timeframe, _is_in_timeframe
+        // must not panic on extreme timestamps.
+        let t_min = Utc.with_ymd_and_hms(1970, 1, 1, 0, 0, 0).unwrap();
+        let t_max = Utc.with_ymd_and_hms(9999, 12, 31, 23, 59, 59).unwrap();
+        let recs = vec![
+            AggRecordTimeInfo {
+                time: t_min,
+                event_id: "4624".to_string(), computer: "host".to_string(), channel: "Security".to_string(), evtx_file_path: "test.evtx".to_string(),
+                field_value: "a".to_string(),
+            },
+            AggRecordTimeInfo {
+                time: t_max,
+                event_id: "4624".to_string(), computer: "host".to_string(), channel: "Security".to_string(), evtx_file_path: "test.evtx".to_string(),
+                field_value: "b".to_string(),
+            },
+        ];
+        assert!(!_is_in_timeframe(0, 1, 60, &recs));
+        assert!(judge_timeframe(&neg_rule, &recs, "k", &dummy).len() <= 1);
+    }
+
+    #[test]
+    fn test_judge_timeframe_negative_or_inverted_no_empty_slice_panic() {
+        use super::{AggRecordTimeInfo, judge_timeframe};
+        let dummy = create_dummy_stored_static();
+        let yaml_str = r#"
+title: Zero Count Empty Window
+id: 00000000-0000-0000-0000-000000000098
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4624
+    timeframe: -10s
+    condition: selection | count() == 0
+"#;
+        let y = YamlLoader::load_from_str(yaml_str).unwrap().into_iter().next().unwrap();
+        let mut r = create_rule("testpath".to_string(), y);
+        let _ = r.init(&dummy);
+        let t = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let recs = vec![AggRecordTimeInfo {
+            time: t,
+            event_id: "4624".to_string(), computer: "host".to_string(), channel: "Security".to_string(), evtx_file_path: "test.evtx".to_string(),
+            field_value: "a".to_string(),
+        }];
+        let res = judge_timeframe(&r, &recs, "k", &dummy);
+        assert!(res.iter().all(|a| !a.agg_record_time_info.is_empty()));
+    }
+
 }
