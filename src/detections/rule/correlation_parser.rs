@@ -395,89 +395,141 @@ fn parse_temporal_rules(
     temporal_rules: Vec<RuleNode>,
     other_rules: &mut Vec<RuleNode>,
     stored_static: &StoredStatic,
+    parse_error_count: &mut u128,
 ) -> Vec<RuleNode> {
     let mut parsed_temporal_rules: Vec<RuleNode> = Vec::new();
     let mut temporal_ref_rules: Vec<RuleNode> = Vec::new();
     let mut referenced_del_ids: HashSet<String> = HashSet::new();
     for temporal in temporal_rules.iter() {
         let temporal_yaml = &temporal.yaml;
+        let Some(ref_ids) = temporal_yaml["correlation"]["rules"].as_vec() else {
+            error_log(
+                &temporal.rule_path,
+                "Failed to get 'rules'",
+                stored_static,
+                parse_error_count,
+            );
+            continue;
+        };
+        let Some(timespan) = temporal_yaml["correlation"]["timespan"].as_str() else {
+            error_log(
+                &temporal.rule_path,
+                "Failed to get 'timespan'",
+                stored_static,
+                parse_error_count,
+            );
+            continue;
+        };
+        let time_frame = match parse_tframe(timespan.to_string()) {
+            Ok(tf) => tf,
+            Err(err) => {
+                error_log(
+                    &temporal.rule_path,
+                    &err.to_string(),
+                    stored_static,
+                    parse_error_count,
+                );
+                continue;
+            }
+        };
+        if let Err(err) = &time_frame.time_value {
+            error_log(
+                &temporal.rule_path,
+                &err.to_string(),
+                stored_static,
+                parse_error_count,
+            );
+            continue;
+        }
+        let group_by = match get_group_by_from_yaml(&temporal.yaml) {
+            Ok(gb) => gb,
+            Err(err) => {
+                error_log(
+                    &temporal.rule_path,
+                    &err.to_string(),
+                    stored_static,
+                    parse_error_count,
+                );
+                continue;
+            }
+        };
         let mut temporal_ref_ids: Vec<Yaml> = Vec::new();
-        if let Some(ref_ids) = temporal_yaml["correlation"]["rules"].as_vec() {
-            for ref_id in ref_ids {
-                for other_rule in other_rules.iter_mut() {
-                    let ref_id = ref_id.as_str().unwrap_or_default();
-                    if is_referenced_rule(other_rule, ref_id) {
-                        let generate = temporal_yaml["correlation"]["generate"]
-                            .as_bool()
-                            .unwrap_or_default();
-                        let mut new_yaml = other_rule.yaml.clone();
-                        // A referenced rule that is already a correlation rule aggregates its own
-                        // matches, so tag it in place and keep referencing it by its existing id.
-                        if other_rule.correlation_type != CorrelationType::None {
-                            other_rule.correlation_type =
-                                CorrelationType::TemporalRef(generate, ref_id.to_string());
-                            temporal_ref_ids.push(Yaml::String(ref_id.to_string()));
-                            continue;
-                        }
-                        // Otherwise register a copy of the referenced rule under a fresh UUID so
-                        // that each temporal rule gets its own evaluation of the referenced rule
-                        // (group-by and timespan differ per temporal rule).
-                        let new_id = Uuid::new_v4().to_string();
-                        if let Some(hash) = new_yaml.as_mut_hash() {
-                            hash.insert(
-                                Yaml::String("id".to_string()),
-                                Yaml::String(new_id.to_string()),
-                            );
-                        }
-                        let mut node = RuleNode::new(other_rule.rule_path.clone(), new_yaml);
-                        let _ = node.init(stored_static);
-                        node.correlation_type =
-                            CorrelationType::TemporalRef(generate, new_id.to_string());
-                        // The copy counts matches per group-by value within the temporal rule's
-                        // timespan; "count() >= 1" because a single match of each referenced
-                        // rule is enough for the temporal correlation.
-                        let group_by = get_group_by_from_yaml(&temporal.yaml);
-                        let timespan = &temporal.yaml["correlation"]["timespan"].as_str().unwrap();
-                        let time_frame = parse_tframe(timespan.to_string());
-                        let agg_info = AggregationParseInfo {
-                            _field_name: None,
-                            _by_field_name: group_by.unwrap(),
-                            _cmp_op: AggregationConditionToken::GE,
-                            _cmp_num: 1,
-                        };
-                        let mut detection = DetectionNode::new();
-                        detection.name_to_selection = node.detection.name_to_selection;
-                        detection.condition = node.detection.condition;
-                        detection.timeframe = Some(time_frame.unwrap());
-                        detection.aggregation_condition = Some(agg_info);
-                        node.detection = detection;
-                        temporal_ref_rules.push(node);
-                        temporal_ref_ids.push(Yaml::String(new_id.to_string()));
-                        // With generate: false (the default), the original referenced rule must
-                        // not emit detections of its own, so remember it for removal.
-                        if !generate {
-                            referenced_del_ids.insert(ref_id.to_string());
-                        }
+        for ref_id in ref_ids {
+            let Some(ref_id) = ref_id.as_str() else {
+                continue;
+            };
+            if ref_id.is_empty() {
+                continue;
+            }
+            for other_rule in other_rules.iter_mut() {
+                if is_referenced_rule(other_rule, ref_id) {
+                    let generate = temporal_yaml["correlation"]["generate"]
+                        .as_bool()
+                        .unwrap_or_default();
+                    let mut new_yaml = other_rule.yaml.clone();
+                    // A referenced rule that is already a correlation rule aggregates its own
+                    // matches, so tag it in place and keep referencing it by its existing id.
+                    if other_rule.correlation_type != CorrelationType::None {
+                        other_rule.correlation_type =
+                            CorrelationType::TemporalRef(generate, ref_id.to_string());
+                        temporal_ref_ids.push(Yaml::String(ref_id.to_string()));
+                        continue;
+                    }
+                    // Otherwise register a copy of the referenced rule under a fresh UUID so
+                    // that each temporal rule gets its own evaluation of the referenced rule
+                    // (group-by and timespan differ per temporal rule).
+                    let new_id = Uuid::new_v4().to_string();
+                    if let Some(hash) = new_yaml.as_mut_hash() {
+                        hash.insert(
+                            Yaml::String("id".to_string()),
+                            Yaml::String(new_id.to_string()),
+                        );
+                    }
+                    let mut node = RuleNode::new(other_rule.rule_path.clone(), new_yaml);
+                    let _ = node.init(stored_static);
+                    node.correlation_type =
+                        CorrelationType::TemporalRef(generate, new_id.to_string());
+                    // The copy counts matches per group-by value within the temporal rule's
+                    // timespan; "count() >= 1" because a single match of each referenced
+                    // rule is enough for the temporal correlation.
+                    let agg_info = AggregationParseInfo {
+                        _field_name: None,
+                        _by_field_name: group_by.clone(),
+                        _cmp_op: AggregationConditionToken::GE,
+                        _cmp_num: 1,
+                    };
+                    let mut detection = DetectionNode::new();
+                    detection.name_to_selection = node.detection.name_to_selection;
+                    detection.condition = node.detection.condition;
+                    detection.timeframe = Some(TimeFrameInfo {
+                        time_unit: time_frame.time_unit.clone(),
+                        time_value: time_frame.time_value.clone(),
+                    });
+                    detection.aggregation_condition = Some(agg_info);
+                    node.detection = detection;
+                    temporal_ref_rules.push(node);
+                    temporal_ref_ids.push(Yaml::String(new_id.to_string()));
+                    // With generate: false (the default), the original referenced rule must
+                    // not emit detections of its own, so remember it for removal.
+                    if !generate {
+                        referenced_del_ids.insert(ref_id.to_string());
                     }
                 }
             }
-            // Rewrite the temporal rule so its correlation.rules list points at the ids the
-            // TemporalRef rules were registered under.
-            let mut new_yaml = temporal_yaml.clone();
-            new_yaml["correlation"]["rules"] = Yaml::Array(temporal_ref_ids);
-            let mut node = RuleNode::new(temporal.rule_path.clone(), new_yaml);
-            let group_by = get_group_by_from_yaml(&temporal.yaml);
-            let timespan = &temporal.yaml["correlation"]["timespan"].as_str().unwrap();
-            let time_frame = parse_tframe(timespan.to_string());
-            node.detection.aggregation_condition = Some(AggregationParseInfo {
-                _field_name: None,
-                _by_field_name: group_by.unwrap(),
-                _cmp_op: AggregationConditionToken::GE,
-                _cmp_num: 1,
-            });
-            node.detection.timeframe = Some(time_frame.unwrap());
-            parsed_temporal_rules.push(node);
         }
+        // Rewrite the temporal rule so its correlation.rules list points at the ids the
+        // TemporalRef rules were registered under.
+        let mut new_yaml = temporal_yaml.clone();
+        new_yaml["correlation"]["rules"] = Yaml::Array(temporal_ref_ids);
+        let mut node = RuleNode::new(temporal.rule_path.clone(), new_yaml);
+        node.detection.aggregation_condition = Some(AggregationParseInfo {
+            _field_name: None,
+            _by_field_name: group_by,
+            _cmp_op: AggregationConditionToken::GE,
+            _cmp_num: 1,
+        });
+        node.detection.timeframe = Some(time_frame);
+        parsed_temporal_rules.push(node);
     }
     // Remove the originals that were replaced by TemporalRef copies (generate: false), then add
     // the copies. The copies must be added after the retain: they keep the original title/name,
@@ -527,8 +579,12 @@ pub fn parse_correlation_rules(
         })
         .collect();
     parsed_rules.extend(not_correlation_rules);
-    let parsed_temporal_rules =
-        parse_temporal_rules(temporal_rules, &mut parsed_rules, stored_static);
+    let parsed_temporal_rules = parse_temporal_rules(
+        temporal_rules,
+        &mut parsed_rules,
+        stored_static,
+        parse_error_count,
+    );
     parsed_rules.extend(parsed_temporal_rules);
     parsed_rules
 }
@@ -671,6 +727,70 @@ mod tests {
         let pair: Vec<(&Yaml, &Yaml)> = yaml.as_hash().unwrap().iter().collect();
         let result = process_condition_pairs(pair, Some("test_field".to_string()));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_temporal_rule_invalid_timespan_does_not_panic_or_drop_referenced_rule() {
+        use crate::detections::rule::tests::parse_rule_from_str;
+
+        let stored_static = StoredStatic::create_static_data(Default::default());
+        for (name, timespan_line) in [
+            ("missing", ""),
+            ("bad_unit", "  timespan: 5w"),
+            ("bad_num", "  timespan: abcs"),
+            ("non_string", "  timespan: 60"),
+        ] {
+            let base = parse_rule_from_str(
+                "title: Base\nid: 11111111-1111-1111-1111-111111111111\ndetection:\n  sel: {EventID: 4624}\n  condition: sel",
+            );
+            let yml = format!(
+                "title: BadTemporal-{name}\nid: 22222222-2222-2222-2222-222222222222\ncorrelation:\n  type: temporal\n  rules:\n    - 11111111-1111-1111-1111-111111111111\n{timespan_line}\n"
+            );
+            let temporal = parse_rule_from_str(&yml);
+            let mut parse_error_count: u128 = 0;
+            let out = parse_correlation_rules(
+                vec![base, temporal],
+                &stored_static,
+                &mut parse_error_count,
+            );
+            assert_eq!(parse_error_count, 1, "case {name}");
+            assert_eq!(out.len(), 1, "case {name}: base rule must be preserved");
+            assert_eq!(
+                out[0].yaml["id"].as_str(),
+                Some("11111111-1111-1111-1111-111111111111"),
+                "case {name}"
+            );
+        }
+
+        let no_rules = RuleNode::new(
+            "no-rules.yml".to_string(),
+            YamlLoader::load_from_str(
+                "title: NoRules\nid: 33333333-3333-3333-3333-333333333333\ncorrelation:\n  type: temporal\n  timespan: 5m\n",
+            )
+            .unwrap()[0]
+                .clone(),
+        );
+        let mut errs: u128 = 0;
+        let out = parse_correlation_rules(vec![no_rules], &stored_static, &mut errs);
+        assert_eq!(errs, 1);
+        assert!(out.is_empty());
+
+        let base_ok = parse_rule_from_str(
+            "title: Base\nid: 11111111-1111-1111-1111-111111111111\ndetection:\n  sel: {EventID: 4624}\n  condition: sel",
+        );
+        let valid_temp = RuleNode::new(
+            "valid-temp.yml".to_string(),
+            YamlLoader::load_from_str(
+                "title: ValidTemporal\nid: 44444444-4444-4444-4444-444444444444\ncorrelation:\n  type: temporal\n  rules:\n    - 12345\n    - ''\n    - 11111111-1111-1111-1111-111111111111\n  group-by:\n    - Computer\n  timespan: 5m\n",
+            )
+            .unwrap()[0]
+                .clone(),
+        );
+        let mut ok_errs: u128 = 0;
+        let out_ok =
+            parse_correlation_rules(vec![base_ok, valid_temp], &stored_static, &mut ok_errs);
+        assert_eq!(ok_errs, 0);
+        assert_eq!(out_ok.len(), 2);
     }
 
     #[test]
