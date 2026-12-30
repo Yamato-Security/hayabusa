@@ -168,7 +168,7 @@ impl ConditionCompiler {
             condition_str.to_string()
         };
 
-        self.parse(self.tokenize(&replaced_condition)?.into_iter())
+        self.parse(self.tokenize(&replaced_condition)?.into_iter(), 0)
     }
 
     /// Expands the Sigma "all of selection*" and "1 of selection*" syntax into plain and/or
@@ -197,10 +197,17 @@ impl ConditionCompiler {
         converted_str
     }
 
+    /// Maximum nesting depth allowed for parenthesized condition subexpressions.
+    const MAX_CONDITION_NESTING_DEPTH: usize = 64;
+
     /// Executes syntactic analysis.
-    fn parse(&self, tokens: IntoIter<ConditionToken>) -> Result<ConditionToken, String> {
+    fn parse(
+        &self,
+        tokens: IntoIter<ConditionToken>,
+        depth: usize,
+    ) -> Result<ConditionToken, String> {
         // Analyze sections enclosed in parentheses.
-        let tokens = self.parse_parenthesis(tokens)?;
+        let tokens = self.parse_parenthesis(tokens, depth)?;
 
         // Parse And and Or.
         self.parse_and_or_operator(tokens)
@@ -242,6 +249,7 @@ impl ConditionCompiler {
     fn parse_parenthesis(
         &self,
         mut tokens: IntoIter<ConditionToken>,
+        depth: usize,
     ) -> Result<Vec<ConditionToken>, String> {
         let mut ret = vec![];
         while let Some(token) = tokens.next() {
@@ -272,8 +280,16 @@ impl ConditionCompiler {
                 return Result::Err("')' was expected but not found.".to_string());
             }
 
+            // Bound nesting depth so deeply nested conditions return an error
+            // instead of overflowing the stack during parsing or AST traversal.
+            if depth >= Self::MAX_CONDITION_NESTING_DEPTH {
+                return Result::Err(format!(
+                    "Condition nesting exceeds maximum depth of {}.",
+                    Self::MAX_CONDITION_NESTING_DEPTH
+                ));
+            }
             // Recursively parse the tokens inside the parentheses.
-            let parsed_sub_token = self.parse(sub_tokens.into_iter())?;
+            let parsed_sub_token = self.parse(sub_tokens.into_iter(), depth + 1)?;
             let parenthesis_token =
                 ConditionToken::ParenthesisContainer(Box::new(parsed_sub_token));
             ret.push(parenthesis_token);
@@ -1666,5 +1682,38 @@ detection:
         check_select(rule_str(case3).as_str(), record_json_str, false);
         check_select(rule_str(case4).as_str(), record_json_str, false);
         check_select(rule_str(case5).as_str(), record_json_str, false);
+    }
+
+    #[test]
+    fn test_deep_parenthesis_nesting_returns_error() {
+        let compiler = ConditionCompiler::new();
+        let ok_depth = ConditionCompiler::MAX_CONDITION_NESTING_DEPTH;
+        let ok_cond = format!("{}selection{}", "(".repeat(ok_depth), ")".repeat(ok_depth));
+        assert!(
+            compiler
+                .parse_condition(&ok_cond, &["selection".to_string()])
+                .is_ok()
+        );
+
+        let over_cond = format!(
+            "{}selection{}",
+            "(".repeat(ok_depth + 1),
+            ")".repeat(ok_depth + 1)
+        );
+        let err = compiler
+            .parse_condition(&over_cond, &["selection".to_string()])
+            .unwrap_err();
+        assert!(err.contains("maximum depth"), "unexpected error: {err}");
+
+        let huge_cond = format!("{}selection{}", "(".repeat(1500), ")".repeat(1500));
+        let handle = std::thread::Builder::new()
+            .stack_size(512 * 1024)
+            .spawn(move || {
+                let compiler = ConditionCompiler::new();
+                compiler.parse_condition(&huge_cond, &["selection".to_string()])
+            })
+            .unwrap();
+        let res = handle.join().unwrap();
+        assert!(res.is_err(), "expected clean Err on deep nesting");
     }
 }
