@@ -622,7 +622,9 @@ pub fn judge_timeframe(
     // elements as the timeframe.
     let def_frame =
         records.last().unwrap().time.timestamp() - records.first().unwrap().time.timestamp();
-    let frame = get_sec_timeframe(rule, stored_static).unwrap_or(def_frame).max(0);
+    let frame = get_sec_timeframe(rule, stored_static)
+        .unwrap_or(def_frame)
+        .max(0);
 
     // Consider data[i] in the range left <= i < right to be data within the timeframe.
     let mut left: i64 = 0;
@@ -2142,7 +2144,7 @@ mod tests {
 
     #[test]
     fn test_timeframe_overflow_and_negative_do_not_panic_or_go_negative() {
-        use super::{AggRecordTimeInfo, _is_in_timeframe, get_sec_timeframe, judge_timeframe};
+        use super::{_is_in_timeframe, AggRecordTimeInfo, get_sec_timeframe, judge_timeframe};
         let dummy = create_dummy_stored_static();
         let make_rule = |tf: &str| {
             let yaml_str = format!(
@@ -2159,7 +2161,11 @@ detection:
     condition: selection | count() >= 2
 "#
             );
-            let y = YamlLoader::load_from_str(&yaml_str).unwrap().into_iter().next().unwrap();
+            let y = YamlLoader::load_from_str(&yaml_str)
+                .unwrap()
+                .into_iter()
+                .next()
+                .unwrap();
             let mut r = create_rule("testpath".to_string(), y);
             let _ = r.init(&dummy);
             r
@@ -2178,12 +2184,18 @@ detection:
         let recs = vec![
             AggRecordTimeInfo {
                 time: t_min,
-                event_id: "4624".to_string(), computer: "host".to_string(), channel: "Security".to_string(), evtx_file_path: "test.evtx".to_string(),
+                event_id: "4624".to_string(),
+                computer: "host".to_string(),
+                channel: "Security".to_string(),
+                evtx_file_path: "test.evtx".to_string(),
                 field_value: "a".to_string(),
             },
             AggRecordTimeInfo {
                 time: t_max,
-                event_id: "4624".to_string(), computer: "host".to_string(), channel: "Security".to_string(), evtx_file_path: "test.evtx".to_string(),
+                event_id: "4624".to_string(),
+                computer: "host".to_string(),
+                channel: "Security".to_string(),
+                evtx_file_path: "test.evtx".to_string(),
                 field_value: "b".to_string(),
             },
         ];
@@ -2207,17 +2219,23 @@ detection:
     timeframe: -10s
     condition: selection | count() == 0
 "#;
-        let y = YamlLoader::load_from_str(yaml_str).unwrap().into_iter().next().unwrap();
+        let y = YamlLoader::load_from_str(yaml_str)
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
         let mut r = create_rule("testpath".to_string(), y);
         let _ = r.init(&dummy);
         let t = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
         let recs = vec![AggRecordTimeInfo {
             time: t,
-            event_id: "4624".to_string(), computer: "host".to_string(), channel: "Security".to_string(), evtx_file_path: "test.evtx".to_string(),
+            event_id: "4624".to_string(),
+            computer: "host".to_string(),
+            channel: "Security".to_string(),
+            evtx_file_path: "test.evtx".to_string(),
             field_value: "a".to_string(),
         }];
         let res = judge_timeframe(&r, &recs, "k", &dummy);
         assert!(res.iter().all(|a| !a.agg_record_time_info.is_empty()));
     }
-
 }
