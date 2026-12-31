@@ -70,10 +70,13 @@ impl CorrelationType {
             "temporal" | "temporal_ordered" => {
                 let rules: Vec<String> = yaml["correlation"]["rules"]
                     .as_vec()
-                    .unwrap()
-                    .iter()
-                    .map(|rule| rule.as_str().unwrap().to_string())
-                    .collect();
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|rule| rule.as_str().map(str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 if correlation_type == "temporal" {
                     CorrelationType::Temporal(rules)
                 } else {

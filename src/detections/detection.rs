@@ -259,6 +259,16 @@ enum RuleExecution {
     Spawned(JoinHandle<(RuleNode, Vec<DetectInfo>)>),
 }
 
+/// Converts a temporal correlation's timespan in seconds to a `Duration`. A timespan beyond
+/// chrono's range (about 292 million years) is clamped instead of panicking.
+fn timespan_duration(seconds: i64) -> Duration {
+    Duration::try_seconds(seconds).unwrap_or(if seconds < 0 {
+        Duration::MIN
+    } else {
+        Duration::MAX
+    })
+}
+
 /// Holds all loaded detection rules and runs them against event records.
 #[derive(Debug)]
 pub struct Detection {
@@ -456,69 +466,101 @@ impl Detection {
         runtime.block_on(self.add_aggcondition_msg(stored_static))
     }
 
-    /// Evaluates a Sigma temporal correlation: for each aggregation result of the first
-    /// referenced rule (`ids[0]`), checks that every other referenced rule also produced a
-    /// result within `timeframe`. Only results sharing the base result's `group-by` value
-    /// (`AggResult.key`) are considered, so events from different groups (e.g. different
-    /// Computers) are never correlated together. When `temporal_ordered` is true the referenced
-    /// rules must match in the order they are listed: each match must occur at or after the
-    /// previous rule's match and within the single timeframe window anchored at the base result.
-    /// When false, any result within +/- `timeframe` of the base result counts. Returns the
-    /// base results for which all referenced rules matched.
+    /// For each base event, find one match per participant in the same group and time window.
     fn detect_within_timeframe(
         ids: &[String],
         temporal_ref_all_results: &HashMap<String, Vec<AggResult>>,
         timeframe: Duration,
         temporal_ordered: bool,
     ) -> Vec<AggResult> {
-        let mut result = Vec::new();
-        let key = ids.first();
-        if let Some(key) = key
-            && let Some(base_records) = temporal_ref_all_results.get(key.as_str())
-        {
-            for base in base_records {
-                let mut found = false;
-                // Ordered correlations must match the referenced rules in sequence, so track the
-                // timestamp the next rule is allowed to match at. It starts at the base event and
-                // advances to each matched event; every match must also stay within the timeframe
-                // window anchored at the base event.
-                let mut order_floor = base.start_datetime;
-                let window_end = base.start_datetime + timeframe;
-                for id in ids.iter().skip(1) {
-                    found = false;
-                    if let Some(target_records) = temporal_ref_all_results.get(id.as_str()) {
-                        if temporal_ordered {
-                            // Only consider matches sharing the base's group-by value
-                            // (AggResult.key), then pick the earliest candidate at or after the
-                            // previous match so the remaining rules keep the widest window.
-                            if let Some(next) = target_records
-                                .iter()
-                                .filter(|target| target.key == base.key)
-                                .map(|target| target.start_datetime)
-                                .filter(|&time| time >= order_floor && time <= window_end)
-                                .min()
-                            {
-                                found = true;
-                                order_floor = next;
-                            }
-                        } else {
-                            found = target_records.iter().any(|target| {
-                                target.key == base.key
-                                    && (target.start_datetime >= base.start_datetime - timeframe)
-                                    && (target.start_datetime <= base.start_datetime + timeframe)
-                            });
-                        }
-                        if !found {
-                            break;
-                        }
+        if timeframe < Duration::zero() {
+            return Vec::new();
+        }
+        let Some((first, rest)) = ids.split_first() else {
+            return Vec::new();
+        };
+        let Some(bases) = temporal_ref_all_results.get(first) else {
+            return Vec::new();
+        };
+        let mut participants = Vec::with_capacity(rest.len());
+        for id in rest {
+            let Some(records) = temporal_ref_all_results.get(id) else {
+                return Vec::new();
+            };
+            let mut groups: HashMap<&str, Vec<DateTime<Utc>>> = HashMap::new();
+            for record in records {
+                groups
+                    .entry(&record.key)
+                    .or_default()
+                    .push(record.start_datetime);
+            }
+            for times in groups.values_mut() {
+                times.sort_unstable();
+            }
+            participants.push(groups);
+        }
+
+        let mut matches = Vec::new();
+        'base: for base in bases {
+            let anchor = base.start_datetime;
+            let mut floor = anchor;
+            let mut candidates = Vec::new();
+            for (participant, groups) in participants.iter().enumerate() {
+                let Some(times) = groups.get(base.key.as_str()) else {
+                    continue 'base;
+                };
+                let i = times.partition_point(|time| *time < floor);
+                let after = times.get(i).copied().filter(|t| *t - anchor <= timeframe);
+                if temporal_ordered {
+                    let Some(time) = after else { continue 'base };
+                    floor = time;
+                } else {
+                    // A shared window containing the base can always use the nearest event
+                    // on either side of it. More distant events cannot improve that window.
+                    let before = i
+                        .checked_sub(1)
+                        .map(|j| times[j])
+                        .filter(|t| anchor - *t <= timeframe);
+                    if before.is_none() && after.is_none() {
+                        continue 'base;
                     }
+                    candidates.extend(
+                        before
+                            .into_iter()
+                            .chain(after)
+                            .map(|t| (t, participant + 1)),
+                    );
                 }
-                if found {
-                    result.push(base.clone());
+            }
+            if temporal_ordered || rest.len() <= 1 {
+                matches.push(base.clone());
+                continue;
+            }
+            // Candidates on opposite sides of the base must still fit in one timespan.
+            candidates.push((anchor, 0));
+            candidates.sort_unstable();
+            let mut counts = vec![0usize; ids.len()];
+            let (mut left, mut present) = (0, 0);
+            for &(end, participant) in &candidates {
+                if counts[participant] == 0 {
+                    present += 1;
+                }
+                counts[participant] += 1;
+                while end - candidates[left].0 > timeframe {
+                    let old = candidates[left].1;
+                    counts[old] -= 1;
+                    if counts[old] == 0 {
+                        present -= 1;
+                    }
+                    left += 1;
+                }
+                if present == ids.len() {
+                    matches.push(base.clone());
+                    break;
                 }
             }
         }
-        result
+        matches
     }
 
     async fn add_aggcondition_msg(&self, stored_static: &StoredStatic) -> Vec<DetectInfo> {
@@ -553,27 +595,15 @@ impl Detection {
                 CorrelationType::TemporalOrdered(ref_ids) => (ref_ids, true),
                 _ => continue,
             };
-            if ref_ids
-                .iter()
-                .all(|ref_id| detected_temporal_refs.contains_key(ref_id))
-            {
-                let mut data = HashMap::new();
-                for id in ref_ids {
-                    let entry = detected_temporal_refs.get_key_value(id);
-                    data.insert(entry.unwrap().0.clone(), entry.unwrap().1.clone());
-                }
-                let timeframe = get_sec_timeframe(rule, stored_static);
-                if let Some(timeframe) = timeframe {
-                    let duration = Duration::seconds(timeframe);
-                    let results = Detection::detect_within_timeframe(
-                        ref_ids,
-                        &data,
-                        duration,
-                        temporal_ordered,
-                    );
-                    for res in results {
-                        ret.push(Detection::create_agg_log_record(rule, res, stored_static));
-                    }
+            if let Some(seconds) = get_sec_timeframe(rule, stored_static) {
+                let results = Detection::detect_within_timeframe(
+                    ref_ids,
+                    &detected_temporal_refs,
+                    timespan_duration(seconds),
+                    temporal_ordered,
+                );
+                for res in results {
+                    ret.push(Detection::create_agg_log_record(rule, res, stored_static));
                 }
             }
         }
@@ -2110,6 +2140,74 @@ mod tests {
         assert!(
             Detection::detect_within_timeframe(&ids, &out_of_window, timeframe, true).is_empty(),
             "events beyond the timeframe window must not correlate"
+        );
+    }
+
+    #[test]
+    fn unordered_participants_must_share_a_single_window() {
+        use chrono::Duration;
+        use hashbrown::HashMap;
+        let t = Utc.with_ymd_and_hms(2024, 1, 1, 10, 0, 0).unwrap();
+        let event = |minutes| {
+            AggResult::new(
+                1,
+                "workstation".to_owned(),
+                vec![],
+                t + Duration::minutes(minutes),
+                vec![],
+            )
+        };
+        let ids = ["a".to_owned(), "b".to_owned(), "c".to_owned()];
+        let mut records = HashMap::from_iter([
+            (ids[0].clone(), vec![event(0)]),
+            (ids[1].clone(), vec![event(-4)]),
+            (ids[2].clone(), vec![event(4)]),
+        ]);
+        let span = Duration::minutes(5);
+        assert!(Detection::detect_within_timeframe(&ids, &records, span, false).is_empty());
+        records.get_mut("c").unwrap().push(event(1));
+        assert_eq!(
+            Detection::detect_within_timeframe(&ids, &records, span, false).len(),
+            1
+        );
+        for ordered in [false, true] {
+            assert_eq!(
+                Detection::detect_within_timeframe(&ids[..1], &records, span, ordered).len(),
+                1
+            );
+        }
+    }
+
+    #[test]
+    fn test_detect_within_timeframe_clamps_huge_timespans() {
+        use super::timespan_duration;
+        use chrono::Duration;
+        use hashbrown::HashMap;
+
+        assert_eq!(timespan_duration(300), Duration::minutes(5));
+        // 9999999999999999s does not fit in a chrono Duration.
+        assert_eq!(timespan_duration(9_999_999_999_999_999), Duration::MAX);
+        assert_eq!(timespan_duration(-9_999_999_999_999_999), Duration::MIN);
+
+        // 99999999d fits in a Duration but reaches past chrono's last date.
+        let timeframe = timespan_duration(99_999_999 * 86_400);
+        let base = Utc.with_ymd_and_hms(2024, 1, 1, 10, 0, 0).unwrap();
+        let agg = |time| AggResult::new(1, "_".to_string(), vec![], time, vec![]);
+        let ids = vec!["a".to_string(), "b".to_string()];
+        let mut results: HashMap<String, Vec<AggResult>> = HashMap::new();
+        results.insert("a".to_string(), vec![agg(base)]);
+        results.insert("b".to_string(), vec![agg(base + Duration::days(365))]);
+        for ordered in [true, false] {
+            assert_eq!(
+                Detection::detect_within_timeframe(&ids, &results, timeframe, ordered).len(),
+                1
+            );
+        }
+        results.insert("b".to_string(), vec![agg(base - Duration::days(365))]);
+        assert!(Detection::detect_within_timeframe(&ids, &results, timeframe, true).is_empty());
+        assert_eq!(
+            Detection::detect_within_timeframe(&ids, &results, Duration::MAX, false).len(),
+            1
         );
     }
 
