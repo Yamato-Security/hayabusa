@@ -259,6 +259,27 @@ enum RuleExecution {
     Spawned(JoinHandle<(RuleNode, Vec<DetectInfo>)>),
 }
 
+/// Converts a temporal correlation's timespan in seconds to a `Duration`. A timespan beyond
+/// chrono's range (about 292 million years) is clamped instead of panicking.
+fn timespan_duration(seconds: i64) -> Duration {
+    Duration::try_seconds(seconds).unwrap_or(if seconds < 0 {
+        Duration::MIN
+    } else {
+        Duration::MAX
+    })
+}
+
+/// Adds `delta` to `time`, clamping at the earliest or latest representable time instead of
+/// panicking. A long timespan such as `99999999d` reaches past chrono's last date.
+fn shift_saturating(time: DateTime<Utc>, delta: Duration) -> DateTime<Utc> {
+    time.checked_add_signed(delta)
+        .unwrap_or(if delta < Duration::zero() {
+            DateTime::<Utc>::MIN_UTC
+        } else {
+            DateTime::<Utc>::MAX_UTC
+        })
+}
+
 /// Holds all loaded detection rules and runs them against event records.
 #[derive(Debug)]
 pub struct Detection {
@@ -483,7 +504,8 @@ impl Detection {
                 // advances to each matched event; every match must also stay within the timeframe
                 // window anchored at the base event.
                 let mut order_floor = base.start_datetime;
-                let window_end = base.start_datetime + timeframe;
+                let window_start = shift_saturating(base.start_datetime, -timeframe);
+                let window_end = shift_saturating(base.start_datetime, timeframe);
                 for id in ids.iter().skip(1) {
                     found = false;
                     if let Some(target_records) = temporal_ref_all_results.get(id.as_str()) {
@@ -504,8 +526,8 @@ impl Detection {
                         } else {
                             found = target_records.iter().any(|target| {
                                 target.key == base.key
-                                    && (target.start_datetime >= base.start_datetime - timeframe)
-                                    && (target.start_datetime <= base.start_datetime + timeframe)
+                                    && (target.start_datetime >= window_start)
+                                    && (target.start_datetime <= window_end)
                             });
                         }
                         if !found {
@@ -564,7 +586,7 @@ impl Detection {
                 }
                 let timeframe = get_sec_timeframe(rule, stored_static);
                 if let Some(timeframe) = timeframe {
-                    let duration = Duration::seconds(timeframe);
+                    let duration = timespan_duration(timeframe);
                     let results = Detection::detect_within_timeframe(
                         ref_ids,
                         &data,
@@ -2110,6 +2132,39 @@ mod tests {
         assert!(
             Detection::detect_within_timeframe(&ids, &out_of_window, timeframe, true).is_empty(),
             "events beyond the timeframe window must not correlate"
+        );
+    }
+
+    #[test]
+    fn test_detect_within_timeframe_clamps_huge_timespans() {
+        use super::timespan_duration;
+        use chrono::Duration;
+        use hashbrown::HashMap;
+
+        assert_eq!(timespan_duration(300), Duration::minutes(5));
+        // 9999999999999999s does not fit in a chrono Duration.
+        assert_eq!(timespan_duration(9_999_999_999_999_999), Duration::MAX);
+        assert_eq!(timespan_duration(-9_999_999_999_999_999), Duration::MIN);
+
+        // 99999999d fits in a Duration but reaches past chrono's last date.
+        let timeframe = timespan_duration(99_999_999 * 86_400);
+        let base = Utc.with_ymd_and_hms(2024, 1, 1, 10, 0, 0).unwrap();
+        let agg = |time| AggResult::new(1, "_".to_string(), vec![], time, vec![]);
+        let ids = vec!["a".to_string(), "b".to_string()];
+        let mut results: HashMap<String, Vec<AggResult>> = HashMap::new();
+        results.insert("a".to_string(), vec![agg(base)]);
+        results.insert("b".to_string(), vec![agg(base + Duration::days(365))]);
+        for ordered in [true, false] {
+            assert_eq!(
+                Detection::detect_within_timeframe(&ids, &results, timeframe, ordered).len(),
+                1
+            );
+        }
+        results.insert("b".to_string(), vec![agg(base - Duration::days(365))]);
+        assert!(Detection::detect_within_timeframe(&ids, &results, timeframe, true).is_empty());
+        assert_eq!(
+            Detection::detect_within_timeframe(&ids, &results, Duration::MAX, false).len(),
+            1
         );
     }
 
