@@ -132,7 +132,7 @@ impl RuleNode {
     }
 
     /// Parses and validates the rule's detection section, collecting all error messages.
-    pub fn init(&mut self, stored_static: &StoredStatic) -> Result<(), Vec<String>> {
+    pub fn init(&mut self, _stored_static: &StoredStatic) -> Result<(), Vec<String>> {
         let mut errmsgs: Vec<String> = vec![];
         // Correlation rules get their DetectionNode built later by
         // correlation_parser::parse_correlation_rules, so there is nothing to initialize here.
@@ -141,7 +141,7 @@ impl RuleNode {
         }
 
         // Initialize the detection node.
-        let detection_result = self.detection.init(&self.yaml["detection"], stored_static);
+        let detection_result = self.detection.init(&self.yaml["detection"]);
         if let Err(err_detail) = detection_result {
             errmsgs.extend(err_detail);
         }
@@ -263,21 +263,19 @@ impl DetectionNode {
         }
     }
 
-    fn init(
-        &mut self,
-        detection_yaml: &Yaml,
-        stored_static: &StoredStatic,
-    ) -> Result<(), Vec<String>> {
+    fn init(&mut self, detection_yaml: &Yaml) -> Result<(), Vec<String>> {
         // Initialize selection nodes.
         self.parse_name_to_selection(detection_yaml)?;
 
         // Get the value specified in timeframe.
-        let timeframe = &detection_yaml["timeframe"].as_str();
-        if timeframe.is_some() {
-            self.timeframe = Some(TimeFrameInfo::parse_tframe(
-                timeframe.unwrap().to_string(),
-                stored_static,
-            ));
+        let timeframe = &detection_yaml["timeframe"];
+        if !timeframe.is_badvalue() {
+            let value = timeframe
+                .as_str()
+                .ok_or_else(|| vec!["Expected a timeframe string such as 5m.".to_owned()])?;
+            let frame = TimeFrameInfo::from_text(value);
+            frame.seconds().map_err(|msg| vec![msg])?;
+            self.timeframe = Some(frame);
         }
 
         // Get the expression specified in condition.
