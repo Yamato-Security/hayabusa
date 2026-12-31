@@ -334,7 +334,7 @@ impl TimeFrameInfo {
     }
 }
 
-/// Function that returns the result of converting the timeframe value stored in TimeFrameInfo to seconds.
+/// Reports an invalid timeframe the same way as the other rule errors.
 fn log_timeframe_error(errmsg: &str, stored_static: &StoredStatic) {
     if stored_static.verbose_flag {
         AlertMessage::alert(errmsg).ok();
@@ -348,6 +348,7 @@ fn log_timeframe_error(errmsg: &str, stored_static: &StoredStatic) {
     }
 }
 
+/// Function that returns the result of converting the timeframe value stored in TimeFrameInfo to seconds.
 pub fn get_sec_timeframe(rule: &RuleNode, stored_static: &StoredStatic) -> Option<i64> {
     let timeframe = rule.detection.timeframe.as_ref();
     let timeframe_info = timeframe?;
