@@ -8,6 +8,7 @@
 **Bug Fixes:**
 
 - Hayabusa now rejects count rules with an invalid, negative, or overflowing timeframe. When the rule omits the timeframe, the count includes every matching event, including events with fractional-second timestamps. (#2023) (@h4sec) (@YamatoSecurity)
+- Fixed a crash when loading rules with deeply nested conditions. Hayabusa now processes parentheses in one pass and reports a rule-loading error if nesting exceeds 64 levels. (#2024) (@h4sec) (@YamatoSecurity)
 
 ## 4.7.0 [2026/12/29] - Kampa Release
 
