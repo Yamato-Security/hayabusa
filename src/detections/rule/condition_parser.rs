@@ -168,7 +168,7 @@ impl ConditionCompiler {
             condition_str.to_string()
         };
 
-        self.parse(self.tokenize(&replaced_condition)?.into_iter())
+        self.parse(self.tokenize(&replaced_condition)?)
     }
 
     /// Expands the Sigma "all of selection*" and "1 of selection*" syntax into plain and/or
@@ -197,13 +197,44 @@ impl ConditionCompiler {
         converted_str
     }
 
-    /// Executes syntactic analysis.
-    fn parse(&self, tokens: IntoIter<ConditionToken>) -> Result<ConditionToken, String> {
-        // Analyze sections enclosed in parentheses.
-        let tokens = self.parse_parenthesis(tokens)?;
+    /// Maximum nesting depth allowed for parenthesized condition subexpressions.
+    const MAX_CONDITION_NESTING_DEPTH: usize = 64;
 
-        // Parse And and Or.
-        self.parse_and_or_operator(tokens)
+    /// Close each parenthesized expression once and return it to the enclosing expression.
+    fn parse(&self, tokens: Vec<ConditionToken>) -> Result<ConditionToken, String> {
+        let mut parents = Vec::new();
+        let mut unmatched_close = false;
+        let mut current = Vec::new();
+        for token in tokens {
+            match token {
+                ConditionToken::LeftParenthesis => {
+                    if parents.len() == Self::MAX_CONDITION_NESTING_DEPTH {
+                        return Err(format!(
+                            "Condition nesting exceeds maximum depth of {}.",
+                            Self::MAX_CONDITION_NESTING_DEPTH
+                        ));
+                    }
+                    parents.push(std::mem::take(&mut current));
+                }
+                ConditionToken::RightParenthesis => {
+                    let Some(parent) = parents.pop() else {
+                        unmatched_close = true;
+                        continue;
+                    };
+                    let child = self.parse_and_or_operator(current)?;
+                    current = parent;
+                    current.push(ConditionToken::ParenthesisContainer(Box::new(child)));
+                }
+                other => current.push(other),
+            }
+        }
+        if !parents.is_empty() {
+            return Err("')' was expected but not found.".into());
+        }
+        if unmatched_close {
+            return Err("'(' was expected but not found.".into());
+        }
+        self.parse_and_or_operator(current)
     }
 
     /// Performs lexical analysis.
@@ -234,60 +265,6 @@ impl ConditionCompiler {
         }
 
         Result::Ok(tokens)
-    }
-
-    /// Parses only the parentheses. The returned array contains no LeftParenthesis or
-    /// RightParenthesis tokens; each parenthesized section is recursively parsed and replaced
-    /// with a single ParenthesisContainer token.
-    fn parse_parenthesis(
-        &self,
-        mut tokens: IntoIter<ConditionToken>,
-    ) -> Result<Vec<ConditionToken>, String> {
-        let mut ret = vec![];
-        while let Some(token) = tokens.next() {
-            // First, look for a left parenthesis.
-            let is_left = matches!(token, ConditionToken::LeftParenthesis);
-            if !is_left {
-                ret.push(token);
-                continue;
-            }
-
-            // If a left parenthesis is found, find the corresponding right parenthesis.
-            let mut left_cnt = 1;
-            let mut right_cnt = 0;
-            let mut sub_tokens = vec![];
-            for token in tokens.by_ref() {
-                if let ConditionToken::LeftParenthesis = token {
-                    left_cnt += 1;
-                } else if let ConditionToken::RightParenthesis = token {
-                    right_cnt += 1;
-                }
-                if left_cnt == right_cnt {
-                    break;
-                }
-                sub_tokens.push(token);
-            }
-            // Reaching the end without finding a matching right parenthesis.
-            if left_cnt != right_cnt {
-                return Result::Err("')' was expected but not found.".to_string());
-            }
-
-            // Recursively parse the tokens inside the parentheses.
-            let parsed_sub_token = self.parse(sub_tokens.into_iter())?;
-            let parenthesis_token =
-                ConditionToken::ParenthesisContainer(Box::new(parsed_sub_token));
-            ret.push(parenthesis_token);
-        }
-
-        // If right parentheses remain at this point, there are more right parentheses than left.
-        let is_right_left = ret
-            .iter()
-            .any(|token| matches!(token, ConditionToken::RightParenthesis));
-        if is_right_left {
-            return Result::Err("'(' was expected but not found.".to_string());
-        }
-
-        Result::Ok(ret)
     }
 
     /// Parses AND and OR operators. AND binds tighter than OR: runs of AND-connected operands
@@ -1666,5 +1643,38 @@ detection:
         check_select(rule_str(case3).as_str(), record_json_str, false);
         check_select(rule_str(case4).as_str(), record_json_str, false);
         check_select(rule_str(case5).as_str(), record_json_str, false);
+    }
+
+    #[test]
+    fn test_deep_parenthesis_nesting_returns_error() {
+        let compiler = ConditionCompiler::new();
+        let ok_depth = ConditionCompiler::MAX_CONDITION_NESTING_DEPTH;
+        let ok_cond = format!("{}selection{}", "(".repeat(ok_depth), ")".repeat(ok_depth));
+        assert!(
+            compiler
+                .parse_condition(&ok_cond, &["selection".to_string()])
+                .is_ok()
+        );
+
+        let over_cond = format!(
+            "{}selection{}",
+            "(".repeat(ok_depth + 1),
+            ")".repeat(ok_depth + 1)
+        );
+        let err = compiler
+            .parse_condition(&over_cond, &["selection".to_string()])
+            .unwrap_err();
+        assert!(err.contains("maximum depth"), "unexpected error: {err}");
+
+        let huge_cond = format!("{}selection{}", "(".repeat(1500), ")".repeat(1500));
+        let handle = std::thread::Builder::new()
+            .stack_size(512 * 1024)
+            .spawn(move || {
+                let compiler = ConditionCompiler::new();
+                compiler.parse_condition(&huge_cond, &["selection".to_string()])
+            })
+            .unwrap();
+        let res = handle.join().unwrap();
+        assert!(res.is_err(), "expected clean Err on deep nesting");
     }
 }
