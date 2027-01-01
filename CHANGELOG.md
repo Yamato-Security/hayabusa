@@ -2,10 +2,15 @@
 
 ## x.x.x [xxxx/xx/xx]
 
+**Enhancements:**
+
+- Rules can now combine the `re` flags `i`, `m` and `s` in any order, such as `|re|i|m`, as the Sigma specification allows. Previously, a rule with more than one flag failed to load. (#2034) (@YamatoSecurity)
+
 **Bug Fixes:**
 
 - Hayabusa now rejects count rules with an invalid, negative, or overflowing timeframe. When the rule omits the timeframe, the count includes every matching event, including events with fractional-second timestamps. (#2023) (@h4sec) (@YamatoSecurity)
 - Fixed a rule parsing error for count rules whose group-by field name starts with `by`, such as `count() by bytes_sent > 10`. (#2026) (@h4sec)
+- Fixed `|re|all` so that each value in the list is matched as a regular expression. Previously, the values were matched as wildcard strings, so these rules usually did not match. (#2034) (@YamatoSecurity)
 - Fixed a crash when loading rules with deeply nested conditions. Hayabusa now processes parentheses in one pass and reports a rule-loading error if nesting exceeds 64 levels. (#2024) (@h4sec) (@YamatoSecurity)
 - Fixed a crash when loading rules with a non-string key in a detection selection, such as `4625: true`. Hayabusa now reports a rule-loading error. (#2027) (@h4sec)
 - Temporal correlations now require all referenced rules to match within a single time window. Repeated events can complete a valid sequence, and an invalid reference or timespan no longer suppresses standalone alerts from the referenced rules. (#2025) (@h4sec) (@YamatoSecurity)
