@@ -18,6 +18,7 @@
 use std::cmp::Ordering;
 
 use crate::detections::detection::EvtxRecordInfo;
+use crate::detections::rule::fast_match::eq_ignore_case;
 
 use super::PipeElement;
 
@@ -46,7 +47,16 @@ pub(super) fn is_match(
         PipeElement::Exists(eq_key, val) => {
             val.to_lowercase() == recinfo.get_value(eq_key).is_some().to_string()
         }
-        PipeElement::EqualsField(eq_key) | PipeElement::FieldRef(eq_key) => {
+        PipeElement::FieldRef(eq_key) => {
+            // Sigma compares values case-insensitively, like the other fieldref modifiers below.
+            match (event_value, recinfo.get_value(eq_key)) {
+                (Some(event_value), Some(ref_value)) => eq_ignore_case(event_value, ref_value),
+                // If either field does not exist in the record, return false.
+                _ => false,
+            }
+        }
+        // The older Hayabusa-only equalsfield is documented as case-sensitive.
+        PipeElement::EqualsField(eq_key) => {
             let eq_value = recinfo.get_value(eq_key);
             // If the specified event key does not exist in the evtx record, return false.
             if event_value.is_none() || eq_value.is_none() {
