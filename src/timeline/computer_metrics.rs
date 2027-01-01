@@ -63,7 +63,9 @@ pub fn countup_event_by_computer(
         {
             let os_name = &mut val.0;
             if id == 6009 && os_name.is_empty() && !WIN_VERSIONS.is_empty() {
-                if let Some(arr) = record["Event"]["EventData"]["Data"].as_array() {
+                if let Some(arr) = record["Event"]["EventData"]["Data"].as_array()
+                    && arr.len() >= 2
+                {
                     // EID 6009 stores the OS version in the first Data element (e.g. "6.01.")
                     // and the build number in the second (arr[0]/arr[1]). Zero-padded minor
                     // versions are normalized (e.g. "6.01"
@@ -83,11 +85,13 @@ pub fn countup_event_by_computer(
                 }
             } else if id == 6013 {
                 let timezone = &mut val.2;
-                if let Some(arr) = record["Event"]["EventData"]["Data"].as_array() {
+                if let Some(arr) = record["Event"]["EventData"]["Data"].as_array()
+                    && let Some(tz_val) = arr.get(6)
+                {
                     // EID 6013 stores the timezone in the seventh Data element (arr[6]) as
                     // "<UTC offset in minutes> <timezone name>" (e.g. "540 Tokyo Standard Time");
                     // drop the numeric offset prefix and keep only the name.
-                    let tz = arr[6].as_str().unwrap_or_default();
+                    let tz = tz_val.as_str().unwrap_or_default();
                     let tz = match tz.find(' ') {
                         Some(index) => &tz[index + 1..],
                         None => tz,
@@ -382,5 +386,29 @@ mod tests {
 
         // Delete the file after the test.
         assert!(remove_file(&out_test_computer_metrics_csv).is_ok());
+    }
+
+    #[test]
+    fn short_event_data_arrays_do_not_panic() {
+        let alias = crate::detections::configs::EventKeyAliasConfig::default();
+        let mut timeline = Timeline::default();
+        for rec in [
+            serde_json::json!({
+                "Event": {
+                    "System": {"Channel": "System", "EventID": 6009, "Computer": "HOST-A", "TimeCreated_attributes": {"SystemTime": "2025-01-01T00:00:00Z"}},
+                    "EventData": {"Data": ["10.0"]}
+                }
+            }),
+            serde_json::json!({
+                "Event": {
+                    "System": {"Channel": "System", "EventID": 6013, "Computer": "HOST-A", "TimeCreated_attributes": {"SystemTime": "2025-01-01T00:00:05Z"}},
+                    "EventData": {"Data": ["", "", "", "", "42"]}
+                }
+            }),
+        ] {
+            countup_event_by_computer(&rec, &alias, &mut timeline);
+        }
+        assert_eq!(timeline.stats.stats_computer["HOST-A"].4, 2);
+        assert_eq!(timeline.stats.stats_computer["HOST-A"].2, "");
     }
 }
