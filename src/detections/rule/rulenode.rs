@@ -365,17 +365,17 @@ impl DetectionNode {
             }
 
             // Parse; if there are error messages, accumulate them in an array and return them.
-            let selection_node = self.parse_selection(&detection_hash[key]);
-            if let Some(node) = selection_node {
-                let mut selection_node = node;
-                let init_result = selection_node.init();
-                if let Err(err_detail) = init_result {
-                    err_msgs.extend(err_detail);
-                } else {
-                    let rc_selection = Arc::new(selection_node);
-                    self.name_to_selection
-                        .insert(name.to_string(), rc_selection);
+            match self.parse_selection(&detection_hash[key]) {
+                Ok(mut selection_node) => {
+                    if let Err(err_detail) = selection_node.init() {
+                        err_msgs.extend(err_detail);
+                    } else {
+                        let rc_selection = Arc::new(selection_node);
+                        self.name_to_selection
+                            .insert(name.to_string(), rc_selection);
+                    }
                 }
+                Err(err_msg) => err_msgs.push(err_msg),
             }
         }
         if !err_msgs.is_empty() {
@@ -393,11 +393,8 @@ impl DetectionNode {
     }
 
     /// Parses a single named selection into a selection tree.
-    fn parse_selection(&self, selection_yaml: &Yaml) -> Option<Box<dyn SelectionNode>> {
-        Option::Some(Self::parse_selection_recursively(
-            &Nested::<String>::new(),
-            selection_yaml,
-        ))
+    fn parse_selection(&self, selection_yaml: &Yaml) -> Result<Box<dyn SelectionNode>, String> {
+        Self::parse_selection_recursively(&Nested::<String>::new(), selection_yaml)
     }
 
     /// Recursively converts a selection's YAML into a tree of SelectionNodes: hashes become AND
@@ -406,7 +403,7 @@ impl DetectionNode {
     fn parse_selection_recursively(
         key_list: &Nested<String>,
         yaml: &Yaml,
-    ) -> Box<dyn SelectionNode> {
+    ) -> Result<Box<dyn SelectionNode>, String> {
         // Empty lists and maps have no leaves to validate, and an empty AND matches every
         // event. Treat missing Base64 patterns as empty strings so matcher initialization
         // reports the same field-specific error. Preserve normal null checks on other fields.
@@ -419,96 +416,97 @@ impl DetectionNode {
                     .any(|p| matches!(p, "base64" | "base64offset"))
             })
         {
-            return Box::new(selectionnodes::LeafSelectionNode::new(
+            return Ok(Box::new(selectionnodes::LeafSelectionNode::new(
                 key_list.clone(),
                 Yaml::String(String::new()),
-            ));
+            )));
         }
-        if yaml.as_hash().is_some() {
+        if let Some(yaml_hash) = yaml.as_hash() {
             // Associative arrays are interpreted as AND conditions.
-            let yaml_hash = yaml.as_hash().unwrap();
             let mut and_node = selectionnodes::NarySelectionNode::and();
-
-            yaml_hash.keys().for_each(|hash_key| {
-                let child_yaml = yaml_hash.get(hash_key).unwrap();
+            for (hash_key, child_yaml) in yaml_hash {
+                let key_str = hash_key
+                    .as_str()
+                    .ok_or_else(|| "Detection selection key must be a string.".to_string())?;
                 let mut child_key_list = key_list.clone();
-                child_key_list.push(hash_key.as_str().unwrap());
-                let child_node = Self::parse_selection_recursively(&child_key_list, child_yaml);
+                child_key_list.push(key_str);
+                let child_node = Self::parse_selection_recursively(&child_key_list, child_yaml)?;
                 and_node.child_nodes.push(child_node);
-            });
-            Box::new(and_node)
-        } else if yaml.as_vec().is_some() && key_list.len() == 1 && key_list[0].eq("|all") {
-            // If the key is just "|all" (the keyless all modifier), every keyword in the list has
-            // to match, so combine the children with an AND-op NarySelectionNode (AND semantics).
-            let mut all_node = selectionnodes::NarySelectionNode::and();
-            yaml.as_vec().unwrap().iter().for_each(|child_yaml| {
-                let child_node = Self::parse_selection_recursively(key_list, child_yaml);
-                all_node.child_nodes.push(child_node);
-            });
-            Box::new(all_node)
-        } else if yaml.as_vec().is_some() && key_list.iter().any(|key: &str| key.contains("|all")) {
-            // If the key carries the |all modifier (e.g. field|contains|all), the array of child
-            // elements is interpreted as an AND condition.
-            // When `neq` is also present, De Morgan flips the connective:
-            // NOT(a AND b) == (NOT a) OR (NOT b), so build an OR node of the negated leaves instead.
-            let children: Vec<Box<dyn SelectionNode>> = yaml
-                .as_vec()
-                .unwrap()
-                .iter()
-                .map(|child_yaml| Self::parse_selection_recursively(key_list, child_yaml))
-                .collect();
-            if key_list
+            }
+            Ok(Box::new(and_node))
+        } else if let Some(values) = yaml.as_vec() {
+            if key_list.len() == 1 && key_list[0].eq("|all") {
+                // If the key is just "|all" (the keyless all modifier), every keyword in the list has
+                // to match, so combine the children with an AND-op NarySelectionNode (AND semantics).
+                let mut all_node = selectionnodes::NarySelectionNode::and();
+                for child_yaml in values {
+                    all_node
+                        .child_nodes
+                        .push(Self::parse_selection_recursively(key_list, child_yaml)?);
+                }
+                Ok(Box::new(all_node))
+            } else if key_list.iter().any(|key: &str| key.contains("|all")) {
+                // If the key carries the |all modifier (e.g. field|contains|all), the array of child
+                // elements is interpreted as an AND condition.
+                // When `neq` is also present, De Morgan flips the connective:
+                // NOT(a AND b) == (NOT a) OR (NOT b), so build an OR node of the negated leaves instead.
+                let mut children = Vec::with_capacity(values.len());
+                for child_yaml in values {
+                    children.push(Self::parse_selection_recursively(key_list, child_yaml)?);
+                }
+                if key_list
+                    .iter()
+                    .any(|key| key.split('|').skip(1).any(|modifier| modifier == "neq"))
+                {
+                    let mut or_node = selectionnodes::NarySelectionNode::or();
+                    or_node.child_nodes = children;
+                    Ok(Box::new(or_node))
+                } else {
+                    let mut and_node = selectionnodes::NarySelectionNode::and();
+                    and_node.child_nodes = children;
+                    Ok(Box::new(and_node))
+                }
+            } else if key_list
                 .iter()
                 .any(|key| key.split('|').skip(1).any(|modifier| modifier == "neq"))
             {
-                let mut or_node = selectionnodes::NarySelectionNode::or();
-                or_node.child_nodes = children;
-                Box::new(or_node)
-            } else {
+                // `neq` negates the whole comparison, so a plain (OR-linked) list of values under a `neq`
+                // modifier means "different from ALL of them" (De Morgan: NOT(a OR b) == NOT a AND NOT b).
+                // Interpret the array as an AND condition instead of the usual OR.
                 let mut and_node = selectionnodes::NarySelectionNode::and();
-                and_node.child_nodes = children;
-                Box::new(and_node)
-            }
-        } else if yaml.as_vec().is_some()
-            && key_list
-                .iter()
-                .any(|key| key.split('|').skip(1).any(|modifier| modifier == "neq"))
-        {
-            // `neq` negates the whole comparison, so a plain (OR-linked) list of values under a `neq`
-            // modifier means "different from ALL of them" (De Morgan: NOT(a OR b) == NOT a AND NOT b).
-            // Interpret the array as an AND condition instead of the usual OR.
-            let mut and_node = selectionnodes::NarySelectionNode::and();
-            yaml.as_vec().unwrap().iter().for_each(|child_yaml| {
-                let child_node = Self::parse_selection_recursively(key_list, child_yaml);
-                and_node.child_nodes.push(child_node);
-            });
-            Box::new(and_node)
-        } else if let Some(values) = yaml.as_vec() {
-            let mut or_node = selectionnodes::NarySelectionNode::or();
-            if let Some((literals, remaining)) = ContainsList::compile(key_list, values) {
-                if remaining.is_empty() {
-                    return Box::new(literals);
+                for child_yaml in values {
+                    and_node
+                        .child_nodes
+                        .push(Self::parse_selection_recursively(key_list, child_yaml)?);
                 }
-                or_node.child_nodes.push(Box::new(literals));
-                or_node.child_nodes.extend(
-                    remaining
-                        .into_iter()
-                        .map(|value| Self::parse_selection_recursively(key_list, value)),
-                );
+                Ok(Box::new(and_node))
             } else {
-                or_node.child_nodes.extend(
-                    values
-                        .iter()
-                        .map(|value| Self::parse_selection_recursively(key_list, value)),
-                );
+                let mut or_node = selectionnodes::NarySelectionNode::or();
+                if let Some((literals, remaining)) = ContainsList::compile(key_list, values) {
+                    if remaining.is_empty() {
+                        return Ok(Box::new(literals));
+                    }
+                    or_node.child_nodes.push(Box::new(literals));
+                    for value in remaining {
+                        or_node
+                            .child_nodes
+                            .push(Self::parse_selection_recursively(key_list, value)?);
+                    }
+                } else {
+                    for value in values {
+                        or_node
+                            .child_nodes
+                            .push(Self::parse_selection_recursively(key_list, value)?);
+                    }
+                }
+                Ok(Box::new(or_node))
             }
-            Box::new(or_node)
         } else {
             // Items other than associative arrays and arrays are leaf nodes.
-            Box::new(selectionnodes::LeafSelectionNode::new(
+            Ok(Box::new(selectionnodes::LeafSelectionNode::new(
                 key_list.clone(),
                 yaml.to_owned(),
-            ))
+            )))
         }
     }
 }
@@ -547,6 +545,27 @@ pub(crate) mod tests {
         let mut rule_node = create_rule("testpath".to_string(), rule_yaml.next().unwrap());
         assert!(rule_node.init(&create_dummy_stored_static()).is_ok());
         rule_node
+    }
+
+    #[test]
+    fn test_non_string_detection_key_returns_error() {
+        let rule_str = r#"
+title: Non-string key
+id: 00000000-0000-0000-0000-000000000001
+level: low
+detection:
+    selection:
+        4625: true
+    condition: selection
+"#;
+        let yaml = YamlLoader::load_from_str(rule_str)
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        let mut rule_node = create_rule("testpath".to_string(), yaml);
+        let res = rule_node.init(&create_dummy_stored_static());
+        assert!(res.is_err());
     }
 
     fn check_select(rule_str: &str, record_str: &str, expect_select: bool) {
