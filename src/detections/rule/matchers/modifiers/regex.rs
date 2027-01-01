@@ -11,20 +11,14 @@
 // PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language
 // governing rights and limitations under the RPL.
 
-//! The inline-flag regex modifiers `re|i` / `re|m` / `re|s`.
+//! The inline-flag regex sub-modifiers `re|i` / `re|m` / `re|s`, in any combination.
 
-use super::PipeElement;
-
-/// Prepends the inline regex flag corresponding to the `re|i` / `re|m` / `re|s` modifier
-/// (`(?i)` / `(?m)` / `(?s)`). Any other modifier returns the pattern unchanged.
-pub(in crate::detections::rule::matchers) fn add_flag(
-    pipe: &PipeElement,
-    pattern: String,
-) -> String {
-    match pipe {
-        PipeElement::ReIgnoreCase => "(?i)".to_string() + pattern.as_str(),
-        PipeElement::ReMultiLine => "(?m)".to_string() + pattern.as_str(),
-        PipeElement::ReSingleLine => "(?s)".to_string() + pattern.as_str(),
-        _ => pattern,
+/// Prepends the inline flags of the `re` sub-modifiers, e.g. `(?i)` for `|re|i` or `(?ims)` for
+/// `|re|i|m|s`. `flags` is empty for a plain `|re`, which leaves the pattern unchanged.
+pub(in crate::detections::rule::matchers) fn add_flags(flags: &str, pattern: String) -> String {
+    if flags.is_empty() {
+        pattern
+    } else {
+        format!("(?{flags}){pattern}")
     }
 }

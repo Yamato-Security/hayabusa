@@ -269,6 +269,7 @@ Bu belge, Sigma veya Hayabusa kurallarında her güncelleme olduğunda dinamik o
 - `|re|i`: (Insensitive / Duyarsız) Büyük/küçük harfe duyarlı olmayan düzenli ifadeler kullanın.
 - `|re|m`: (Multi-line / Çok satırlı) Birden fazla satırda eşleşir. `^` / `$`, satırın başını/sonunu eşleştirir.
 - `|re|s`: (Single-line / Tek satırlı) nokta (`.`), satır sonu karakteri dahil tüm karakterleri eşleştirir.
+- `|re|i|m`: `i`, `m` ve `s` bayrakları herhangi bir sırayla birleştirilebilir. Bu örnek, büyük/küçük harfe duyarlı olmayan ve birden fazla satırda eşleşen bir düzenli ifade kullanır.
 - `|startswith`: Bir alan değerinin belirli bir dize ile başlayıp başlamadığını kontrol eder.
 - `|startswith|cased`: Bir alan değerinin belirli bir büyük/küçük harfe duyarlı dize ile başlayıp başlamadığını kontrol eder.
 - `|startswith|windash`: Dizenin başlangıcını kontrol eder ve komut satırı seçeneği önek tireleri için varyasyonlar gerçekleştirir.

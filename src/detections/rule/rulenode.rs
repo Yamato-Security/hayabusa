@@ -1329,6 +1329,27 @@ detection:
     }
 
     #[test]
+    fn test_invalid_regex_flags_are_rejected_at_rule_load() {
+        // Only `i`, `m` and `s` are `re` flags, and they need a preceding `re`. The former
+        // internal names of the single-flag pipes are not modifiers either.
+        let config = create_dummy_stored_static();
+        for modifiers in ["re|i|x", "re|m|u", "i", "contains|m", "reignorecase"] {
+            let key = format!("Payload|{modifiers}");
+            let rule = format!("enabled: true\ndetection:\n  selection:\n    {key}: 'a.b'");
+            let yaml = YamlLoader::load_from_str(&rule).unwrap().remove(0);
+            let errors = create_rule("testpath".to_string(), yaml)
+                .init(&config)
+                .unwrap_err();
+            assert!(
+                errors
+                    .iter()
+                    .any(|msg| msg.contains(&key) && msg.contains("unknown pipe element")),
+                "{rule} produced {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn test_detect_not_defined_selection() {
         // Test that an error is returned when the detection node has no content.
         let rule_str = r#"

@@ -269,6 +269,7 @@ Dieses Dokument wird dynamisch jedes Mal aktualisiert, wenn es ein Update für S
 - `|re|i`: (Insensitive) Verwendet case-insensitive reguläre Ausdrücke.
 - `|re|m`: (Multi-line) Abgleich über mehrere Zeilen. `^` / `$` stimmen mit dem Anfang/Ende der Zeile überein.
 - `|re|s`: (Single-line) Punkt (`.`) stimmt mit allen Zeichen überein, einschließlich des Zeilenumbruchzeichens.
+- `|re|i|m`: Die Flags `i`, `m` und `s` können in beliebiger Reihenfolge kombiniert werden. Dieses Beispiel verwendet einen case-insensitiven regulären Ausdruck, der über mehrere Zeilen abgleicht.
 - `|startswith`: Prüft, ob ein Feldwert mit einer bestimmten Zeichenkette beginnt.
 - `|startswith|cased`: Prüft, ob ein Feldwert mit einer bestimmten case-sensitiven Zeichenkette beginnt.
 - `|startswith|windash`: Prüft den Anfang der Zeichenkette und führt Variationen für Bindestriche in Präfixen von Befehlszeilenoptionen durch.

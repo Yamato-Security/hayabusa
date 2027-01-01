@@ -271,6 +271,7 @@ This document is dynamically updated every time there is an update to Sigma or H
 - `|re|i`: (Insensitive) Use case-insensitive regular expressions.
 - `|re|m`: (Multi-line) Match across multiple lines. `^` / `$` match the start/end of line.
 - `|re|s`: (Single-line) dot (`.`) matches all characters, including the newline character.
+- `|re|i|m`: The `i`, `m` and `s` flags can be combined in any order. This example uses a case-insensitive regular expression that matches across multiple lines.
 - `|startswith`: Checks if a field value starts with a certain string.
 - `|startswith|cased`: Checks if a field value starts with a certain case-sensitive string.
 - `|startswith|windash`: Checks the start of the string and performs variations for command-line option prefix dashes.

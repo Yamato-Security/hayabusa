@@ -269,6 +269,7 @@ Ce document est mis à jour dynamiquement chaque fois qu'il y a une mise à jour
 - `|re|i`: (Insensitive) Utilise des expressions régulières insensibles à la casse.
 - `|re|m`: (Multi-line) Correspond sur plusieurs lignes. `^` / `$` correspondent au début/fin de ligne.
 - `|re|s`: (Single-line) le point (`.`) correspond à tous les caractères, y compris le caractère de nouvelle ligne.
+- `|re|i|m`: Les options `i`, `m` et `s` peuvent être combinées dans n'importe quel ordre. Cet exemple utilise une expression régulière insensible à la casse qui correspond sur plusieurs lignes.
 - `|startswith`: Vérifie si une valeur de champ commence par une certaine chaîne.
 - `|startswith|cased`: Vérifie si une valeur de champ commence par une certaine chaîne sensible à la casse.
 - `|startswith|windash`: Vérifie le début de la chaîne et effectue des variations pour les tirets des préfixes d’options de ligne de commande.

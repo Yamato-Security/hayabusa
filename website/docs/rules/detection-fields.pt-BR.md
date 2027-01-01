@@ -269,6 +269,7 @@ Este documento é atualizado dinamicamente sempre que há uma atualização nas 
 - `|re|i`: (Insensitive) Usa expressões regulares que não diferenciam maiúsculas de minúsculas.
 - `|re|m`: (Multi-line) Corresponde em várias linhas. `^` / `$` correspondem ao início/fim da linha.
 - `|re|s`: (Single-line) o ponto (`.`) corresponde a todos os caracteres, incluindo o caractere de nova linha.
+- `|re|i|m`: As flags `i`, `m` e `s` podem ser combinadas em qualquer ordem. Este exemplo usa uma expressão regular que não diferencia maiúsculas de minúsculas e corresponde em várias linhas.
 - `|startswith`: Verifica se um valor de campo começa com uma determinada string.
 - `|startswith|cased`: Verifica se um valor de campo começa com uma determinada string que diferencia maiúsculas de minúsculas.
 - `|startswith|windash`: Verifica o início da string e realiza variações para os hífens de prefixos de opções da linha de comando.

@@ -269,6 +269,7 @@ Dokumen ini diperbarui secara dinamis setiap kali ada pembaruan pada aturan Sigm
 - `|re|i`: (Insensitive) Gunakan ekspresi reguler yang tidak peka huruf besar/kecil.
 - `|re|m`: (Multi-line) Cocokkan di beberapa baris. `^` / `$` mencocokkan awal/akhir baris.
 - `|re|s`: (Single-line) titik (`.`) mencocokkan semua karakter, termasuk karakter baris baru.
+- `|re|i|m`: Flag `i`, `m`, dan `s` dapat digabungkan dalam urutan apa pun. Contoh ini menggunakan ekspresi reguler yang tidak peka huruf besar/kecil dan mencocokkan di beberapa baris.
 - `|startswith`: Memeriksa apakah nilai field dimulai dengan string tertentu.
 - `|startswith|cased`: Memeriksa apakah nilai field dimulai dengan string tertentu yang peka huruf besar/kecil.
 - `|startswith|windash`: Memeriksa awal string dan melakukan variasi untuk tanda hubung awalan opsi baris perintah.
