@@ -425,31 +425,11 @@ impl StoredStatic {
                 loaded_yaml
             } else {
                 AlertMessage::alert("Parse error in geoip_field_mapping.yaml.").ok();
-                YamlLoader::load_from_str("").unwrap()
+                Vec::new()
             };
-            let target_map = &geo_ip_mapping[0];
-            let empty_yaml_vec: Vec<Yaml> = vec![];
-            geo_ip_filter = Some(
-                target_map["Filter"]
-                    .as_vec()
-                    .unwrap_or(&empty_yaml_vec)
-                    .to_owned(),
-            );
-            let mut static_geoip_conf = HashMap::new();
-            let check_target_map = vec!["SrcIP", "TgtIP"];
-            for check_key in check_target_map {
-                if !target_map[check_key].is_badvalue()
-                    && !target_map[check_key]
-                        .as_vec()
-                        .unwrap_or(&empty_yaml_vec)
-                        .is_empty()
-                {
-                    static_geoip_conf.insert(
-                        CompactString::from(check_key),
-                        target_map[check_key].clone(),
-                    );
-                }
-            }
+            let (parsed_filter, static_geoip_conf) =
+                extract_geoip_field_mapping(geo_ip_mapping.first());
+            geo_ip_filter = Some(parsed_filter);
             geo_ip_db_yaml = Some(static_geoip_conf);
         };
         let output_path = match action {
@@ -2969,6 +2949,34 @@ pub fn load_win_versions() -> HashMap<(String, String), (String, String)> {
     }
 }
 
+fn extract_geoip_field_mapping(
+    target_map: Option<&Yaml>,
+) -> (Vec<Yaml>, HashMap<CompactString, Yaml>) {
+    let Some(target_map) = target_map else {
+        return (Vec::new(), HashMap::new());
+    };
+    let empty_yaml_vec: Vec<Yaml> = vec![];
+    let filter = target_map["Filter"]
+        .as_vec()
+        .unwrap_or(&empty_yaml_vec)
+        .to_owned();
+    let mut static_geoip_conf = HashMap::new();
+    for check_key in ["SrcIP", "TgtIP"] {
+        if !target_map[check_key].is_badvalue()
+            && !target_map[check_key]
+                .as_vec()
+                .unwrap_or(&empty_yaml_vec)
+                .is_empty()
+        {
+            static_geoip_conf.insert(
+                CompactString::from(check_key),
+                target_map[check_key].clone(),
+            );
+        }
+    }
+    (filter, static_geoip_conf)
+}
+
 #[cfg(test)]
 mod tests {
     use std::default::Default;
@@ -2985,6 +2993,22 @@ mod tests {
     use clap::{Parser, error::ErrorKind};
     use compact_str::CompactString;
     use hashbrown::{HashMap, HashSet};
+
+    #[test]
+    fn test_extract_geoip_field_mapping_empty_and_valid() {
+        let (empty_filter, empty_map) = super::extract_geoip_field_mapping(None);
+        assert!(empty_filter.is_empty());
+        assert!(empty_map.is_empty());
+
+        let docs = yaml_rust2::YamlLoader::load_from_str(
+            "Filter:\n  - Security:\n      - \"4624\"\nTgtIP:\n  - DestAddress\n",
+        )
+        .unwrap();
+        let (filter, map) = super::extract_geoip_field_mapping(docs.first());
+        assert_eq!(filter.len(), 1);
+        assert!(map.contains_key("TgtIP"));
+        assert!(!map.contains_key("SrcIP"));
+    }
 
     #[test]
     fn all_event_scanning_commands_accept_vhdx_inputs() {

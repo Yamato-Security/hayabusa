@@ -9,6 +9,7 @@
 - Fixed a crash when loading rules with deeply nested conditions. Hayabusa now processes parentheses in one pass and reports a rule-loading error if nesting exceeds 64 levels. (#2024) (@h4sec) (@YamatoSecurity)
 - Fixed a crash when loading rules with a non-string key in a detection selection, such as `4625: true`. Hayabusa now reports a rule-loading error. (#2027) (@h4sec)
 - Temporal correlations now require all referenced rules to match within a single time window. Repeated events can complete a valid sequence, and an invalid reference or timespan no longer suppresses standalone alerts from the referenced rules. (#2025) (@h4sec) (@YamatoSecurity)
+- Fixed a crash with `-G, --geo-ip` when `geoip_field_mapping.yaml` is empty, cannot be parsed or contains malformed entries. Hayabusa now skips malformed entries and leaves the GeoIP columns blank if no valid mapping remains. (#2028) (@h4sec)
 
 ## 4.7.0 [2026/12/29] - Kampa Release
 

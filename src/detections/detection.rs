@@ -1026,66 +1026,47 @@ impl Detection {
                     profile_converter.insert("TgtASN", TgtASN("".into()));
                     profile_converter.insert("TgtCountry", TgtCountry("".into()));
                     profile_converter.insert("TgtCity", TgtCity("".into()));
-                    let geo_ip_mapping = stored_static.geo_ip_db_yaml.as_ref().unwrap();
+                    let Some(geo_ip_mapping) = stored_static.geo_ip_db_yaml.as_ref() else {
+                        continue;
+                    };
                     if geo_ip_mapping.is_empty() {
                         continue;
                     }
-                    let target_alias = &geo_ip_mapping.get("TgtIP");
-                    if target_alias.is_none() {
+                    let (Some(target_alias), Some(target_condition), Some(geo_ip_search)) = (
+                        geo_ip_mapping.get("TgtIP"),
+                        stored_static.geo_ip_filter.as_ref(),
+                        stored_static.geo_ip_search.as_ref(),
+                    ) else {
+                        continue;
+                    };
+                    if !geoip_filter_matches(target_condition, channel_str.as_str(), eid.as_str()) {
                         continue;
                     }
-                    let target_condition = stored_static.geo_ip_filter.as_ref().unwrap();
-                    let mut geoip_target_flag = false;
-                    for condition in target_condition.iter() {
-                        geoip_target_flag = condition.as_hash().unwrap().iter().any(
-                            |(target_channel, target_eids)| {
-                                channel_str.as_str() == target_channel.as_str().unwrap()
-                                    && target_eids
-                                        .as_vec()
-                                        .unwrap()
-                                        .contains(&Yaml::from_str(eid.as_str()))
-                            },
-                        );
-                        if geoip_target_flag {
-                            break;
-                        }
-                    }
-                    if !geoip_target_flag {
+                    let Some(alias_list) = target_alias.as_vec() else {
                         continue;
-                    }
+                    };
                     let alias_data = Self::get_alias_data(
-                        target_alias
-                            .unwrap()
-                            .as_vec()
-                            .unwrap()
+                        alias_list
                             .iter()
-                            .map(|alias| alias.as_str().unwrap())
+                            .filter_map(|alias| alias.as_str())
                             .collect(),
                         &record_info.record,
                         eventkey_alias,
                         false,
                     );
-                    let geo_data = stored_static
-                        .geo_ip_search
-                        .as_ref()
-                        .unwrap()
-                        .convert_ip_to_geo(&alias_data);
-                    if geo_data.is_err() {
+                    let Ok(binding) = geo_ip_search.convert_ip_to_geo(&alias_data) else {
                         continue;
-                    }
-                    let binding = geo_data.unwrap();
-                    let mut tgt_data = binding
-                        .split('🦅')
-                        .map(|geo_field| if geo_field.is_empty() { "" } else { geo_field });
-                    profile_converter
-                        .entry("TgtASN")
-                        .and_modify(|p| *p = TgtASN(tgt_data.next().unwrap().to_owned().into()));
-                    profile_converter.entry("TgtCountry").and_modify(|p| {
-                        *p = TgtCountry(tgt_data.next().unwrap().to_owned().into())
+                    };
+                    let mut tgt_data = binding.split('🦅');
+                    profile_converter.entry("TgtASN").and_modify(|p| {
+                        *p = TgtASN(tgt_data.next().unwrap_or_default().to_owned().into())
                     });
-                    profile_converter
-                        .entry("TgtCity")
-                        .and_modify(|p| *p = TgtCity(tgt_data.next().unwrap().to_owned().into()));
+                    profile_converter.entry("TgtCountry").and_modify(|p| {
+                        *p = TgtCountry(tgt_data.next().unwrap_or_default().to_owned().into())
+                    });
+                    profile_converter.entry("TgtCity").and_modify(|p| {
+                        *p = TgtCity(tgt_data.next().unwrap_or_default().to_owned().into())
+                    });
                 }
                 SrcASN(_) | SrcCountry(_) | SrcCity(_) => {
                     if profile_converter.contains_key(key.as_str()) {
@@ -1095,69 +1076,47 @@ impl Detection {
                     profile_converter.insert("SrcASN", SrcASN("".into()));
                     profile_converter.insert("SrcCountry", SrcCountry("".into()));
                     profile_converter.insert("SrcCity", SrcCity("".into()));
-                    let geo_ip_mapping = stored_static.geo_ip_db_yaml.as_ref().unwrap();
+                    let Some(geo_ip_mapping) = stored_static.geo_ip_db_yaml.as_ref() else {
+                        continue;
+                    };
                     if geo_ip_mapping.is_empty() {
                         continue;
                     }
-                    let target_alias = &geo_ip_mapping.get("SrcIP");
-                    if target_alias.is_none() || stored_static.geo_ip_filter.is_none() {
+                    let (Some(target_alias), Some(target_condition), Some(geo_ip_search)) = (
+                        geo_ip_mapping.get("SrcIP"),
+                        stored_static.geo_ip_filter.as_ref(),
+                        stored_static.geo_ip_search.as_ref(),
+                    ) else {
+                        continue;
+                    };
+                    if !geoip_filter_matches(target_condition, channel_str.as_str(), eid.as_str()) {
                         continue;
                     }
-
-                    let target_condition = stored_static.geo_ip_filter.as_ref().unwrap();
-                    let mut geoip_target_flag = false;
-                    for condition in target_condition.iter() {
-                        geoip_target_flag = condition.as_hash().unwrap().iter().any(
-                            |(target_channel, target_eids)| {
-                                channel_str.as_str() == target_channel.as_str().unwrap()
-                                    && target_eids
-                                        .as_vec()
-                                        .unwrap()
-                                        .contains(&Yaml::from_str(eid.as_str()))
-                            },
-                        );
-                        if geoip_target_flag {
-                            break;
-                        }
-                    }
-                    if !geoip_target_flag {
+                    let Some(alias_list) = target_alias.as_vec() else {
                         continue;
-                    }
-
+                    };
                     let alias_data = Self::get_alias_data(
-                        target_alias
-                            .unwrap()
-                            .as_vec()
-                            .unwrap()
+                        alias_list
                             .iter()
-                            .map(|alias| alias.as_str().unwrap())
+                            .filter_map(|alias| alias.as_str())
                             .collect(),
                         &record_info.record,
                         eventkey_alias,
                         false,
                     );
-
-                    let geo_data = stored_static
-                        .geo_ip_search
-                        .as_ref()
-                        .unwrap()
-                        .convert_ip_to_geo(&alias_data);
-                    if geo_data.is_err() {
+                    let Ok(binding) = geo_ip_search.convert_ip_to_geo(&alias_data) else {
                         continue;
-                    }
-                    let binding = geo_data.unwrap();
-                    let mut src_data = binding
-                        .split('🦅')
-                        .map(|geo_field| if geo_field.is_empty() { "" } else { geo_field });
-                    profile_converter
-                        .entry("SrcASN")
-                        .and_modify(|p| *p = SrcASN(src_data.next().unwrap().to_owned().into()));
-                    profile_converter.entry("SrcCountry").and_modify(|p| {
-                        *p = SrcCountry(src_data.next().unwrap().to_owned().into())
+                    };
+                    let mut src_data = binding.split('🦅');
+                    profile_converter.entry("SrcASN").and_modify(|p| {
+                        *p = SrcASN(src_data.next().unwrap_or_default().to_owned().into())
                     });
-                    profile_converter
-                        .entry("SrcCity")
-                        .and_modify(|p| *p = SrcCity(src_data.next().unwrap().to_owned().into()));
+                    profile_converter.entry("SrcCountry").and_modify(|p| {
+                        *p = SrcCountry(src_data.next().unwrap_or_default().to_owned().into())
+                    });
+                    profile_converter.entry("SrcCity").and_modify(|p| {
+                        *p = SrcCity(src_data.next().unwrap_or_default().to_owned().into())
+                    });
                 }
                 _ => {}
             }
@@ -1907,6 +1866,24 @@ impl Detection {
     }
 }
 
+fn geoip_filter_matches(conditions: &[Yaml], channel: &str, eid: &str) -> bool {
+    let eid_yaml = Yaml::from_str(eid);
+    conditions.iter().any(|condition| {
+        condition
+            .as_hash()
+            .map(|entries| {
+                entries.iter().any(|(target_channel, target_eids)| {
+                    target_channel.as_str() == Some(channel)
+                        && target_eids
+                            .as_vec()
+                            .map(|eids| eids.contains(&eid_yaml))
+                            .unwrap_or(false)
+                })
+            })
+            .unwrap_or(false)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -2464,6 +2441,82 @@ mod tests {
                 }
             };
         }
+    }
+
+    #[test]
+    fn test_tgt_geoip_without_filter_does_not_panic() {
+        let mut stored_static = StoredStatic::create_static_data(Config {
+            action: Some(Action::DfirTimeline(DfirTimelineOption {
+                output_options: OutputOption {
+                    min_level: "informational".to_string(),
+                    no_summary: true,
+                    no_wizard: true,
+                    ..Default::default()
+                },
+                geo_ip: None,
+                output: Some(Path::new("./test_emit_csv.csv").to_path_buf()),
+                ..Default::default()
+            })),
+            debug: false,
+        });
+        use hashbrown::HashMap;
+        let mut geo_map = HashMap::new();
+        geo_map.insert(
+            CompactString::from("TgtIP"),
+            Yaml::Array(vec![Yaml::String("DestAddress".to_string())]),
+        );
+        stored_static.geo_ip_db_yaml = Some(geo_map);
+        stored_static.geo_ip_filter = None;
+        let profiles = stored_static.profiles.as_mut().unwrap();
+        profiles.push((CompactString::from("TgtASN"), Profile::TgtASN("".into())));
+        profiles.push((
+            CompactString::from("TgtCountry"),
+            Profile::TgtCountry("".into()),
+        ));
+        profiles.push((CompactString::from("TgtCity"), Profile::TgtCity("".into())));
+
+        let event: Value = serde_json::from_str(
+            r#"{
+                "Event": {
+                    "EventData": { "DestAddress": "2.125.160.216" },
+                    "System": {
+                        "TimeCreated_attributes": { "SystemTime": "1996-02-27T01:05:01Z" },
+                        "EventRecordID": "11112",
+                        "Channel": "Security",
+                        "EventID": "4624"
+                    }
+                }
+            }"#,
+        )
+        .unwrap();
+        let dummy_rule = RuleNode::new("test-rule.yml".to_string(), Yaml::from_str(""));
+        let keys = detections::rule::get_detection_keys(&dummy_rule);
+        let input_evtxrecord = utils::create_rec_info(
+            event,
+            "test.evtx".to_owned(),
+            &keys,
+            &false,
+            &false,
+            &super::EventKeyAliasConfig::default(),
+        );
+        let detect_info =
+            Detection::create_log_record(&dummy_rule, &input_evtxrecord, &stored_static);
+        let output_fields = detect_info.output_fields.clone();
+        assert!(output_fields.contains(&("TgtASN".into(), Profile::TgtASN("".into()))));
+        assert!(output_fields.contains(&("TgtCountry".into(), Profile::TgtCountry("".into()))));
+        assert!(output_fields.contains(&("TgtCity".into(), Profile::TgtCity("".into()))));
+    }
+
+    #[test]
+    fn test_geoip_filter_matches_malformed_entries() {
+        let docs = YamlLoader::load_from_str(
+            "- 42\n- 123: [\"4624\"]\n- Security: 4624\n- Security: [4624, 4625]\n",
+        )
+        .unwrap();
+        let conditions = docs[0].as_vec().unwrap();
+        assert!(super::geoip_filter_matches(conditions, "Security", "4624"));
+        assert!(!super::geoip_filter_matches(conditions, "Security", "4688"));
+        assert!(!super::geoip_filter_matches(conditions, "System", "4624"));
     }
 
     #[test]
