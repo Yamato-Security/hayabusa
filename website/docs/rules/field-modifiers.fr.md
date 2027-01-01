@@ -11,11 +11,11 @@ Cette page contient une liste générée dynamiquement de tous les modificateurs
 | cased                         |             0 |                0 |
 | cidr                          |            36 |                0 |
 | contains                      |          3133 |               23 |
-| containsǀall                  |          1095 |                8 |
+| containsǀall                  |          1092 |                8 |
 | containsǀcased                |             0 |                0 |
 | containsǀexpand               |             3 |                0 |
-| containsǀwindash              |           111 |                0 |
-| endswith                      |          3338 |              283 |
+| containsǀwindash              |           113 |                0 |
+| endswith                      |          3340 |              283 |
 | endswithfield                 |             0 |                0 |
 | endswithǀcased                |             0 |                0 |
 | endswithǀwindash              |             2 |                0 |
@@ -30,11 +30,11 @@ Cette page contient une liste générée dynamiquement de tous les modificateurs
 | gte                           |             0 |                0 |
 | lt                            |             0 |                0 |
 | lte                           |             0 |                0 |
-| re                            |           189 |               11 |
-| reǀi                          |             5 |                0 |
+| re                            |           174 |               16 |
+| reǀi                          |            20 |                0 |
 | reǀm                          |             0 |                0 |
 | reǀs                          |             0 |                0 |
-| startswith                    |           569 |                6 |
+| startswith                    |           574 |               11 |
 | startswithǀcased              |             0 |                0 |
 | utf16beǀbase64offsetǀcontains |             0 |                0 |
 | utf16leǀbase64offsetǀcontains |             0 |                0 |
@@ -60,4 +60,4 @@ Actuellement, tout est pris en charge.
 Actuellement, tout est pris en charge.
 
 Ce document est mis à jour dynamiquement chaque mois en fonction des dernières règles.  
-Dernière mise à jour : 2026/12/01
+Dernière mise à jour : 2027/01/01
