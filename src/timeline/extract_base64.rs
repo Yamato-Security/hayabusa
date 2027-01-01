@@ -56,7 +56,16 @@ impl EvtxInfo {
         let ts = format_time(&ts, false, ts_fmt_opt);
         let system = &val["Event"]["System"];
         let computer = system["Computer"].as_str().unwrap_or_default().to_string();
-        let rec_id = system["EventRecordID"].as_i64().unwrap().to_string();
+        // Missing or non-integer EventRecordID must not panic and abort extraction.
+        let rec_id = system["EventRecordID"]
+            .as_i64()
+            .map(|id| id.to_string())
+            .unwrap_or_else(|| {
+                system["EventRecordID"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string()
+            });
         Self {
             ts: ts.to_string(),
             computer,
@@ -740,5 +749,37 @@ mod tests {
             }),
         );
         assert!(result.is_empty());
+    }
+
+    #[test]
+    fn missing_or_string_event_record_id_does_not_panic() {
+        for (event_data_id, want) in [(json!(null), ""), (json!("987"), "987")] {
+            let mut data = json!({
+                "Event": {
+                    "System": {
+                        "Channel": "Security",
+                        "EventID": 4688,
+                        "TimeCreated_attributes": {"SystemTime": "2021-12-23T00:00:00.000Z"},
+                        "Computer": "HAYABUSA-DESKTOP"
+                    },
+                    "EventData": {
+                        "CommandLine": "dGVzdCBjb21tYW5k"
+                    }
+                }
+            });
+            if !event_data_id.is_null() {
+                data["Event"]["System"]["EventRecordID"] = event_data_id;
+            }
+            let result = process_record(
+                &data,
+                Path::new("test.evtx"),
+                &TimeFormatOptions {
+                    iso_8601: true,
+                    ..Default::default()
+                },
+            );
+            assert_eq!(result.len(), 1);
+            assert_eq!(result[0][11], want);
+        }
     }
 }
