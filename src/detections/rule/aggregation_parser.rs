@@ -20,8 +20,8 @@ lazy_static! {
     // in the Sigma GitHub repository.
     pub static ref AGGREGATION_REGEXMAP: Vec<Regex> = vec![
         Regex::new(r"^count\( *\w* *\)").unwrap(), // count expression
-        Regex::new(r"^ ").unwrap(),
-        Regex::new(r"^by").unwrap(),
+        Regex::new(r"^[ \t]+").unwrap(),
+        Regex::new(r"^by\b").unwrap(),
         Regex::new(r"^==").unwrap(),
         Regex::new(r"^<=").unwrap(),
         Regex::new(r"^>=").unwrap(),
@@ -259,7 +259,7 @@ impl AggregationConditionCompiler {
                 .replacen(')', "", 1)
                 .replace(' ', "");
             AggregationConditionToken::Count(count_field)
-        } else if token == " " {
+        } else if token.bytes().all(|b| b == b' ' || b == b'\t') {
             AggregationConditionToken::Space
         } else if token == "by" {
             AggregationConditionToken::BY
@@ -473,6 +473,29 @@ mod tests {
                 .to_string(),
             result.unwrap_err()
         );
+    }
+
+    #[test]
+    fn test_aggregation_condition_compiler_count_by_prefixed_field() {
+        let compiler = AggregationConditionCompiler::new();
+        for (cond, expected_by) in [
+            ("sel | count() by byte_count > 5", "byte_count"),
+            ("sel | count() by bypass >= 2", "bypass"),
+            (
+                "sel | count() by bytes_sent, src_ip > 10",
+                "bytes_sent, src_ip",
+            ),
+            ("sel | count()\tby\tHost\t>\t3", "Host"),
+        ] {
+            let parsed = compiler
+                .compile(cond)
+                .unwrap_or_else(|e| panic!("failed to parse `{cond}`: {e}"))
+                .unwrap();
+            assert_eq!(parsed._by_field_name.as_deref(), Some(expected_by));
+        }
+
+        // A `by` prefix glued directly onto a comparison token must still be rejected.
+        assert!(compiler.compile("sel | count() byx > 5").is_err());
     }
 
     fn check_aggregation_condition_ope(expr: String, cmp_num: i64) -> AggregationConditionToken {
