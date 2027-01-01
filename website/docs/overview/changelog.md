@@ -8,6 +8,7 @@
 **Bug Fixes:**
 
 - Hayabusa now rejects count rules with an invalid, negative, or overflowing timeframe. When the rule omits the timeframe, the count includes every matching event, including events with fractional-second timestamps. (#2023) (@h4sec) (@YamatoSecurity)
+- Fixed a rule parsing error for count rules whose group-by field name starts with `by`, such as `count() by bytes_sent > 10`. (#2026) (@h4sec)
 - Fixed a crash when loading rules with deeply nested conditions. Hayabusa now processes parentheses in one pass and reports a rule-loading error if nesting exceeds 64 levels. (#2024) (@h4sec) (@YamatoSecurity)
 - Temporal correlations now require all referenced rules to match within a single time window. Repeated events can complete a valid sequence, and an invalid reference or timespan no longer suppresses standalone alerts from the referenced rules. (#2025) (@h4sec) (@YamatoSecurity)
 
