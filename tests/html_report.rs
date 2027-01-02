@@ -27,6 +27,14 @@ fn report_keeps_rule_labels_literal_and_links_back_to_the_scanned_rule() {
     let cwd = temp.path();
     let output = cwd.join("reports");
     fs::create_dir(&output).unwrap();
+    // Linux accepts report paths containing arbitrary non-NUL bytes.
+    #[cfg(target_os = "linux")]
+    let report = {
+        use std::os::unix::ffi::OsStrExt;
+        output.join(std::ffi::OsStr::from_bytes(b"results-\xff.html"))
+    };
+    #[cfg(not(target_os = "linux"))]
+    let report = output.join("results.html");
     let rules = cwd.join("Review rules");
     fs::create_dir(&rules).unwrap();
     let rule = rules.join("日本語 (one &copy; #1%.yml");
@@ -42,16 +50,9 @@ fn report_keeps_rule_labels_literal_and_links_back_to_the_scanned_rule() {
         .arg(source.join("test_files/vhdx/Security.evtx"))
         .arg("-c")
         .arg(source.join("rules/config"))
-        .args([
-            "-r",
-            "Review rules",
-            "--exclude-tag",
-            "QA & review",
-            "-H",
-            "reports/results.html",
-            "-o",
-            "reports/events.csv",
-        ])
+        .args(["-r", "Review rules", "--exclude-tag", "QA & review", "-H"])
+        .arg(&report)
+        .args(["-o", "reports/events.csv"])
         .output()
         .unwrap();
     assert!(
@@ -59,7 +60,7 @@ fn report_keeps_rule_labels_literal_and_links_back_to_the_scanned_rule() {
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    let html = fs::read_to_string(output.join("results.html")).unwrap();
+    let html = fs::read_to_string(&report).unwrap();
     assert!(html.contains("<li>Review &lt;branch&gt; &amp; *QA* rules: 1</li>"));
     assert!(html.contains("<li>Excluded tags: QA &amp; review</li>"));
     let link = html
@@ -125,4 +126,49 @@ fn unwritable_report_exits_non_zero_and_keeps_the_timeline() {
             .unwrap()
             .contains("VHDX Fixture Scheduled Task Creation")
     );
+}
+
+#[test]
+fn report_cannot_overwrite_its_timeline() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let (temp, binary) = common::isolated_package();
+    let config = binary.parent().unwrap().join("config");
+    for name in ["default_profile.yaml", "profiles.yaml"] {
+        fs::copy(source.join("config").join(name), config.join(name)).unwrap();
+    }
+    let timeline = temp.path().join("result.csv");
+    let alias = temp.path().join("report.html");
+    for (report, clobber) in [(&timeline, false), (&alias, true)] {
+        if clobber {
+            fs::write(&timeline, b"existing timeline").unwrap();
+            fs::hard_link(&timeline, report).unwrap();
+        }
+        let mut command = Command::new(&binary);
+        if clobber {
+            command.args(["dfir-timeline", "-C"]);
+        } else {
+            command.arg("dfir-timeline");
+        }
+        let result = command
+            .current_dir(temp.path())
+            .args(["-w", "-q", "-K", "-f"])
+            .arg(source.join("test_files/vhdx/Security.evtx"))
+            .arg("-c")
+            .arg(source.join("rules/config"))
+            .arg("-r")
+            .arg(source.join("test_files/vhdx/events.yml"))
+            .arg("-H")
+            .arg(report)
+            .arg("-o")
+            .arg(&timeline)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("must use different files"));
+        if clobber {
+            assert_eq!(fs::read(&timeline).unwrap(), b"existing timeline");
+        } else {
+            assert!(!timeline.exists());
+        }
+    }
 }

@@ -92,6 +92,13 @@ pub fn check_allowlist(target: &str, regexes: &[Regex]) -> bool {
     false
 }
 
+/// Renders the original arguments for reports and diagnostics, including non-Unicode paths.
+pub fn command_line_for_display() -> String {
+    std::env::args_os()
+        .map(|arg| arg.display().to_string())
+        .join(" ")
+}
+
 /// Converts a scalar JSON value (bool/number/string) to a string. Returns None for null, arrays
 /// and objects. Trailing whitespace (e.g. `"NtLmSsp "`) and leading `\r`, `\n`, `\t` left by the
 /// XML rendering are removed; leading spaces are kept, as they can be part of the value

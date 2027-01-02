@@ -267,7 +267,7 @@ fn add_general_overview_header(
     output_data.extend(vec![
         format!(
             "- Command line: {}",
-            results::html_escape_value(&env::args().join(" "))
+            results::html_escape_value(&utils::command_line_for_display())
         ),
         format!(
             "- Start time: {}",
@@ -718,6 +718,14 @@ impl App {
                 }
                 if let Some(html_path) = &stored_static.output_option.as_ref().unwrap().html_report
                 {
+                    if let Err(error) = htmlreport::check_report_destination(
+                        html_path,
+                        stored_static.output_path.as_deref(),
+                    ) {
+                        AlertMessage::alert(&error.to_string()).ok();
+                        self.failed.set(true);
+                        return;
+                    }
                     // If an HTML report file with the same name already exists, output an alert message and exit.
                     if !stored_static
                         .output_option
@@ -728,7 +736,7 @@ impl App {
                             html_path.as_path(),
                             format!(
                                 " The file {} already exists. Please specify a different filename or add the -C, --clobber option to overwrite.\n",
-                                html_path.to_str().unwrap()
+                                html_path.display()
                             ),
                         )
                     {
@@ -1556,18 +1564,13 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             if stored_static.html_report_flag {
                 let html_str = html_reporter.create_html();
                 // A report that cannot be written makes the scan fail, like other output errors.
-                if !htmlreport::create_html_file(
+                let options = stored_static.output_option.as_ref().unwrap();
+                if !htmlreport::save_html_report(
                     html_str,
-                    stored_static
-                        .output_option
-                        .as_ref()
-                        .unwrap()
-                        .html_report
-                        .as_ref()
-                        .unwrap()
-                        .to_str()
-                        .unwrap_or(""),
+                    options.html_report.as_ref().unwrap(),
                     stored_static.common_options.no_color,
+                    options.is_clobber_enabled(),
+                    stored_static.output_path.as_deref(),
                 ) {
                     self.failed.set(true);
                 }
@@ -3662,7 +3665,7 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             | Action::PivotKeywordsList(_)
             | Action::SetDefaultProfile(_)
             | Action::Search(_)
-            | Action::ComputerMetrics(_) => env::args().len() != 2,
+            | Action::ComputerMetrics(_) => env::args_os().len() != 2,
             _ => true,
         }
     }

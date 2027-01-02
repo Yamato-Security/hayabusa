@@ -192,12 +192,44 @@ fn get_init_md_data_map() -> (Nested<String>, HashMap<String, Nested<String>>) {
     (section_order, ret)
 }
 
-/// Writes the HTML report to `path_str`, inlining the embedded CSS and embedding the logo and
+/// Distinct paths can still name the same timeline through a hard link or a symlink.
+pub fn check_report_destination(report: &Path, timeline: Option<&Path>) -> io::Result<()> {
+    if let Some(timeline) = timeline
+        && (report == timeline
+            || (report.is_file()
+                && timeline.is_file()
+                && same_file::is_same_file(report, timeline)?))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the HTML report and timeline must use different files",
+        ));
+    }
+    Ok(())
+}
+
+/// Writes the HTML report to `path`, inlining the embedded CSS and embedding the logo and
 /// favicon images as base64 data URIs, then prints the output path to stdout. Returns `false`
 /// after reporting the error if the report could not be written, so the caller can exit non-zero.
-pub fn create_html_file(input_html: String, path_str: &str, no_color: bool) -> bool {
-    if let Err(err) = write_html_file(input_html, path_str) {
-        AlertMessage::alert(&format!("Failed to write HTML report '{path_str}': {err}")).ok();
+pub fn create_html_file(input_html: String, path: impl AsRef<Path>, no_color: bool) -> bool {
+    save_html_report(input_html, path.as_ref(), no_color, true, None)
+}
+
+pub fn save_html_report(
+    input_html: String,
+    path: &Path,
+    no_color: bool,
+    clobber: bool,
+    timeline: Option<&Path>,
+) -> bool {
+    if let Err(err) = check_report_destination(path, timeline)
+        .and_then(|()| write_html_file(input_html, path, clobber))
+    {
+        AlertMessage::alert(&format!(
+            "Failed to write HTML report '{}': {err}",
+            path.display()
+        ))
+        .ok();
         return false;
     }
     write_color_buffer(
@@ -210,21 +242,20 @@ pub fn create_html_file(input_html: String, path_str: &str, no_color: bool) -> b
     write_color_buffer(
         &BufferWriter::stdout(ColorChoice::Always),
         None,
-        path_str,
+        &path.to_string_lossy(),
         true,
     )
     .ok();
     true
 }
 
-fn write_html_file(input_html: String, path_str: &str) -> io::Result<()> {
-    if path_str.is_empty() {
+fn write_html_file(input_html: String, path: &Path, clobber: bool) -> io::Result<()> {
+    if path.as_os_str().is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "HTML report path is empty",
         ));
     }
-    let path = Path::new(path_str);
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
         && !parent.exists()
@@ -232,7 +263,12 @@ fn write_html_file(input_html: String, path_str: &str) -> io::Result<()> {
         create_dir_all(parent)?;
     }
 
-    let mut html_writer = BufWriter::new(File::create(path)?);
+    let file = if clobber {
+        File::create(path)?
+    } else {
+        File::create_new(path)?
+    };
+    let mut html_writer = BufWriter::new(file);
     let img_b64 = img_to_base64("logo.png");
     let favicon_b64 = img_to_base64("favicon.png");
     let css_data = if let Some(emb_css_data) = HtmlReportsConfig::get("hayabusa_report.css") {
