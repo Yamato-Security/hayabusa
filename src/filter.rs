@@ -536,13 +536,18 @@ mod tests {
 
     #[test]
     fn test_extract_channel_from_rules_ignores_non_string_keys() {
-        let yaml =
-            YamlLoader::load_from_str("title: test\ndetection:\n  1:\n    Channel: Security\n")
-                .unwrap();
-        let rule = RuleNode::new("nonstring.yml".to_string(), yaml[0].clone());
-        let evtx_channels = HashSet::from(["Security".to_string()]);
-        let (rule_paths, matched) = extract_channel_from_rules(&vec![rule], &evtx_channels);
-        assert_eq!(rule_paths, vec!["nonstring.yml".to_string()]);
-        assert_eq!(matched, vec!["Security".to_string()]);
+        let evtx_channels = HashSet::from(["Security", "System", "Application"].map(str::to_owned));
+        for yaml in [
+            "detection:\n  1:\n    Channel: Security",
+            "metadata: [{1: System}, {true: Application}]\ndetection:\n  selection:\n    Channel: Security",
+        ] {
+            let rule = RuleNode::new(
+                "nonstring.yml".to_owned(),
+                YamlLoader::load_from_str(yaml).unwrap().remove(0),
+            );
+            let (paths, matched) = extract_channel_from_rules(&vec![rule], &evtx_channels);
+            assert_eq!(paths, ["nonstring.yml"]);
+            assert_eq!(matched, ["Security"]);
+        }
     }
 }
