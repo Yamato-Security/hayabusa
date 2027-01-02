@@ -18,7 +18,7 @@
 - Fixed a crash when loading rules with deeply nested conditions. Hayabusa now processes parentheses in one pass and reports a rule-loading error if nesting exceeds 64 levels. (#2024) (@h4sec) (@YamatoSecurity)
 - Fixed a crash in `extract-base64` when an event has no `EventRecordID` or stores it as a string. (#2029) (@h4sec)
 - Fixed a crash when loading rules with a non-string key in a detection selection, such as `4625: true`. Hayabusa now reports a rule-loading error. (#2027) (@h4sec)
-- Fixed a crash in channel filtering when rule metadata contains non-string YAML keys. A non-string selection name under `detection` now produces a rule-loading error. (#2037) (@h4sec)
+- Fixed a crash when scanning with a rule that has a non-string YAML key, such as `1:` or `true:`, in its metadata. A rule with a non-string selection name under `detection` now fails to load. Previously, Hayabusa skipped that selection, so a rule without a `condition` could match without it. (#2037) (@h4sec)
 - Fixed a crash in `computer-metrics` when a System log event 6009 or 6013 has fewer `Data` values than expected. (#2030) (@h4sec)
 - Temporal correlations now require all referenced rules to match within a single time window. Repeated events can complete a valid sequence, and an invalid reference or timespan no longer suppresses standalone alerts from the referenced rules. (#2025) (@h4sec) (@YamatoSecurity)
 - Fixed a crash with `-G, --geo-ip` when `geoip_field_mapping.yaml` is empty, cannot be parsed or contains malformed entries. Hayabusa now skips malformed entries and leaves the GeoIP columns blank if no valid mapping remains. (#2028) (@h4sec)
