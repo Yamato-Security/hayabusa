@@ -355,7 +355,10 @@ impl DetectionNode {
         let keys = detection_hash.keys();
         let mut err_msgs = vec![];
         for key in keys {
-            let name = key.as_str().unwrap_or("");
+            let Some(name) = key.as_str() else {
+                err_msgs.push("Detection selection name must be a string.".to_owned());
+                continue;
+            };
             if name.is_empty() {
                 continue;
             }
@@ -545,6 +548,17 @@ pub(crate) mod tests {
         let mut rule_node = create_rule("testpath".to_string(), rule_yaml.next().unwrap());
         assert!(rule_node.init(&create_dummy_stored_static()).is_ok());
         rule_node
+    }
+
+    #[test]
+    fn non_string_selection_name_does_not_silently_drop_a_condition() {
+        let data = YamlLoader::load_from_str(
+            "detection:\n  selection: {Channel: Security}\n  7: {EventID: 4625}",
+        )
+        .unwrap();
+        let mut rule = create_rule("test.yml".to_owned(), data.into_iter().next().unwrap());
+        let errors = rule.init(&create_dummy_stored_static()).unwrap_err();
+        assert!(errors.iter().any(|msg| msg.contains("selection name")));
     }
 
     #[test]

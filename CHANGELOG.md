@@ -15,6 +15,7 @@
 - Fixed a crash when loading rules with deeply nested conditions. Hayabusa now processes parentheses in one pass and reports a rule-loading error if nesting exceeds 64 levels. (#2024) (@h4sec) (@YamatoSecurity)
 - Fixed a crash in `extract-base64` when an event has no `EventRecordID` or stores it as a string. (#2029) (@h4sec)
 - Fixed a crash when loading rules with a non-string key in a detection selection, such as `4625: true`. Hayabusa now reports a rule-loading error. (#2027) (@h4sec)
+- Fixed a crash when scanning with a rule that has a non-string YAML key, such as `1:` or `true:`, in its metadata. A rule with a non-string selection name under `detection` now fails to load. Previously, Hayabusa skipped that selection, so a rule without a `condition` could match without it. (#2037) (@h4sec)
 - Fixed a crash in `computer-metrics` when a System log event 6009 or 6013 has fewer `Data` values than expected. (#2030) (@h4sec)
 - Fixed crashes in `eid-metrics` when a JSON event has a non-string `Channel` value and in `logon-summary` when an event ID is a fractional or out-of-range number. `logon-summary` also no longer skips logon events whose event ID is stored as a string, as in some `.evtx` files and JSON exports. (#2035) (@h4sec)
 - Temporal correlations now require all referenced rules to match within a single time window. Repeated events can complete a valid sequence, and an invalid reference or timespan no longer suppresses standalone alerts from the referenced rules. (#2025) (@h4sec) (@YamatoSecurity)
