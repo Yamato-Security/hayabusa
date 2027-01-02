@@ -193,11 +193,12 @@ fn get_init_md_data_map() -> (Nested<String>, HashMap<String, Nested<String>>) {
 }
 
 /// Writes the HTML report to `path_str`, inlining the embedded CSS and embedding the logo and
-/// favicon images as base64 data URIs, then prints the output path to stdout.
-pub fn create_html_file(input_html: String, path_str: &str, no_color: bool) {
+/// favicon images as base64 data URIs, then prints the output path to stdout. Returns `false`
+/// after reporting the error if the report could not be written, so the caller can exit non-zero.
+pub fn create_html_file(input_html: String, path_str: &str, no_color: bool) -> bool {
     if let Err(err) = write_html_file(input_html, path_str) {
         AlertMessage::alert(&format!("Failed to write HTML report '{path_str}': {err}")).ok();
-        return;
+        return false;
     }
     write_color_buffer(
         &BufferWriter::stdout(ColorChoice::Always),
@@ -213,6 +214,7 @@ pub fn create_html_file(input_html: String, path_str: &str, no_color: bool) {
         true,
     )
     .ok();
+    true
 }
 
 fn write_html_file(input_html: String, path_str: &str) -> io::Result<()> {
@@ -598,7 +600,11 @@ mod tests {
     fn create_html_file_creates_nested_parent_dirs() {
         let dir = tempfile::tempdir().unwrap();
         let nested = dir.path().join("a").join("b").join("c").join("report.html");
-        htmlreport::create_html_file("<p>nested</p>".into(), nested.to_str().unwrap(), true);
+        assert!(htmlreport::create_html_file(
+            "<p>nested</p>".into(),
+            nested.to_str().unwrap(),
+            true
+        ));
         let written = read_to_string(&nested).unwrap();
         assert!(written.contains("<p>nested</p>"));
     }
@@ -606,8 +612,20 @@ mod tests {
     #[test]
     fn create_html_file_handles_invalid_paths_without_panic() {
         let dir = tempfile::tempdir().unwrap();
-        htmlreport::create_html_file("<p>empty</p>".into(), "", true);
-        htmlreport::create_html_file("<p>root</p>".into(), "/", true);
-        htmlreport::create_html_file("<p>dir</p>".into(), dir.path().to_str().unwrap(), true);
+        assert!(!htmlreport::create_html_file(
+            "<p>empty</p>".into(),
+            "",
+            true
+        ));
+        assert!(!htmlreport::create_html_file(
+            "<p>root</p>".into(),
+            "/",
+            true
+        ));
+        assert!(!htmlreport::create_html_file(
+            "<p>dir</p>".into(),
+            dir.path().to_str().unwrap(),
+            true
+        ));
     }
 }

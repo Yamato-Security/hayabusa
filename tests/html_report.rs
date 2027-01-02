@@ -79,3 +79,50 @@ fn report_keeps_rule_labels_literal_and_links_back_to_the_scanned_rule() {
         fs::canonicalize(rule).unwrap()
     );
 }
+
+#[test]
+fn unwritable_report_exits_non_zero_and_keeps_the_timeline() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let (temp, binary) = common::isolated_package();
+    let config = binary.parent().unwrap().join("config");
+    for name in ["default_profile.yaml", "profiles.yaml"] {
+        fs::copy(source.join("config").join(name), config.join(name)).unwrap();
+    }
+    let cwd = temp.path();
+    // An existing folder cannot be opened as the report file, even with --clobber.
+    fs::create_dir(cwd.join("report-folder")).unwrap();
+    let result = Command::new(binary)
+        .current_dir(cwd)
+        .args([
+            "dfir-timeline",
+            "-w",
+            "-q",
+            "-K",
+            "-C",
+            "--threads",
+            "2",
+            "-f",
+        ])
+        .arg(source.join("test_files/vhdx/Security.evtx"))
+        .arg("-c")
+        .arg(source.join("rules/config"))
+        .arg("-r")
+        .arg(source.join("test_files/vhdx/events.yml"))
+        .args(["-H", "report-folder", "-o", "events.csv"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    let stdout = String::from_utf8_lossy(&result.stdout);
+    assert_eq!(result.status.code(), Some(1), "{stdout}\n{stderr}");
+    assert!(
+        stderr.contains("Failed to write HTML report")
+            || stdout.contains("Failed to write HTML report"),
+        "{stdout}\n{stderr}"
+    );
+    assert!(!stdout.contains("HTML report: "), "{stdout}");
+    assert!(
+        fs::read_to_string(cwd.join("events.csv"))
+            .unwrap()
+            .contains("VHDX Fixture Scheduled Task Creation")
+    );
+}

@@ -1555,7 +1555,8 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
             .ok();
             if stored_static.html_report_flag {
                 let html_str = html_reporter.create_html();
-                htmlreport::create_html_file(
+                // A report that cannot be written makes the scan fail, like other output errors.
+                if !htmlreport::create_html_file(
                     html_str,
                     stored_static
                         .output_option
@@ -1567,7 +1568,9 @@ Any hostnames added to the critical_systems.txt file will have all alerts above 
                         .to_str()
                         .unwrap_or(""),
                     stored_static.common_options.no_color,
-                )
+                ) {
+                    self.failed.set(true);
+                }
             }
         }
 
