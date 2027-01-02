@@ -8,6 +8,7 @@
 **Bug Fixes:**
 
 - Hayabusa now rejects count rules with an invalid, negative, or overflowing timeframe. When the rule omits the timeframe, the count includes every matching event, including events with fractional-second timestamps. (#2023) (@h4sec) (@YamatoSecurity)
+- Fixed a crash when the HTML report (`-H, --html-report`) could not be written, such as when the path is a folder. Hayabusa now creates missing parent folders, reports the error and exits with code 1 if the report still cannot be written. The HTML report and timeline must use different files. (#2031) (@h4sec) (@YamatoSecurity)
 - Fixed a rule parsing error for count rules whose group-by field name starts with `by`, such as `count() by bytes_sent > 10`. (#2026) (@h4sec)
 - Fixed a crash when loading rules with deeply nested conditions. Hayabusa now processes parentheses in one pass and reports a rule-loading error if nesting exceeds 64 levels. (#2024) (@h4sec) (@YamatoSecurity)
 - Fixed a crash in `extract-base64` when an event has no `EventRecordID` or stores it as a string. (#2029) (@h4sec)

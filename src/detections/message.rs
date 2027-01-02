@@ -34,7 +34,6 @@ use regex::Regex;
 use rust_embed::Embed;
 use serde_json::Value;
 use std::borrow::Cow;
-use std::env;
 use std::fs::{File, create_dir};
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
@@ -564,16 +563,7 @@ impl AlertMessage {
         }
         let mut error_log_writer = BufWriter::new(File::create(path).unwrap());
         error_log_writer
-            .write_all(
-                format!(
-                    "user input: {:?}\n",
-                    format_args!(
-                        "{}",
-                        env::args().collect::<Nested<String>>().iter().join(" ")
-                    )
-                )
-                .as_bytes(),
-            )
+            .write_all(format!("user input: {}\n", utils::command_line_for_display()).as_bytes())
             .ok();
         let error_logs = error_log_stack.lock().unwrap();
         error_logs.iter().for_each(|error_log| {

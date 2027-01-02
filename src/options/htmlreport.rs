@@ -12,6 +12,7 @@
 // governing rights and limitations under the RPL.
 
 use crate::detections::configs::{Action, Config};
+use crate::detections::message::AlertMessage;
 use crate::detections::utils::{get_writable_color, write_color_buffer};
 use base64::Engine;
 use base64::engine::general_purpose;
@@ -21,8 +22,8 @@ use horrorshow::prelude::*;
 use nested::Nested;
 use pulldown_cmark::{CowStr, Event, Options, Parser, Tag, html};
 use rust_embed::Embed;
-use std::fs::{File, create_dir};
-use std::io::{BufWriter, Write};
+use std::fs::{File, create_dir_all};
+use std::io::{self, BufWriter, Write};
 use std::path::Path;
 use termcolor::{BufferWriter, Color, ColorChoice};
 
@@ -191,15 +192,83 @@ fn get_init_md_data_map() -> (Nested<String>, HashMap<String, Nested<String>>) {
     (section_order, ret)
 }
 
-/// Writes the HTML report to `path_str`, inlining the embedded CSS and embedding the logo and
-/// favicon images as base64 data URIs, then prints the output path to stdout.
-pub fn create_html_file(input_html: String, path_str: &str, no_color: bool) {
-    let path = Path::new(path_str);
-    if !path.parent().unwrap().exists() {
-        create_dir(path.parent().unwrap()).ok();
+/// Distinct paths can still name the same timeline through a hard link or a symlink.
+pub fn check_report_destination(report: &Path, timeline: Option<&Path>) -> io::Result<()> {
+    if let Some(timeline) = timeline
+        && (report == timeline
+            || (report.is_file()
+                && timeline.is_file()
+                && same_file::is_same_file(report, timeline)?))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the HTML report and timeline must use different files",
+        ));
+    }
+    Ok(())
+}
+
+/// Writes the HTML report to `path`, inlining the embedded CSS and embedding the logo and
+/// favicon images as base64 data URIs, then prints the output path to stdout. Returns `false`
+/// after reporting the error if the report could not be written, so the caller can exit non-zero.
+pub fn create_html_file(input_html: String, path: impl AsRef<Path>, no_color: bool) -> bool {
+    save_html_report(input_html, path.as_ref(), no_color, true, None)
+}
+
+pub fn save_html_report(
+    input_html: String,
+    path: &Path,
+    no_color: bool,
+    clobber: bool,
+    timeline: Option<&Path>,
+) -> bool {
+    if let Err(err) = check_report_destination(path, timeline)
+        .and_then(|()| write_html_file(input_html, path, clobber))
+    {
+        AlertMessage::alert(&format!(
+            "Failed to write HTML report '{}': {err}",
+            path.display()
+        ))
+        .ok();
+        return false;
+    }
+    write_color_buffer(
+        &BufferWriter::stdout(ColorChoice::Always),
+        get_writable_color(Some(Color::Rgb(0, 255, 0)), no_color),
+        "HTML report: ",
+        false,
+    )
+    .ok();
+    write_color_buffer(
+        &BufferWriter::stdout(ColorChoice::Always),
+        None,
+        &path.to_string_lossy(),
+        true,
+    )
+    .ok();
+    true
+}
+
+fn write_html_file(input_html: String, path: &Path, clobber: bool) -> io::Result<()> {
+    if path.as_os_str().is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "HTML report path is empty",
+        ));
+    }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+        && !parent.exists()
+    {
+        create_dir_all(parent)?;
     }
 
-    let mut html_writer = BufWriter::new(File::create(path).unwrap());
+    let file = if clobber {
+        File::create(path)?
+    } else {
+        File::create_new(path)?
+    };
+    let mut html_writer = BufWriter::new(file);
     let img_b64 = img_to_base64("logo.png");
     let favicon_b64 = img_to_base64("favicon.png");
     let css_data = if let Some(emb_css_data) = HtmlReportsConfig::get("hayabusa_report.css") {
@@ -232,21 +301,8 @@ pub fn create_html_file(input_html: String, path_str: &str, no_color: bool) {
         }
     );
 
-    writeln!(html_writer, "{html_data}").ok();
-    write_color_buffer(
-        &BufferWriter::stdout(ColorChoice::Always),
-        get_writable_color(Some(Color::Rgb(0, 255, 0)), no_color),
-        "HTML report: ",
-        false,
-    )
-    .ok();
-    write_color_buffer(
-        &BufferWriter::stdout(ColorChoice::Always),
-        None,
-        path_str,
-        true,
-    )
-    .ok();
+    writeln!(html_writer, "{html_data}")?;
+    html_writer.flush()
 }
 
 /// Determines the image type from the file's magic-number prefix (the hex encoding of its first
@@ -574,5 +630,38 @@ mod tests {
         ] {
             assert_eq!(safe_link_destination(url.into()).as_ref(), url);
         }
+    }
+
+    #[test]
+    fn create_html_file_creates_nested_parent_dirs() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("a").join("b").join("c").join("report.html");
+        assert!(htmlreport::create_html_file(
+            "<p>nested</p>".into(),
+            nested.to_str().unwrap(),
+            true
+        ));
+        let written = read_to_string(&nested).unwrap();
+        assert!(written.contains("<p>nested</p>"));
+    }
+
+    #[test]
+    fn create_html_file_handles_invalid_paths_without_panic() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!htmlreport::create_html_file(
+            "<p>empty</p>".into(),
+            "",
+            true
+        ));
+        assert!(!htmlreport::create_html_file(
+            "<p>root</p>".into(),
+            "/",
+            true
+        ));
+        assert!(!htmlreport::create_html_file(
+            "<p>dir</p>".into(),
+            dir.path().to_str().unwrap(),
+            true
+        ));
     }
 }
