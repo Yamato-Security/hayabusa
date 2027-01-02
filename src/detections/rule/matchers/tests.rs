@@ -1870,6 +1870,9 @@ fn test_eq_field_ref_ignores_case() {
     for (key, expected) in [
         ("Channel|fieldref", true),
         ("Channel|fieldref|neq", false),
+        ("Channel|cased|fieldref", false),
+        ("Channel|fieldref|cased", false),
+        ("Channel|cased|fieldref|neq", true),
         // equalsfield stays case-sensitive.
         ("Channel|equalsfield", false),
     ] {
@@ -1881,6 +1884,9 @@ fn test_eq_field_ref_ignores_case() {
         "#
         );
         check_select(&rule_str, record_json_str, expected);
+        // Also exercise the positive case so dropping the referenced field cannot pass the test.
+        let same_case = record_json_str.replace("ÜBER SECURITY", "Über Security");
+        check_select(&rule_str, &same_case, !key.contains("neq"));
     }
 }
 

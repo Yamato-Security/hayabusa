@@ -278,7 +278,7 @@ Hayabusaは現在、Sigma仕様のすべてを完全にサポートする唯一�
 
 以下の修飾子は非推奨となり、Sigma仕様の修飾子に置き換えられました。
 
-- `|equalsfield`: 現在は`|fieldref`に置き換えられています。
+- `|equalsfield`: `|cased|fieldref`と同じく、大文字と小文字を区別して2つのフィールドを比較します。`|fieldref`のみの場合は区別しません。
 - `|endswithfield`: 現在は `|fieldref|endswith`に置き換えられています。
 
 ### Expandフィールド修飾子
