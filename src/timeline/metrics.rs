@@ -267,13 +267,10 @@ impl EventMetrics {
             ) {
                 continue;
             }
-            let channel = if let Some(ch) =
+            let channel =
                 utils::get_event_value("Channel", &record.record, &stored_static.eventkey_alias)
-            {
-                ch.as_str().unwrap_or("-")
-            } else {
-                "-"
-            };
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("-");
             if let Some(event_id) =
                 utils::get_event_value("EventID", &record.record, &stored_static.eventkey_alias)
             {
@@ -327,9 +324,11 @@ impl EventMetrics {
             if let Some(evtid) =
                 utils::get_event_value("EventID", &record.record, &stored_static.eventkey_alias)
             {
-                let event_id: i64 = if let Some(id) = evtid.as_i64() {
-                    id
-                } else {
+                // JSON exports may quote integer IDs. Reject fractions and values that overflow.
+                let Some(event_id) = evtid
+                    .as_i64()
+                    .or_else(|| evtid.as_str()?.parse::<i64>().ok())
+                else {
                     let rec_id = get_serde_number_to_string(
                         &record.record["Event"]["System"]["EventRecordID"],
                         false,
@@ -820,7 +819,7 @@ mod tests {
     }
 
     #[test]
-    fn test_stats_login_eventid_skips_non_i64_number() {
+    fn test_stats_login_eventid_accepts_decimal_strings_and_skips_invalid_ids() {
         use crate::detections::configs::LogonSummaryOption;
         use crate::detections::detection::EvtxRecordInfo;
         let dummy_stored_static =
@@ -835,6 +834,9 @@ mod tests {
         let records: Vec<EvtxRecordInfo> = [
             r#"{"Event": {"System": {"EventID": 4624.0, "Channel": "Security", "EventRecordID": 1}}}"#,
             r#"{"Event": {"System": {"EventID": 18446744073709551615, "Channel": "Security", "EventRecordID": 2}}}"#,
+            r#"{"Event": {"System": {"EventID": "4624", "Channel": "Security", "EventRecordID": 3}}}"#,
+            r#"{"Event": {"System": {"EventID": "4624.0", "Channel": "Security", "EventRecordID": 4}}}"#,
+            r#"{"Event": {"System": {"EventID": 4624, "Channel": "Security", "EventRecordID": 5}}}"#,
         ]
         .iter()
         .map(|raw| {
@@ -852,7 +854,18 @@ mod tests {
             .stats
             .stats_login_eventid(&records, &dummy_stored_static);
         let errs = dummy_stored_static.error_log_stack.lock().unwrap();
-        assert_eq!(errs.len(), 2);
+        assert_eq!(timeline.stats.stats_login_list.len(), 1);
+        assert_eq!(
+            timeline
+                .stats
+                .stats_login_list
+                .values()
+                .next()
+                .unwrap()
+                .counts,
+            [2, 0]
+        );
+        assert_eq!(errs.len(), 3);
         assert!(errs.iter().all(|e| e.contains("Failed to parse event ID")));
     }
 
