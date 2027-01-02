@@ -11,11 +11,11 @@
 | cased                         |             0 |                0 |
 | cidr                          |            36 |                0 |
 | contains                      |          3133 |               23 |
-| containsǀall                  |          1095 |                8 |
+| containsǀall                  |          1092 |                8 |
 | containsǀcased                |             0 |                0 |
 | containsǀexpand               |             3 |                0 |
-| containsǀwindash              |           111 |                0 |
-| endswith                      |          3338 |              283 |
+| containsǀwindash              |           113 |                0 |
+| endswith                      |          3340 |              283 |
 | endswithfield                 |             0 |                0 |
 | endswithǀcased                |             0 |                0 |
 | endswithǀwindash              |             2 |                0 |
@@ -30,11 +30,11 @@
 | gte                           |             0 |                0 |
 | lt                            |             0 |                0 |
 | lte                           |             0 |                0 |
-| re                            |           189 |               11 |
-| reǀi                          |             5 |                0 |
+| re                            |           174 |               16 |
+| reǀi                          |            20 |                0 |
 | reǀm                          |             0 |                0 |
 | reǀs                          |             0 |                0 |
-| startswith                    |           569 |                6 |
+| startswith                    |           574 |               11 |
 | startswithǀcased              |             0 |                0 |
 | utf16beǀbase64offsetǀcontains |             0 |                0 |
 | utf16leǀbase64offsetǀcontains |             0 |                0 |
@@ -60,4 +60,4 @@
 Наразі підтримується все.
 
 Цей документ динамічно оновлюється щомісяця на основі найновіших правил.  
-Last Update: 2026/12/01
+Last Update: 2027/01/01

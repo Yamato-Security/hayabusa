@@ -228,7 +228,7 @@ Pencocokan string tidak peka huruf besar/kecil. Namun, menjadi peka huruf besar/
 
 Hayabusa saat ini adalah satu-satunya alat sumber terbuka yang sepenuhnya mendukung seluruh spesifikasi Sigma.
 
-Anda dapat memeriksa status terkini dari semua field modifier yang didukung serta berapa kali modifier ini digunakan dalam aturan Sigma dan Hayabusa di https://github.com/Yamato-Security/hayabusa-rules/blob/main/field-modifiers.md .
+Anda dapat memeriksa status terkini dari semua field modifier yang didukung serta berapa kali modifier ini digunakan dalam aturan Sigma dan Hayabusa di https://github.com/Yamato-Security/hayabusa-rules/blob/main/doc/SupportedSigmaFieldModifiers.md .
 Dokumen ini diperbarui secara dinamis setiap kali ada pembaruan pada aturan Sigma atau Hayabusa.
 
 - `'|all':`: Field modifier ini berbeda dari yang di atas karena tidak diterapkan pada field tertentu tetapi pada semua field.

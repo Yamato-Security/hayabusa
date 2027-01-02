@@ -228,7 +228,7 @@ detection:
 
 Hayabusa حالياً هو الأداة مفتوحة المصدر الوحيدة التي تدعم بالكامل مواصفات Sigma بأكملها.
 
-يمكنك التحقق من الحالة الحالية لجميع معدِّلات الحقول المدعومة وكذلك عدد المرات التي تُستخدم فيها هذه المعدِّلات في قواعد Sigma و Hayabusa على https://github.com/Yamato-Security/hayabusa-rules/blob/main/field-modifiers.md .
+يمكنك التحقق من الحالة الحالية لجميع معدِّلات الحقول المدعومة وكذلك عدد المرات التي تُستخدم فيها هذه المعدِّلات في قواعد Sigma و Hayabusa على https://github.com/Yamato-Security/hayabusa-rules/blob/main/doc/SupportedSigmaFieldModifiers.md .
 يتم تحديث هذا المستند ديناميكياً في كل مرة يحدث فيها تحديث لقواعد Sigma أو Hayabusa.
 
 - `'|all':`: يختلف معدِّل الحقل هذا عن المعدِّلات أعلاه لأنه لا يُطبَّق على حقل معين بل على جميع الحقول.

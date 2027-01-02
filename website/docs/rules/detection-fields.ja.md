@@ -225,7 +225,7 @@ detection:
 
 Hayabusaは現在、Sigma仕様のすべてを完全にサポートする唯一のオープンソースツールです。
 
-サポートされているフィールド修飾子、サポートされていないフィールド修飾子、およびこれらの修飾子がSigmaとはHayabusaのルールで使用されている回数の現在の状況は、https://github.com/Yamato-Security/hayabusa-rules/blob/main/field-modifiers.md で確認できます。
+サポートされているフィールド修飾子、サポートされていないフィールド修飾子、およびこれらの修飾子がSigmaとはHayabusaのルールで使用されている回数の現在の状況は、https://github.com/Yamato-Security/hayabusa-rules/blob/main/doc/SupportedSigmaFieldModifiers.md で確認できます。
 この文書は、SigmaやHayabusaのルールが更新されるたびに更新されます。
 
 - `'|all':`: このフィールド修飾子は、特定のフィールドに適用されるのではなく、すべてのフィールドに適用されるので、他の修飾子とは異なります

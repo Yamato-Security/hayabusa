@@ -228,7 +228,7 @@ String matches are case insensitive. However, they become case sensitive wheneve
 
 Hayabusa is currently the only open-source tool that fully supports all of the Sigma specification.
 
-You can check the current status of all of the supported field modifiers as well as how many times these modifiers are used in Sigma and Hayabusa rules at https://github.com/Yamato-Security/hayabusa-rules/blob/main/field-modifiers.md .
+You can check the current status of all of the supported field modifiers as well as how many times these modifiers are used in Sigma and Hayabusa rules at https://github.com/Yamato-Security/hayabusa-rules/blob/main/doc/SupportedSigmaFieldModifiers.md .
 This document is dynamically updated every time there is an update to Sigma or Hayabusa rules.
 
 - `'|all':`: This field modifier is different from those above because it does not get applied to a certain field but to all fields.

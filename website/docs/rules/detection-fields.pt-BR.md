@@ -228,7 +228,7 @@ As correspondências de strings não diferenciam maiúsculas de minúsculas. No 
 
 O Hayabusa é atualmente a única ferramenta de código aberto que oferece suporte total a toda a especificação do Sigma.
 
-Você pode verificar o status atual de todos os modificadores de campo suportados, bem como quantas vezes esses modificadores são usados nas regras do Sigma e do Hayabusa em https://github.com/Yamato-Security/hayabusa-rules/blob/main/field-modifiers.md .
+Você pode verificar o status atual de todos os modificadores de campo suportados, bem como quantas vezes esses modificadores são usados nas regras do Sigma e do Hayabusa em https://github.com/Yamato-Security/hayabusa-rules/blob/main/doc/SupportedSigmaFieldModifiers.md .
 Este documento é atualizado dinamicamente sempre que há uma atualização nas regras do Sigma ou do Hayabusa.
 
 - `'|all':`: Este modificador de campo é diferente dos acima porque não é aplicado a um determinado campo, mas a todos os campos.

@@ -228,7 +228,7 @@ Las coincidencias de cadenas no distinguen entre mayúsculas y minúsculas. Sin 
 
 Hayabusa es actualmente la única herramienta de código abierto que admite completamente toda la especificación de Sigma.
 
-Puede consultar el estado actual de todos los modificadores de campo admitidos, así como cuántas veces se usan estos modificadores en las reglas de Sigma y Hayabusa en https://github.com/Yamato-Security/hayabusa-rules/blob/main/field-modifiers.md .
+Puede consultar el estado actual de todos los modificadores de campo admitidos, así como cuántas veces se usan estos modificadores en las reglas de Sigma y Hayabusa en https://github.com/Yamato-Security/hayabusa-rules/blob/main/doc/SupportedSigmaFieldModifiers.md .
 Este documento se actualiza dinámicamente cada vez que hay una actualización de las reglas de Sigma o Hayabusa.
 
 - `'|all':`: Este modificador de campo es diferente de los anteriores porque no se aplica a un campo determinado sino a todos los campos.
