@@ -13,6 +13,7 @@
 - Fixed a crash in `computer-metrics` when a System log event 6009 or 6013 has fewer `Data` values than expected. (#2030) (@h4sec)
 - Temporal correlations now require all referenced rules to match within a single time window. Repeated events can complete a valid sequence, and an invalid reference or timespan no longer suppresses standalone alerts from the referenced rules. (#2025) (@h4sec) (@YamatoSecurity)
 - Fixed a crash with `-G, --geo-ip` when `geoip_field_mapping.yaml` is empty, cannot be parsed or contains malformed entries. Hayabusa now skips malformed entries and leaves the GeoIP columns blank if no valid mapping remains. (#2028) (@h4sec)
+- `|fieldref` and `|fieldref|neq` are now case-insensitive, like `|fieldref|startswith`, `|fieldref|endswith` and `|fieldref|contains`. Rules that compare paths or user names, such as `Process Deletion of Its Own Executable`, missed events where only the case differs (e.g. `C:\WINDOWS` and `C:\Windows`). `|equalsfield` is still case-sensitive. (#2032) (@gorkemhayan)
 
 ## 4.7.0 [2026/12/29] - Kampa Release
 

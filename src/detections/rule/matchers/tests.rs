@@ -1859,6 +1859,38 @@ fn test_eq_field_ref() {
 }
 
 #[test]
+fn test_eq_field_ref_ignores_case() {
+    // Windows writes the same path as C:\WINDOWS or C:\Windows, and user names in any case.
+    let record_json_str = r#"
+        {
+            "Event": {"System": {"EventID": 4103, "Channel": "Über Security", "Computer": "ÜBER SECURITY" }},
+            "Event_attributes": {"xmlns": "http://schemas.microsoft.com/win/2004/08/events/event"}
+        }"#;
+
+    for (key, expected) in [
+        ("Channel|fieldref", true),
+        ("Channel|fieldref|neq", false),
+        ("Channel|cased|fieldref", false),
+        ("Channel|fieldref|cased", false),
+        ("Channel|cased|fieldref|neq", true),
+        // equalsfield stays case-sensitive.
+        ("Channel|equalsfield", false),
+    ] {
+        let rule_str = format!(
+            r#"
+        detection:
+            selection:
+                {key}: Computer
+        "#
+        );
+        check_select(&rule_str, record_json_str, expected);
+        // Also exercise the positive case so dropping the referenced field cannot pass the test.
+        let same_case = record_json_str.replace("ÜBER SECURITY", "Über Security");
+        check_select(&rule_str, &same_case, !key.contains("neq"));
+    }
+}
+
+#[test]
 fn test_eq_field_ref_notdetect() {
     // Patterns that fieldref cannot detect.
     let rule_str = r#"

@@ -283,7 +283,7 @@ This document is dynamically updated every time there is an update to Sigma or H
 
 The following modifiers are now deprecated and replaced by modifiers that adhere more to the sigma specifications.
 
-- `|equalsfield`: Now is replaced by `|fieldref`.
+- `|equalsfield`: Compares two fields case-sensitively, like `|cased|fieldref`. Plain `|fieldref` ignores case.
 - `|endswithfield`: Now is replaced by `|fieldref|endswith`.
 
 ### Expand Field Modifiers

@@ -402,6 +402,19 @@ impl LeafMatcher for DefaultMatcher {
             }
         }
 
+        // Explicit case-sensitive field equality uses the existing exact field comparator.
+        // The selection tree already implements `all` across the list's leaves.
+        let modifiers = &keys_all[1..];
+        if modifiers.contains(&"fieldref")
+            && modifiers.contains(&"cased")
+            && modifiers
+                .iter()
+                .all(|k| matches!(*k, "fieldref" | "cased" | "all"))
+        {
+            keys_all.truncate(1);
+            keys_all.push("equalsfield");
+        }
+
         let keys_without_head = &keys_all[1..];
 
         let mut err_msgs = vec![];
