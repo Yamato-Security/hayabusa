@@ -1352,7 +1352,14 @@ detection:
     #[test]
     fn incompatible_regex_matchers_fail_at_rule_load() {
         let config = create_dummy_stored_static();
-        for modifiers in ["re|i|fieldref", "cidr|re", "re|i|re"] {
+        for modifiers in [
+            "re|i|fieldref",
+            "cidr|re",
+            "re|i|re",
+            "re|windash",
+            "windash|re",
+            "re|i|contains|windash",
+        ] {
             let key = format!("Payload|{modifiers}");
             let rule = format!("detection:\n  selection:\n    {key}: 'OtherField'");
             let yaml = YamlLoader::load_from_str(&rule).unwrap().remove(0);

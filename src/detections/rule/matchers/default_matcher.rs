@@ -210,6 +210,9 @@ impl MatchPlan {
             {
                 // Only one matcher can consume the field. A second matcher (e.g. fieldref)
                 // would otherwise be silently ignored or leave the regex uncompiled.
+                // `windash` rewrites dashes in plain strings. In regex source it would also
+                // rewrite escaped dashes such as `\-` and skip dashes after classes such as
+                // `\s`, so the rule would silently match the wrong values.
                 if pipes[..index].iter().chain(&pipes[index + 1..]).any(|p| {
                     !matches!(
                         p,
@@ -218,7 +221,6 @@ impl MatchPlan {
                             | PipeElement::Endswith
                             | PipeElement::Contains
                             | PipeElement::Cased
-                            | PipeElement::Windash
                     )
                 }) {
                     return Err("Incompatible regex modifiers.");
