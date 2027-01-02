@@ -89,11 +89,17 @@ impl DefaultMatcher {
         let is_cased = pipes.contains(&PipeElement::Cased);
         let has_windash = pipes.contains(&PipeElement::Windash);
         let has_wildcard = pipes.contains(&PipeElement::Wildcard);
+        let is_regex = pipes.iter().any(|pipe| matches!(pipe, PipeElement::Re(_)));
 
         // Windash positions are marked in the rule and emitted as compact regex character
         // classes. The wildcard conversion also needs the complete modifier set so it can honor
         // `cased` instead of unconditionally enabling case-insensitive matching.
         let pattern = pipes.iter().fold(pattern, |pattern, pipe| match pipe {
+            // Regex::is_match already searches anywhere. Anchor the whole expression for
+            // prefix/suffix matches, including when the expression contains alternatives.
+            PipeElement::Contains if is_regex => pattern,
+            PipeElement::Startswith if is_regex => format!(r"\A(?:{pattern})"),
+            PipeElement::Endswith if is_regex => format!(r"(?:{pattern})\z"),
             PipeElement::Windash => mark_windash(&pattern),
             PipeElement::Wildcard => {
                 wildcard_to_regex_with_options(pattern, !is_cased, has_windash)
@@ -199,6 +205,25 @@ impl MatchPlan {
             return Err("base64offset requires at least 2 bytes before Base64 encoding.");
         }
         if !encoded || !pipes.contains(&PipeElement::Contains) {
+            if plan.is_none()
+                && let Some(index) = pipes.iter().position(|p| matches!(p, PipeElement::Re(_)))
+            {
+                // Only one matcher can consume the field. A second matcher (e.g. fieldref)
+                // would otherwise be silently ignored or leave the regex uncompiled.
+                if pipes[..index].iter().chain(&pipes[index + 1..]).any(|p| {
+                    !matches!(
+                        p,
+                        PipeElement::All
+                            | PipeElement::Startswith
+                            | PipeElement::Endswith
+                            | PipeElement::Contains
+                            | PipeElement::Cased
+                            | PipeElement::Windash
+                    )
+                }) {
+                    return Err("Incompatible regex modifiers.");
+                }
+            }
             if pipes.len() >= 4 {
                 return Err("Multiple pipe elements cannot be used.");
             }

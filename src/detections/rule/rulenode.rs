@@ -1350,6 +1350,24 @@ detection:
     }
 
     #[test]
+    fn incompatible_regex_matchers_fail_at_rule_load() {
+        let config = create_dummy_stored_static();
+        for modifiers in ["re|i|fieldref", "cidr|re", "re|i|re"] {
+            let key = format!("Payload|{modifiers}");
+            let rule = format!("detection:\n  selection:\n    {key}: 'OtherField'");
+            let yaml = YamlLoader::load_from_str(&rule).unwrap().remove(0);
+            let errors = create_rule("testpath".to_string(), yaml)
+                .init(&config)
+                .unwrap_err();
+            assert!(
+                errors
+                    .iter()
+                    .any(|msg| msg.contains("Incompatible regex") && msg.contains(&key))
+            );
+        }
+    }
+
+    #[test]
     fn test_detect_not_defined_selection() {
         // Test that an error is returned when the detection node has no content.
         let rule_str = r#"

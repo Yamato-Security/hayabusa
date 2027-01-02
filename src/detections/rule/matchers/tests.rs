@@ -4212,6 +4212,22 @@ fn test_re_chained_flags_detect() {
 }
 
 #[test]
+fn test_regex_flags_with_string_modifiers() {
+    let record = r#"{"Event":{"System":{"Channel":"Security", "Computer":"abc123def"}}}"#;
+    for (suffix, pattern, expected) in [
+        ("contains", "C[0-9]+D", true),
+        ("contains", "^C[0-9]+D", false),
+        ("startswith", "X|ABC[0-9]+", true),
+        ("startswith", "X|DEF", false),
+        ("endswith", "[0-9]+DEF|X", true),
+        ("endswith", "ABC|X", false),
+    ] {
+        let rule = format!("detection:\n  selection:\n    Computer|re|i|{suffix}: '{pattern}'");
+        check_select(&rule, record, expected);
+    }
+}
+
+#[test]
 fn test_re_chained_flags_missing_flag_notdetect() {
     // Leaving out any one flag must stop the match, so every chained flag is applied.
     for modifiers in ["re|i|m", "re|i|s", "re|m|s", "re"] {
