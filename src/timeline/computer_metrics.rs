@@ -62,18 +62,23 @@ pub fn countup_event_by_computer(
             && let Some(id) = record["Event"]["System"]["EventID"].as_i64()
         {
             let os_name = &mut val.0;
-            if id == 6009 && os_name.is_empty() && !WIN_VERSIONS.is_empty() {
+            if id == 6009 && os_name.is_empty() {
                 if let Some(arr) = record["Event"]["EventData"]["Data"].as_array()
-                    && arr.len() >= 2
+                    && let [version, build, ..] = arr.as_slice()
+                    && let Some(ver) = version
+                        .as_str()
+                        .map(|s| s.trim().trim_matches('.'))
+                        .filter(|s| !s.is_empty())
+                    && let Some(build_number) =
+                        build.as_str().map(str::trim).filter(|s| !s.is_empty())
                 {
                     // EID 6009 stores the OS version in the first Data element (e.g. "6.01.")
                     // and the build number in the second (arr[0]/arr[1]). Zero-padded minor
                     // versions are normalized (e.g. "6.01"
                     // -> "6.1") to match the (version, build) keys loaded from
                     // windows_versions.csv into WIN_VERSIONS.
-                    let ver = arr[0].as_str().unwrap_or_default().trim_matches('.');
                     let ver = ver.replace(".01", ".1").replace(".00", ".0");
-                    let build_number = arr[1].as_str().unwrap_or_default().to_string();
+                    let build_number = build_number.to_string();
                     if let Some((win, data)) =
                         WIN_VERSIONS.get(&(ver.clone(), build_number.clone()))
                     {
@@ -86,18 +91,18 @@ pub fn countup_event_by_computer(
             } else if id == 6013 {
                 let timezone = &mut val.2;
                 if let Some(arr) = record["Event"]["EventData"]["Data"].as_array()
-                    && let Some(tz_val) = arr.get(6)
+                    && let Some(tz) = arr.get(6).and_then(Value::as_str)
                 {
                     // EID 6013 stores the timezone in the seventh Data element (arr[6]) as
                     // "<UTC offset in minutes> <timezone name>" (e.g. "540 Tokyo Standard Time");
                     // drop the numeric offset prefix and keep only the name.
-                    let tz = tz_val.as_str().unwrap_or_default();
-                    let tz = match tz.find(' ') {
-                        Some(index) => &tz[index + 1..],
-                        None => tz,
+                    let name = match tz.trim_start().split_once(' ') {
+                        Some((offset, name)) if offset.parse::<i32>().is_ok() => name.trim(),
+                        _ => tz.trim(),
                     };
-                    let tz = tz.to_string();
-                    *timezone = tz.into();
+                    if !name.is_empty() && name.parse::<i32>().is_err() {
+                        *timezone = name.into();
+                    }
                 }
             }
             let evt_time =
@@ -410,5 +415,32 @@ mod tests {
         }
         assert_eq!(timeline.stats.stats_computer["HOST-A"].4, 2);
         assert_eq!(timeline.stats.stats_computer["HOST-A"].2, "");
+    }
+
+    #[test]
+    fn incomplete_system_events_preserve_known_host_details() {
+        let alias = crate::detections::configs::EventKeyAliasConfig::default();
+        let mut timeline = Timeline::default();
+        for (id, data) in [
+            (6009, serde_json::json!([null, ""])),
+            (6009, serde_json::json!(["99.99", "12345"])),
+            (
+                6013,
+                serde_json::json!(["", "", "", "", "", "", "540 Tokyo Standard Time"]),
+            ),
+            (6013, serde_json::json!(["", "", "", "", "", "", null])),
+            (6013, serde_json::json!(["", "", "", "", "", "", ""])),
+            (6013, serde_json::json!(["", "", "", "", "", "", "540 "])),
+        ] {
+            let record = serde_json::json!({"Event": {
+                "System": {"Computer":"HOST", "Channel":"System", "EventID":id},
+                "EventData": {"Data":data}
+            }});
+            countup_event_by_computer(&record, &alias, &mut timeline);
+        }
+        let stats = &timeline.stats.stats_computer["HOST"];
+        assert_eq!(stats.0, "Version: 99.99 Build: 12345");
+        assert_eq!(stats.2, "Tokyo Standard Time");
+        assert_eq!(stats.4, 6);
     }
 }
