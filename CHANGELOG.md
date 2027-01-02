@@ -19,7 +19,7 @@
 - Temporal correlations now require all referenced rules to match within a single time window. Repeated events can complete a valid sequence, and an invalid reference or timespan no longer suppresses standalone alerts from the referenced rules. (#2025) (@h4sec) (@YamatoSecurity)
 - Fixed a crash with `-G, --geo-ip` when `geoip_field_mapping.yaml` is empty, cannot be parsed or contains malformed entries. Hayabusa now skips malformed entries and leaves the GeoIP columns blank if no valid mapping remains. (#2028) (@h4sec)
 - `|fieldref` and `|fieldref|neq` are now case-insensitive, like `|fieldref|startswith`, `|fieldref|endswith` and `|fieldref|contains`. Rules that compare paths or user names, such as `Process Deletion of Its Own Executable`, missed events where only the case differs (e.g. `C:\WINDOWS` and `C:\Windows`). `|equalsfield` is still case-sensitive. (#2032) (@gorkemhayan)
-- When a rule references a regex or allowlist file with invalid patterns or unreadable text, Hayabusa reports the file and line number and skips the affected rule. Other rules continue scanning. (#2036) (@h4sec)
+- Fixed a crash when a rule references a regex or allowlist file that contains an invalid regular expression. Hayabusa now reports the file, line number and pattern and skips the rule, and other rules continue scanning. A line that is not valid UTF-8 is also reported now. Previously, it was read as an empty pattern, which matches every value. (#2036) (@h4sec)
 
 ## 4.7.0 [2026/12/29] - Kampa Release
 
