@@ -199,8 +199,8 @@ mod tests {
 
     fn make_key_list(field: &str, modifier: &str) -> Nested<String> {
         let mut keys = Nested::new();
-        keys.push(field.to_string());
-        keys.push(modifier.to_string());
+        keys.push(field);
+        keys.push(modifier);
         keys
     }
 
