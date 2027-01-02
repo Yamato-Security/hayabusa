@@ -56,16 +56,11 @@ impl EvtxInfo {
         let ts = format_time(&ts, false, ts_fmt_opt);
         let system = &val["Event"]["System"];
         let computer = system["Computer"].as_str().unwrap_or_default().to_string();
-        // Missing or non-integer EventRecordID must not panic and abort extraction.
-        let rec_id = system["EventRecordID"]
-            .as_i64()
-            .map(|id| id.to_string())
-            .unwrap_or_else(|| {
-                system["EventRecordID"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_string()
-            });
+        let rec_id = match &system["EventRecordID"] {
+            Value::Number(id) if id.is_u64() || id.is_i64() => id.to_string(),
+            Value::String(id) => id.clone(),
+            _ => String::new(),
+        };
         Self {
             ts: ts.to_string(),
             computer,
@@ -753,7 +748,11 @@ mod tests {
 
     #[test]
     fn missing_or_string_event_record_id_does_not_panic() {
-        for (event_data_id, want) in [(json!(null), ""), (json!("987"), "987")] {
+        for (event_data_id, want) in [
+            (json!(null), ""),
+            (json!("987"), "987"),
+            (json!(u64::MAX), "18446744073709551615"),
+        ] {
             let mut data = json!({
                 "Event": {
                     "System": {
