@@ -199,7 +199,7 @@ fn extract_channel_from_rules(
             Yaml::Hash(ref map) => {
                 for (entry_key, entry_value) in map {
                     visit_value(
-                        entry_key.as_str().unwrap(),
+                        entry_key.as_str().unwrap_or(""),
                         entry_value,
                         evtx_channels,
                         intersection_channels,
@@ -532,5 +532,17 @@ mod tests {
             &crate::vhdx::Catalog::default(),
         );
         assert_eq!(result.rule_paths.len(), 0);
+    }
+
+    #[test]
+    fn test_extract_channel_from_rules_ignores_non_string_keys() {
+        let yaml =
+            YamlLoader::load_from_str("title: test\ndetection:\n  1:\n    Channel: Security\n")
+                .unwrap();
+        let rule = RuleNode::new("nonstring.yml".to_string(), yaml[0].clone());
+        let evtx_channels = HashSet::from(["Security".to_string()]);
+        let (rule_paths, matched) = extract_channel_from_rules(&vec![rule], &evtx_channels);
+        assert_eq!(rule_paths, vec!["nonstring.yml".to_string()]);
+        assert_eq!(matched, vec!["Security".to_string()]);
     }
 }
