@@ -428,6 +428,14 @@ impl DetectionNode {
                 let key_str = hash_key
                     .as_str()
                     .ok_or_else(|| "Detection selection key must be a string.".to_string())?;
+                // Validate the field before dispatching on its value. Null, empty
+                // collections and specialized map matchers can bypass DefaultMatcher.
+                if key_list.is_empty() {
+                    let mut modifiers = key_str.split('|').skip(1);
+                    if modifiers.clone().any(|m| m == "windash") && modifiers.any(|m| m == "re") {
+                        return Err(format!("Incompatible regex modifiers. [key:{key_str}]"));
+                    }
+                }
                 let mut child_key_list = key_list.clone();
                 child_key_list.push(key_str);
                 let child_node = Self::parse_selection_recursively(&child_key_list, child_yaml)?;
@@ -1345,6 +1353,23 @@ detection:
                     .iter()
                     .any(|msg| msg.contains(&key) && msg.contains("unknown pipe element")),
                 "{rule} produced {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn regex_windash_is_rejected_even_without_a_literal_matcher() {
+        let config = create_dummy_stored_static();
+        for value in ["null", "{}", "[]", "[null]", "{min_length: 1}"] {
+            let rule = format!("detection:\n  selection:\n    Payload|windash|re|i: {value}");
+            let yaml = YamlLoader::load_from_str(&rule).unwrap().remove(0);
+            let result = create_rule("test.yml".into(), yaml).init(&config);
+            assert!(result.is_err(), "unexpectedly accepted {value}");
+            assert!(
+                result
+                    .unwrap_err()
+                    .iter()
+                    .any(|msg| msg.contains("Incompatible regex modifiers"))
             );
         }
     }
