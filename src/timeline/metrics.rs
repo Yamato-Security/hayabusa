@@ -136,7 +136,7 @@ impl EventMetrics {
         records: &[EvtxRecordInfo],
         stored_static: &StoredStatic,
     ) {
-        if !stored_static.log_metrics_flag {
+        if !stored_static.log_metrics_flag || records.is_empty() {
             return;
         }
 
@@ -270,7 +270,7 @@ impl EventMetrics {
             let channel = if let Some(ch) =
                 utils::get_event_value("Channel", &record.record, &stored_static.eventkey_alias)
             {
-                ch.as_str().unwrap()
+                ch.as_str().unwrap_or("-")
             } else {
                 "-"
             };
@@ -327,8 +327,8 @@ impl EventMetrics {
             if let Some(evtid) =
                 utils::get_event_value("EventID", &record.record, &stored_static.eventkey_alias)
             {
-                let event_id: i64 = if evtid.is_number() {
-                    evtid.as_i64().unwrap()
+                let event_id: i64 = if let Some(id) = evtid.as_i64() {
+                    id
                 } else {
                     let rec_id = get_serde_number_to_string(
                         &record.record["Event"]["System"]["EventRecordID"],
@@ -775,5 +775,117 @@ mod tests {
         assert!(is_target_event(22, lsm).is_none()); // 22 = shell start, not a logon
         assert!(is_target_event(1149, lsm).is_none()); // right EID, wrong channel
         assert!(is_target_event(4624, lsm).is_none());
+    }
+
+    #[test]
+    fn test_stats_eventid_handles_non_string_channel() {
+        use crate::detections::detection::EvtxRecordInfo;
+        let dummy_stored_static =
+            create_dummy_stored_static(Action::EidMetrics(EidMetricsOption {
+                detect_common_options: DetectCommonOption {
+                    config: Path::new("./rules/config").to_path_buf(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }));
+        let mut timeline = Timeline::new();
+        let records: Vec<EvtxRecordInfo> = [
+            r#"{"Event": {"System": {"EventID": 4624, "Channel": null}}}"#,
+            r#"{"Event": {"System": {"EventID": 4624, "Channel": 123}}}"#,
+            r#"{"Event": {"System": {"EventID": 4624, "Channel": {"nested": "Security"}}}}"#,
+        ]
+        .iter()
+        .map(|raw| {
+            create_rec_info(
+                serde_json::from_str(raw).unwrap(),
+                "test.evtx".to_string(),
+                &Nested::<String>::new(),
+                &false,
+                &false,
+                &dummy_stored_static.eventkey_alias,
+            )
+        })
+        .collect();
+        let include_computer: HashSet<CompactString> = HashSet::new();
+        let exclude_computer: HashSet<CompactString> = HashSet::new();
+        timeline.stats.evt_stats_start(
+            &records,
+            &dummy_stored_static,
+            (&include_computer, &exclude_computer),
+        );
+        assert_eq!(
+            timeline.stats.stats_list.get(&("4624".into(), "-".into())),
+            Some(&3)
+        );
+    }
+
+    #[test]
+    fn test_stats_login_eventid_skips_non_i64_number() {
+        use crate::detections::configs::LogonSummaryOption;
+        use crate::detections::detection::EvtxRecordInfo;
+        let dummy_stored_static =
+            create_dummy_stored_static(Action::LogonSummary(LogonSummaryOption {
+                detect_common_options: DetectCommonOption {
+                    config: Path::new("./rules/config").to_path_buf(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }));
+        let mut timeline = Timeline::new();
+        let records: Vec<EvtxRecordInfo> = [
+            r#"{"Event": {"System": {"EventID": 4624.0, "Channel": "Security", "EventRecordID": 1}}}"#,
+            r#"{"Event": {"System": {"EventID": 18446744073709551615, "Channel": "Security", "EventRecordID": 2}}}"#,
+        ]
+        .iter()
+        .map(|raw| {
+            create_rec_info(
+                serde_json::from_str(raw).unwrap(),
+                "test.evtx".to_string(),
+                &Nested::<String>::new(),
+                &false,
+                &false,
+                &dummy_stored_static.eventkey_alias,
+            )
+        })
+        .collect();
+        timeline
+            .stats
+            .stats_login_eventid(&records, &dummy_stored_static);
+        let errs = dummy_stored_static.error_log_stack.lock().unwrap();
+        assert_eq!(errs.len(), 2);
+        assert!(errs.iter().all(|e| e.contains("Failed to parse event ID")));
+    }
+
+    #[test]
+    fn test_logfile_stats_start_ignores_empty_batch() {
+        use crate::detections::configs::LogMetricsOption;
+        use crate::detections::detection::EvtxRecordInfo;
+        let dummy_stored_static =
+            create_dummy_stored_static(Action::LogMetrics(LogMetricsOption {
+                detect_common_options: DetectCommonOption {
+                    config: Path::new("./rules/config").to_path_buf(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }));
+        let first: EvtxRecordInfo = create_rec_info(
+            serde_json::from_str(
+                r#"{"Event": {"System": {"EventID": 4624, "Channel": "Security", "Computer": "HOST1"}}}"#,
+            )
+            .unwrap(),
+            "test.evtx".to_string(),
+            &Nested::<String>::new(),
+            &false,
+            &false,
+            &dummy_stored_static.eventkey_alias,
+        );
+        let mut timeline = Timeline::new();
+        timeline
+            .stats
+            .logfile_stats_start(&[first], &dummy_stored_static);
+        timeline
+            .stats
+            .logfile_stats_start(&[], &dummy_stored_static);
+        assert_eq!(timeline.stats.stats_logfile.len(), 1);
     }
 }
