@@ -228,7 +228,7 @@ detection:
 
 Hayabusa는 현재 Sigma 사양 전체를 완전히 지원하는 유일한 오픈소스 도구입니다.
 
-지원되는 모든 필드 수정자의 현재 상태와 이 수정자들이 Sigma 및 Hayabusa 규칙에서 몇 번 사용되는지를 https://github.com/Yamato-Security/hayabusa-rules/blob/main/field-modifiers.md 에서 확인할 수 있습니다.
+지원되는 모든 필드 수정자의 현재 상태와 이 수정자들이 Sigma 및 Hayabusa 규칙에서 몇 번 사용되는지를 https://github.com/Yamato-Security/hayabusa-rules/blob/main/doc/SupportedSigmaFieldModifiers.md 에서 확인할 수 있습니다.
 이 문서는 Sigma 또는 Hayabusa 규칙이 업데이트될 때마다 동적으로 갱신됩니다.
 
 - `'|all':`: 이 필드 수정자는 특정 필드에 적용되는 것이 아니라 모든 필드에 적용되기 때문에 위의 수정자들과 다릅니다.

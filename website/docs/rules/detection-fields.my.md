@@ -228,7 +228,7 @@ String match များသည် စာလုံးအကြီးအသေး
 
 Hayabusa သည် Sigma specification အားလုံးကို အပြည့်အဝ support လုပ်သော တစ်ခုတည်းသော open-source tool လက်ရှိတွင် ဖြစ်ပါသည်။
 
-Support လုပ်ထားသော field modifier အားလုံး၏ လက်ရှိအခြေအနေနှင့် ၎င်း modifier များကို Sigma နှင့် Hayabusa rule များတွင် မည်မျှအသုံးပြုထားသည်ကို https://github.com/Yamato-Security/hayabusa-rules/blob/main/field-modifiers.md တွင် စစ်ဆေးနိုင်ပါသည်။
+Support လုပ်ထားသော field modifier အားလုံး၏ လက်ရှိအခြေအနေနှင့် ၎င်း modifier များကို Sigma နှင့် Hayabusa rule များတွင် မည်မျှအသုံးပြုထားသည်ကို https://github.com/Yamato-Security/hayabusa-rules/blob/main/doc/SupportedSigmaFieldModifiers.md တွင် စစ်ဆေးနိုင်ပါသည်။
 ဤစာရွက်စာတမ်းကို Sigma သို့မဟုတ် Hayabusa rule များ update ဖြစ်တိုင်း dynamic ပုံစံဖြင့် update လုပ်ပါသည်။
 
 - `'|all':`: ဤ field modifier သည် အထက်ပါတို့နှင့် ကွဲပြားသည်။ အကြောင်းမှာ ၎င်းသည် field တစ်ခုခုပေါ်တွင် မဟုတ်ဘဲ field အားလုံးပေါ်တွင် အသုံးပြုသောကြောင့်ဖြစ်သည်။

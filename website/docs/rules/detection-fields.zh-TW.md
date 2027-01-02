@@ -228,7 +228,7 @@ detection:
 
 Hayabusa 目前是唯一完整支援所有 Sigma 規格的開源工具。
 
-你可以在 https://github.com/Yamato-Security/hayabusa-rules/blob/main/field-modifiers.md 查看所有支援的欄位修飾子的目前狀態，以及這些修飾子在 Sigma 和 Hayabusa 規則中被使用了多少次。
+你可以在 https://github.com/Yamato-Security/hayabusa-rules/blob/main/doc/SupportedSigmaFieldModifiers.md 查看所有支援的欄位修飾子的目前狀態，以及這些修飾子在 Sigma 和 Hayabusa 規則中被使用了多少次。
 這份文件會在每次 Sigma 或 Hayabusa 規則更新時動態更新。
 
 - `'|all':`：這個欄位修飾子與上述的不同，因為它不是套用到某個特定欄位，而是套用到所有欄位。

@@ -228,7 +228,7 @@ Les correspondances de chaînes ne sont pas sensibles à la casse. Cependant, el
 
 Hayabusa est actuellement le seul outil open-source qui prend entièrement en charge toute la spécification Sigma.
 
-Vous pouvez vérifier l'état actuel de tous les modificateurs de champ pris en charge ainsi que le nombre de fois où ces modificateurs sont utilisés dans les règles Sigma et Hayabusa sur https://github.com/Yamato-Security/hayabusa-rules/blob/main/field-modifiers.md .
+Vous pouvez vérifier l'état actuel de tous les modificateurs de champ pris en charge ainsi que le nombre de fois où ces modificateurs sont utilisés dans les règles Sigma et Hayabusa sur https://github.com/Yamato-Security/hayabusa-rules/blob/main/doc/SupportedSigmaFieldModifiers.md .
 Ce document est mis à jour dynamiquement chaque fois qu'il y a une mise à jour des règles Sigma ou Hayabusa.
 
 - `'|all':`: Ce modificateur de champ est différent de ceux ci-dessus car il ne s'applique pas à un certain champ mais à tous les champs.
