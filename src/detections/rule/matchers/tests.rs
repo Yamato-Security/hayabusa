@@ -4219,6 +4219,93 @@ fn test_re_singleline_detect() {
     check_select(rule_str, record_json_str, true);
 }
 
+// `^ABC.DEF$` only matches "xyz\nabc\ndef" with all three flags: `i` for the case, `m` so that
+// `^` matches after the first newline and `s` so that `.` matches the second newline.
+const RE_FLAGS_RECORD: &str = r#"{
+        "Event": {"System": {"EventID": 4103, "Channel": "Security", "Computer": "xyz\nabc\ndef"}},
+        "Event_attributes": {"xmlns": "http://schemas.microsoft.com/win/2004/08/events/event"}
+    }"#;
+
+#[test]
+fn test_re_chained_flags_detect() {
+    // Sigma allows chaining the `re` flags in any order; repeated flags are accepted.
+    for modifiers in ["re|i|m|s", "re|s|m|i", "re|m|i|s|i"] {
+        let rule_str = format!(
+            r#"
+        enabled: true
+        detection:
+            selection:
+                Computer|{modifiers}: ^ABC.DEF$
+        details: 'command=%CommandLine%'
+        "#
+        );
+        check_select(&rule_str, RE_FLAGS_RECORD, true);
+    }
+}
+
+#[test]
+fn test_regex_flags_with_string_modifiers() {
+    let record = r#"{"Event":{"System":{"Channel":"Security", "Computer":"abc123def"}}}"#;
+    for (suffix, pattern, expected) in [
+        ("contains", "C[0-9]+D", true),
+        ("contains", "^C[0-9]+D", false),
+        ("startswith", "X|ABC[0-9]+", true),
+        ("startswith", "X|DEF", false),
+        ("endswith", "[0-9]+DEF|X", true),
+        ("endswith", "ABC|X", false),
+    ] {
+        let rule = format!("detection:\n  selection:\n    Computer|re|i|{suffix}: '{pattern}'");
+        check_select(&rule, record, expected);
+    }
+}
+
+#[test]
+fn test_re_chained_flags_missing_flag_notdetect() {
+    // Leaving out any one flag must stop the match, so every chained flag is applied.
+    for modifiers in ["re|i|m", "re|i|s", "re|m|s", "re"] {
+        let rule_str = format!(
+            r#"
+        enabled: true
+        detection:
+            selection:
+                Computer|{modifiers}: ^ABC.DEF$
+        details: 'command=%CommandLine%'
+        "#
+        );
+        check_select(&rule_str, RE_FLAGS_RECORD, false);
+    }
+}
+
+#[test]
+fn test_re_all_matches_each_value_as_regex() {
+    // `re|all` must match every value in the list as a regex, not as a wildcard string. The
+    // flags can be combined with `all` as well.
+    let record_json_str = r#"{
+            "Event": {"System": {"EventID": 1, "Channel": "Security"}, "EventData": {"CommandLine": "cmd /c whoami"}},
+            "Event_attributes": {"xmlns": "http://schemas.microsoft.com/win/2004/08/events/event"}
+        }"#;
+    for (selection, expected) in [
+        ("CommandLine|re|all: ['^cmd', 'who.mi']", true),
+        (
+            "CommandLine|re|all: ['^cmd', 'who.mi', '^powershell']",
+            false,
+        ),
+        ("CommandLine|re|all: ['^CMD', 'who.mi']", false),
+        ("CommandLine|re|i|m|s|all: ['^CMD', 'WHO.MI']", true),
+    ] {
+        let rule_str = format!(
+            r#"
+        enabled: true
+        detection:
+            selection:
+                {selection}
+        details: 'command=%CommandLine%'
+        "#
+        );
+        check_select(&rule_str, record_json_str, expected);
+    }
+}
+
 #[test]
 fn test_ge() {
     let rule_str = r"

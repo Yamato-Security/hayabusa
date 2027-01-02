@@ -11,8 +11,6 @@
 // PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language
 // governing rights and limitations under the RPL.
 
-use std::collections::HashMap;
-
 use nested::Nested;
 use regex::Regex;
 use yaml_rust2::Yaml;
@@ -91,11 +89,17 @@ impl DefaultMatcher {
         let is_cased = pipes.contains(&PipeElement::Cased);
         let has_windash = pipes.contains(&PipeElement::Windash);
         let has_wildcard = pipes.contains(&PipeElement::Wildcard);
+        let is_regex = pipes.iter().any(|pipe| matches!(pipe, PipeElement::Re(_)));
 
         // Windash positions are marked in the rule and emitted as compact regex character
         // classes. The wildcard conversion also needs the complete modifier set so it can honor
         // `cased` instead of unconditionally enabling case-insensitive matching.
         let pattern = pipes.iter().fold(pattern, |pattern, pipe| match pipe {
+            // Regex::is_match already searches anywhere. Anchor the whole expression for
+            // prefix/suffix matches, including when the expression contains alternatives.
+            PipeElement::Contains if is_regex => pattern,
+            PipeElement::Startswith if is_regex => format!(r"\A(?:{pattern})"),
+            PipeElement::Endswith if is_regex => format!(r"(?:{pattern})\z"),
             PipeElement::Windash => mark_windash(&pattern),
             PipeElement::Wildcard => {
                 wildcard_to_regex_with_options(pattern, !is_cased, has_windash)
@@ -201,6 +205,25 @@ impl MatchPlan {
             return Err("base64offset requires at least 2 bytes before Base64 encoding.");
         }
         if !encoded || !pipes.contains(&PipeElement::Contains) {
+            if plan.is_none()
+                && let Some(index) = pipes.iter().position(|p| matches!(p, PipeElement::Re(_)))
+            {
+                // Only one matcher can consume the field. A second matcher (e.g. fieldref)
+                // would otherwise be silently ignored or leave the regex uncompiled.
+                if pipes[..index].iter().chain(&pipes[index + 1..]).any(|p| {
+                    !matches!(
+                        p,
+                        PipeElement::All
+                            | PipeElement::Startswith
+                            | PipeElement::Endswith
+                            | PipeElement::Contains
+                            | PipeElement::Cased
+                            | PipeElement::Windash
+                    )
+                }) {
+                    return Err("Incompatible regex modifiers.");
+                }
+            }
             if pipes.len() >= 4 {
                 return Err("Multiple pipe elements cannot be used.");
             }
@@ -363,34 +386,33 @@ impl LeafMatcher for DefaultMatcher {
             ]);
         }
 
-        // Maps shorthand pipe names to the internal names accepted by PipeElement::new():
-        // "all" -> "allOnly" (for a leading "|all" key) and the regex flags "i"/"m"/"s" ->
-        // "reignorecase"/"remultiline"/"resingleline".
-        let mut change_map: HashMap<&str, &str> = HashMap::new();
-        change_map.insert("all", "allOnly");
-        change_map.insert("i", "reignorecase");
-        change_map.insert("m", "remultiline");
-        change_map.insert("s", "resingleline");
-
         // Detect the case where "|" is at the beginning of the key (no field name, e.g. "|all"),
-        // and rename all -> allOnly.
+        // and rename all -> allOnly, the internal name accepted by PipeElement::new().
         if keys_all[0].is_empty() && keys_all.len() == 2 && keys_all[1] == "all" {
-            keys_all[1] = change_map["all"];
+            keys_all[1] = "allOnly";
+        }
+        // The `re` sub-modifiers `i`/`m`/`s` can follow `re` in any order and combination, e.g.
+        // `|re|i|m` (Sigma allows chained modifiers, and pySigma adds each flag to one set).
+        // Remove them from the modifier chain and attach them to the `re` pipe below as one
+        // deduplicated flag set, so a regex counts as a single modifier however many flags it has.
+        // A plain `re` stays in the chain, so `re|all` still matches each value as a regex.
+        let mut regex_flags = String::new();
+        if let Some(re_pos) = keys_all.iter().skip(1).position(|key| *key == "re") {
+            let re_pos = re_pos + 1;
+            let (flags, rest): (Vec<&str>, Vec<&str>) = keys_all[re_pos + 1..]
+                .iter()
+                .partition(|key| matches!(**key, "i" | "m" | "s"));
+            regex_flags = ["i", "m", "s"]
+                .into_iter()
+                .filter(|flag| flags.contains(flag))
+                .collect();
+            keys_all.truncate(re_pos + 1);
+            keys_all.extend(rest);
         }
         // Collapse two-part modifiers into a single pipe name so that each remaining element maps
-        // to exactly one PipeElement: "re|i"/"re|m"/"re|s" become the corresponding regex-flag
-        // pipes, and "fieldref|startswith" etc. become the dedicated fieldref pipes.
+        // to exactly one PipeElement: "fieldref|startswith" etc. become the dedicated fieldref pipes.
         if keys_all.len() >= 3 {
-            if keys_all[1] == "re" {
-                if keys_all[2] == "i" {
-                    keys_all[2] = change_map["i"];
-                } else if keys_all[2] == "m" {
-                    keys_all[2] = change_map["m"];
-                } else if keys_all[2] == "s" {
-                    keys_all[2] = change_map["s"];
-                }
-                keys_all.remove(1);
-            } else if keys_all[1] == "fieldref" && keys_all[2] == "endswith" {
+            if keys_all[1] == "fieldref" && keys_all[2] == "endswith" {
                 keys_all[1] = "fieldrefendswith";
                 keys_all.remove(2);
             } else if keys_all[1] == "fieldref" && keys_all[2] == "startswith" {
@@ -421,6 +443,9 @@ impl LeafMatcher for DefaultMatcher {
         for key in keys_without_head.iter() {
             let pipe_element = PipeElement::new(key, &pattern[0], key_list);
             match pipe_element {
+                Ok(PipeElement::Re(_)) => {
+                    self.pipes.push(PipeElement::Re(regex_flags.clone()));
+                }
                 Ok(element) => {
                     self.pipes.push(element);
                 }
@@ -469,15 +494,10 @@ impl LeafMatcher for DefaultMatcher {
             // If the pattern is not a regex (no |re pipe), it is interpreted as a wildcard
             // expression. Wildcards are matched using regex internally, so append a pipe that
             // converts the wildcard string into a regex.
-            let is_re = self.pipes.iter().any(|pipe_element| {
-                matches!(
-                    pipe_element,
-                    PipeElement::Re
-                        | PipeElement::ReIgnoreCase
-                        | PipeElement::ReMultiLine
-                        | PipeElement::ReSingleLine
-                )
-            });
+            let is_re = self
+                .pipes
+                .iter()
+                .any(|pipe_element| matches!(pipe_element, PipeElement::Re(_)));
             if !is_re {
                 self.pipes.push(PipeElement::Wildcard);
             }

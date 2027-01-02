@@ -269,6 +269,7 @@ Este documento se actualiza dinámicamente cada vez que hay una actualización d
 - `|re|i`: (Insensible) Usa expresiones regulares que no distinguen entre mayúsculas y minúsculas.
 - `|re|m`: (Multilínea) Coincide a través de varias líneas. `^` / `$` coinciden con el inicio/fin de línea.
 - `|re|s`: (Línea única) el punto (`.`) coincide con todos los caracteres, incluido el carácter de nueva línea.
+- `|re|i|m`: Los indicadores `i`, `m` y `s` se pueden combinar en cualquier orden. Este ejemplo usa una expresión regular que no distingue entre mayúsculas y minúsculas y coincide a través de varias líneas.
 - `|startswith`: Verifica si un valor de campo comienza con una determinada cadena.
 - `|startswith|cased`: Verifica si un valor de campo comienza con una determinada cadena que distingue entre mayúsculas y minúsculas.
 - `|startswith|windash`: Verifica el inicio de la cadena y realiza variaciones para los guiones de prefijos de opciones de línea de comandos.

@@ -26,10 +26,9 @@ pub enum PipeElement {
     Startswith,
     Endswith,
     Contains,
-    Re,
-    ReIgnoreCase,
-    ReMultiLine,
-    ReSingleLine,
+    /// `re`, with the inline flags of its `i`/`m`/`s` sub-modifiers in canonical order (e.g.
+    /// `"im"` for `|re|m|i`), or an empty string for a plain `|re`.
+    Re(String),
     Wildcard,
     Expand,
     Exists(String, String),
@@ -66,14 +65,12 @@ impl PipeElement {
             "startswith" => Some(PipeElement::Startswith),
             "endswith" => Some(PipeElement::Endswith),
             "contains" => Some(PipeElement::Contains),
-            "re" => Some(PipeElement::Re),
+            // DefaultMatcher attaches the `i`/`m`/`s` flags that follow `re`.
+            "re" => Some(PipeElement::Re(String::new())),
             "exists" => Some(PipeElement::Exists(
                 key_list[0].split('|').collect::<Vec<&str>>()[0].to_string(),
                 pattern.to_string(),
             )),
-            "reignorecase" => Some(PipeElement::ReIgnoreCase),
-            "resingleline" => Some(PipeElement::ReSingleLine),
-            "remultiline" => Some(PipeElement::ReMultiLine),
             "equalsfield" => Some(PipeElement::EqualsField(pattern.to_string())),
             "endswithfield" => Some(PipeElement::Endswithfield(pattern.to_string())),
             "expand" => Some(PipeElement::Expand),
@@ -159,9 +156,7 @@ impl PipeElement {
             // DefaultMatcher marks windash positions while walking the complete modifier pipeline
             // and emits them as compact regex character classes.
             PipeElement::Windash => pattern,
-            PipeElement::ReIgnoreCase | PipeElement::ReMultiLine | PipeElement::ReSingleLine => {
-                regex::add_flag(self, pattern)
-            }
+            PipeElement::Re(flags) => regex::add_flags(flags, pattern),
             _ => pattern,
         }
     }

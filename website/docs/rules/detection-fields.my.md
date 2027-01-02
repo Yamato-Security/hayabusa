@@ -269,6 +269,7 @@ Support လုပ်ထားသော field modifier အားလုံး၏ �
 - `|re|i`: (Insensitive) စာလုံးအကြီးအသေး ခွဲခြားမှုမရှိသော regular expression များကို အသုံးပြုသည်။
 - `|re|m`: (Multi-line) စာကြောင်းအများအပြားကို ဖြတ်၍ ကိုက်ညီစစ်ဆေးသည်။ `^` / `$` သည် စာကြောင်း၏ အစ/အဆုံးကို ကိုက်ညီသည်။
 - `|re|s`: (Single-line) dot (`.`) သည် newline character အပါအဝင် character အားလုံးကို ကိုက်ညီသည်။
+- `|re|i|m`: `i`၊ `m` နှင့် `s` flag များကို မည်သည့်အစီအစဉ်ဖြင့်မဆို ပေါင်းစပ်အသုံးပြုနိုင်သည်။ ဤဥပမာသည် စာလုံးအကြီးအသေး ခွဲခြားမှုမရှိသော regular expression ဖြင့် စာကြောင်းအများအပြားကို ဖြတ်၍ ကိုက်ညီစစ်ဆေးသည်။
 - `|startswith`: field value တစ်ခုသည် string တစ်ခုဖြင့် စတင်မှုရှိမရှိ စစ်ဆေးသည်။
 - `|startswith|cased`: field value တစ်ခုသည် စာလုံးအကြီးအသေး ခွဲခြားသော string တစ်ခုဖြင့် စတင်မှုရှိမရှိ စစ်ဆေးသည်။
 - `|startswith|windash`: string ၏ အစကို စစ်ဆေးပြီး command-line option prefix dash များအတွက် variation များ ပြုလုပ်သည်။
