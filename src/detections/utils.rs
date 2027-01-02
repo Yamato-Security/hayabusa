@@ -135,35 +135,29 @@ pub fn parse_evtx_timestamp(evttime: &str) -> Result<DateTime<Utc>, chrono::Pars
 /// Reads a text file into its lines. If the file is part of the all-in-one config bundle
 /// (ONE_CONFIG_MAP), the embedded content is used instead of reading from disk.
 pub fn read_txt(filename: &str) -> Result<Nested<String>, String> {
-    let filepath = if filename.starts_with("./") {
-        check_setting_path(&CURRENT_EXE_PATH.to_path_buf(), filename, true)
-            .unwrap()
-            .to_str()
-            .unwrap()
-            .to_string()
+    let bundle_key = filename.rsplit('/').next().unwrap_or(filename);
+    if let Some(content) = ONE_CONFIG_MAP.get(bundle_key) {
+        return Ok(content.lines().map(str::to_owned).collect());
+    }
+    let path = if filename.starts_with("./") {
+        check_setting_path(&CURRENT_EXE_PATH, filename, true).unwrap_or_else(|| filename.into())
     } else {
-        filename.to_string()
+        PathBuf::from(filename)
     };
-    let re = Regex::new(r".*/").unwrap();
-    let one_config_path = &re.replace(filename, "").to_string();
-    if ONE_CONFIG_MAP.contains_key(one_config_path) {
-        return Ok(Nested::from_iter(
-            ONE_CONFIG_MAP
-                .get(one_config_path)
-                .unwrap()
-                .lines()
-                .map(|s| s.to_string()),
-        ));
-    }
-    let file = File::open(filepath);
-    if file.is_err() {
-        let errmsg = format!("Cannot open file. [file:{filename}]");
-        return Err(errmsg);
-    }
-    let reader = BufReader::new(file.unwrap());
-    Ok(Nested::from_iter(
-        reader.lines().map(|line| line.unwrap_or_default()),
-    ))
+    let file = File::open(&path).map_err(|_| format!("Cannot open file. [file:{filename}]"))?;
+    BufReader::new(file)
+        .lines()
+        .enumerate()
+        .map(|(index, line)| {
+            line.map_err(|err| {
+                format!(
+                    "Cannot read {} at line {}: {err}",
+                    path.display(),
+                    index + 1
+                )
+            })
+        })
+        .collect()
 }
 
 /// Converts a JSONL-format file into an iterator of serde_json Values, wrapping each line's

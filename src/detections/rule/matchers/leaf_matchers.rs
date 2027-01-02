@@ -174,11 +174,12 @@ fn compile_regex_list(
 ) -> Result<Vec<Regex>, Vec<String>> {
     let mut compiled = Vec::with_capacity(patterns.len());
     let mut errors = Vec::new();
-    for pattern in patterns.iter() {
+    for (index, pattern) in patterns.iter().enumerate() {
         match Regex::new(pattern) {
             Ok(re) => compiled.push(re),
             Err(e) => errors.push(format!(
-                "Invalid regex in {label} file '{path}': '{pattern}' ({e}) [key:{}]",
+                "Invalid regex in {label} file '{path}' at line {}: '{pattern}' ({e}) [key:{}]",
+                index + 1,
                 utils::concat_selection_key(key_list)
             )),
         }
@@ -209,12 +210,34 @@ mod tests {
         let mut tmp = NamedTempFile::new().unwrap();
         writeln!(tmp, "valid_pattern").unwrap();
         writeln!(tmp, "[unclosed").unwrap();
+        writeln!(tmp, "(bad").unwrap();
         let path = Yaml::String(tmp.path().to_str().unwrap().to_string());
         let mut matcher = RegexesFileMatcher::new();
         let err = matcher
             .init(&make_key_list("CommandLine", "regexes"), &path)
             .unwrap_err();
-        assert!(err.iter().any(|m| m.contains("[unclosed")));
+        assert_eq!(err.len(), 2);
+        assert!(err[0].contains("line 2") && err[0].contains("[unclosed"));
+        assert!(err[1].contains("line 3") && err[1].contains("(bad"));
+    }
+
+    #[test]
+    fn invalid_text_line_cannot_turn_into_a_match_all_pattern() {
+        let mut tmp = NamedTempFile::new().unwrap();
+        tmp.write_all(b"valid\n\xff\nafter\n").unwrap();
+        let path = Yaml::String(tmp.path().to_str().unwrap().to_owned());
+        let mut regexes = RegexesFileMatcher::new();
+        let mut allowlist = AllowlistFileMatcher::new();
+        for (modifier, matcher) in [
+            ("regexes", &mut regexes as &mut dyn LeafMatcher),
+            ("allowlist", &mut allowlist),
+        ] {
+            let err = matcher
+                .init(&make_key_list("CommandLine", modifier), &path)
+                .unwrap_err();
+            assert!(err[0].contains("line 2"), "{err:?}");
+            assert!(err[0].contains(tmp.path().to_str().unwrap()));
+        }
     }
 
     #[test]
